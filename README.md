@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.3
+# WorldBuilder — Alpha 0.1.4
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -29,3 +29,6 @@ The source raster remains unchanged for inspection and analytical layers. The re
 
 ## 0.1.3 terrain renderer
 A worker aggregates the 4K source to compact 1024×512 land-weighted color and relief fields (4 MiB before mipmaps). The original 4K categorical raster remains available for map modes, water boundaries and inspection. A deterministic 64³ RGBA noise lookup (1 MiB) provides spatially stable, frequency-filtered ridges, vegetation variation, exposed rock and dunes. Broad slopes are baked; cloud and shoreline shading use the same inexpensive lookup. Adaptive rendering reduces resolution during camera motion, then restores it; High and Performance presets are available. Full resolution has a 3 million pixel safety cap. No terrain downloads occur during zoom. The overview is shown while a cached detailed world is prepared. The original cached source is compatible. These are synthetic material textures and shading, not geological simulation or physical terrain meshes; regional geometry, drainage and editable LOD tiles remain future work. Actual browser/GPU performance varies.
+
+## 0.1.4 — Coastlines and local materials
+The worker bakes a signed, capped distance-to-opposite-class field at source resolution. The transform is Euclidean in cylindrical raster coordinates, wraps at the dateline, and is not physical bathymetry. Ocean and lake gradients use that field; freshwater identity is normalized over water samples, and terrain shading fades out at the actual shore. No coast-mask echoes or displaced copies are used. Land classification and source pixels are unchanged. A land-weighted biome material field drives forest, arid, wetland and ice coverage; a deterministic 64³ procedural feature atlas supplies peak profiles, valleys and canopy clusters. All detailed bands stay fixed in world coordinates and fade when smaller than a screen pixel. The source cache is compatible, and the existing Adaptive/High/Performance presets remain. Additional full-source coast texture is 8 MiB at 4K, climate mipmaps about 2.7 MiB and feature volume 1 MiB. No external downloads during navigation. Deeper zoom is illustrative, not a physical terrain mesh, hydraulic erosion or individual measured trees. Full browser performance and visual QA remain required.

@@ -8,7 +8,7 @@ function point(e){const rect=canvas.getBoundingClientRect();return pick(e.client
 function fmt(v,pos,neg){return Math.abs(v).toFixed(2)+'° '+(v>=0?pos:neg)}
 function coords(p){return 'LAT '+fmt(p.lat,'N','S')+'   LON '+fmt(p.lon,'E','W')}
 function inspect(p){if(!p||!surface)return;const cell=sample(surface,p.lon,p.lat);$('inspector').hidden=false;$('inspect-title').textContent=cell.type===1?(BIOMES[cell.biome]||'Land'):cell.type===2?'Inland water':'Ocean';$('inspect-data').replaceChildren();for(const t of [coords(p),'Relative elevation: '+cell.height+' / 100',cell.river?'River present':'Source surface sample · visual detail is procedural']){const d=document.createElement('div');d.textContent=t;$('inspect-data').append(d)}}
-function zoom(f){view.distance=clamp(1+(view.distance-1)*f,(surface?.width>=4096?1.006:1.045),6);motion()}
+function zoom(f){view.distance=clamp(1+(view.distance-1)*f,(surface?.width>=4096?1.0012:1.045),6);motion()}
 function reset(){Object.assign(view,DEFAULT_VIEW);dirty=true}
 canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};spinning=false;$('spin').textContent='▷'});
 canvas.addEventListener('pointermove',e=>{if(drag){const factor=.005*Math.min(1,(view.distance-1)/1.6);view.yaw-= (e.clientX-drag.x)*factor;view.pitch=clamp(view.pitch+(e.clientY-drag.y)*factor,-1.53,1.53);drag.x=e.clientX;drag.y=e.clientY;if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>4)drag.moved=true;motion();}const p=point(e);$('coordinates').textContent=p?coords(p):'LAT —   LON —'});

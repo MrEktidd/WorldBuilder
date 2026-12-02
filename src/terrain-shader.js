@@ -1,62 +1,79 @@
-export const terrainGLSL=`// One tileable 3-D lookup replaces repeated hash-based fractal evaluations.
+export const terrainGLSL=`// All detail bands are anchored in planetary space; no zoom-dependent reseeding.
 vec3 terrainFrame(vec3 p){return mat3(.36,.80,-.48,-.80,.52,.30,.48,.30,.82)*p;}
 vec4 noiseVolumeAt(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return textureLod(detailVolume,(i+f+.5)/64.,0.);}
-vec4 band(vec3 p,float frequency,float footprint){float fade=smoothstep(.22,.82,frequency*footprint);if(fade>=.999)return vec4(.5);return mix(noiseVolumeAt(terrainFrame(p)*frequency),vec4(.5),fade);}
-float reliefBand(float v,float freq,float fp){return mix(1.-abs(2.*v-1.),.70710678,smoothstep(.22,.82,freq*fp));}
-float shadeRelief(vec3 p,float fp,float mountain){
- vec3 q=p+(band(p,57.,fp).rgb-.5)*.012;
- float a=reliefBand(band(q,126.,fp).r,126.,fp),b=reliefBand(band(q+vec3(.03,.07,.01),391.,fp).r,391.,fp),c=reliefBand(band(q,1213.,fp).r,1213.,fp);
- float d=reliefBand(band(q+vec3(.09,.13,.05),3761.,fp).r,3761.,fp);
- return ((a*a-.5)*.090+(b*b-.5)*.046*(.35+.65*a)+(c*c-.5)*.024*(.35+.65*b)+(d*d-.5)*.004)*(.15+1.3*mountain);
+vec4 band(vec3 p,float frequency,float fp){float fade=smoothstep(.22,.82,frequency*fp);if(fade>=.999)return vec4(.5);return mix(noiseVolumeAt(terrainFrame(p)*frequency),vec4(.5),fade);}
+vec4 featureBand(vec3 p,float frequency,float fp){float fade=smoothstep(.12,.48,frequency*fp);if(fade>=.999)return vec4(.23,.55,.5,.44);return mix(textureLod(featureVolume,terrainFrame(p)*(frequency/8.),0.),vec4(.23,.55,.5,.44),fade);}
+float ridge(float v){return 1.-abs(2.*v-1.);}
+float shoreDistance(vec2 t){return (textureLod(visualCoast,t,0.).r*2.-1.)*32.;}
+float shoreUnits(vec2 t){return shoreDistance(t)*4096./float(textureSize(surface,0).x);}
+struct ReliefShape{float height;float crest;float valley;};
+ReliefShape shapeAt(vec3 p,float fp,float mountain){
+ vec3 q=p+(band(p,41.,fp).rgb-.5)*.016;
+ vec4 range=band(q,104.,fp);
+ vec3 r=q+(range.rgb-.5)*.005;
+ vec4 a=featureBand(r,248.,fp),b=featureBand(r+vec3(.03,.07,.01),799.,fp);
+ vec4 c=band(r,1437.,fp),d=band(r+vec3(.09,.13,.05),4529.,fp);
+ float chain=ridge(range.r),spurs=ridge(c.r+(range.g-.5)*.13);
+ float valley=(1.-smoothstep(.10,.55,b.a))*(.45+.55*chain);
+ float summit=(a.r-.23)*.16*(.38+.62*chain)+(b.r-.23)*.078*(.35+.65*a.r);
+ float relief=(chain-.5)*.046+summit+(spurs-.5)*.029-(valley-.25)*.025+(d.r-.5)*.008;
+ float low=(range.b-.5)*.014+(c.b-.5)*.007;
+ return ReliefShape(low+relief*(.12+1.2*mountain),clamp(a.r*.64+b.r*.36,0.,1.),valley);
 }
-vec4 colorField(vec2 t){return textureLod(visualColor,t,0.);}
-float coverageField(vec2 t,float lod){return textureLod(visualColor,t,lod).a;}
-struct Ground {vec3 color;float height;float rugged;float detail;vec2 slope;};
+struct Ground{vec3 color;float height;float rugged;float wet;float forest;float dry;vec2 slope;};
 Ground groundAt(vec3 p,vec2 t,float fallback,float fp){
- vec4 climate=colorField(t),e=textureLod(visualHeight,t,0.);
- vec3 base=climate.a>.008?climate.rgb/climate.a:vec3(.29,.35,.24);
+ vec4 color=textureLod(visualColor,t,0.),e=textureLod(visualHeight,t,0.);
+ vec3 base=color.a>.008?color.rgb/color.a:vec3(.29,.35,.24);
+ vec4 climate=color.a>.008?clamp(textureLod(visualClimate,t,0.)/color.a,0.,1.):vec4(.15,.1,.1,0.);
  float broad=e.a>.008?e.r/e.a:fallback;
- float mountain=smoothstep(.12,.58,broad);
- float dryness=smoothstep(-.025,.17,base.r-base.g);
- float forest=smoothstep(.025,.13,base.g-base.r)*(1.-smoothstep(.43,.64,base.g));
- vec4 continental=band(p+vec3(.17,0.,.11),19.,fp);
- vec4 warp=band(p,57.,fp);
- vec3 q=p+(warp.rgb-.5)*.012;
- vec4 a=band(q,126.,fp),b=band(q+vec3(.03,.07,.01),391.,fp),c=band(q,1213.,fp);
- vec4 d=band(q+vec3(.09,.13,.05),3761.,fp),f=band(p,11657.,fp),g=band(p+vec3(.19,.11,.21),36139.,fp);
- float r1=reliefBand(a.r,126.,fp),r2=reliefBand(b.r+(a.g-.5)*.10,391.,fp),r3=reliefBand(c.r+(b.g-.5)*.10,1213.,fp);
- float r4=reliefBand(d.r,3761.,fp),r5=reliefBand(f.r,11657.,fp),r6=reliefBand(g.r,36139.,fp);
- float ridge=(r1*r1-.5)*.090+(r2*r2-.5)*.046*(.35+.65*r1)+(r3*r3-.5)*.024*(.35+.65*r2)+(r4*r4-.5)*.010+(r5*r5-.5)*.0037+(r6*r6-.5)*.0013;
- float rolling=(a.b-.5)*.018+(b.b-.5)*.012+(c.b-.5)*.006+(d.b-.5)*.0025;
- float h=broad+ridge*(.15+1.3*mountain)+rolling;
- float vegetationPatch=smoothstep(.30,.72,.48*a.g+.32*b.g+.20*c.g);
- float canopy=smoothstep(.32,.69,.55*c.b+.27*d.b+.18*f.b);
- float meadow=smoothstep(.31,.68,.36*b.b+.34*c.g+.20*d.g+.10*f.g);
- vec3 green=base*vec3(.91,1.02,.91);
- vec3 darkForest=base*vec3(.66,.79,.65);
- vec3 openGrass=mix(base*vec3(1.25,1.20,.91),vec3(.43,.43,.25),.25);
- vec3 vegetation=mix(mix(green,openGrass,meadow*.76),darkForest,vegetationPatch*forest*.95);
- vegetation*=.88+.26*canopy+.16*(f.g-.5)+.11*(g.b-.5);
- // Finer canopy and exposed soil are revealed only when resolvable.
- float localDetail=1.-smoothstep(.000010,.000055,fp);
- float canopyTexture=smoothstep(.30,.72,.55*f.r+.45*g.g);
- float forestClearings=smoothstep(.51,.73,.54*d.g+.46*f.b);
- vegetation=mix(vegetation,openGrass*.93,forestClearings*forest*.46*localDetail);
- vegetation*=mix(1.,.73+.53*canopyTexture,forest*localDetail);
- vegetation*=1.+(g.a-.5)*.18*localDetail;
- vec3 sand=mix(vec3(.39,.29,.17),vec3(.68,.55,.36),.40+.45*vegetationPatch);
- float dunes=sin((q.x*.76+q.z*.65+q.y*.19)*1900.+a.g*7.+b.g*2.5);
- float duneFade=1.-smoothstep(.25,.85,1900.*fp);
- sand*=.91+.15*a.b+.085*dunes*duneFade+.10*(d.g-.5);
- base=mix(vegetation,sand,dryness*.78);
- float exposed=smoothstep(.25,.76,h+(.5-r2)*.12+(vegetationPatch-.5)*.08);
- vec3 stone=mix(vec3(.29,.27,.23),vec3(.56,.52,.44),.42+.42*b.b);
- stone*=.83+.28*r3+.15*(d.g-.5)+.12*(f.b-.5);
- base=mix(base,stone,exposed*.88);
- float snowLine=.83-abs(p.y)*.39+(continental.g-.5)*.08;
- float snow=smoothstep(snowLine-.035,snowLine+.045,h+(a.b-.5)*.055-(1.-r3)*.025);
- float ice=smoothstep(.58,.78,min(climate.a>.008?climate.r/climate.a:0.,climate.a>.008?climate.g/climate.a:0.));
- base=mix(base,vec3(.83,.86,.87)*(.91+.13*d.b),max(snow,ice));
- return Ground(base,h,mountain,h-broad,(e.gb-.5)*32.);
+ float mountain=smoothstep(.10,.58,broad),forest=climate.r,dry=climate.g,wet=climate.b,ice=climate.a;
+ ReliefShape shape=shapeAt(p,fp,mountain);
+ float h=broad+shape.height;
+ vec4 continent=band(p,19.,fp),a=band(p,129.,fp),b=band(p+vec3(.03,.04,.06),487.,fp),c=band(p,1709.,fp),d=band(p,5941.,fp),fine=band(p,23717.,fp);
+ float regionVariation=smoothstep(.27,.70,.45*a.g+.35*b.g+.20*c.g);
+ float clearing=smoothstep(.51,.77,.40*b.b+.38*c.g+.22*d.g);
+ float canopy=smoothstep(.25,.72,.52*c.b+.31*d.b+.17*fine.g);
+ float density=forest*(.47+.53*regionVariation)*(1.-.63*clearing)*(1.-smoothstep(.30,.76,h)*.85);
+ vec3 grass=mix(base*vec3(1.20,1.18,.91),vec3(.39,.43,.24),.28);
+ grass*=.85+.23*b.b+.17*c.g+.13*d.b;
+ vec3 woodland=mix(base*vec3(.59,.79,.65),base*vec3(.92,1.09,.91),canopy);
+ woodland*=.82+.33*regionVariation;
+ float crownFreq=86000.; // frequency remains world-fixed
+ vec4 crowns=featureBand(p+vec3(.04,.09,.03),crownFreq,fp);
+ vec4 stands=featureBand(p,13567.,fp);
+ float crownVisible=1.-smoothstep(.12,.48,crownFreq*fp);
+ float standVisible=1.-smoothstep(.12,.48,13567.*fp);
+ woodland*=mix(1.,.73+.54*stands.g,standVisible*.82);
+ woodland*=mix(1.,.56+.85*crowns.g+.13*(crowns.b-.5),crownVisible);
+ vec3 vegetation=mix(grass,woodland,density);
+ float marsh=smoothstep(.28,.68,.53*b.a+.31*c.a+.16*d.g);
+ float channels=(1.-smoothstep(.04,.19,abs(c.r-.5)))*smoothstep(.47,.72,b.g);
+ vec3 bog=mix(vec3(.22,.31,.21),vec3(.35,.43,.25),marsh);
+ bog=mix(bog,vec3(.12,.22,.22),channels*.53);bog*=.88+.25*d.b;
+ vegetation=mix(vegetation,bog,wet*.78);
+ vec3 sand=mix(vec3(.42,.33,.20),vec3(.69,.58,.37),regionVariation);
+ float dunes=sin(dot(p,vec3(.76,.19,.65))*1900.+a.g*7.+b.g*2.5);
+ sand*=.89+.16*a.b+.10*dunes*(1.-smoothstep(.25,.8,1900.*fp))+.09*d.g;
+ base=mix(vegetation,sand,dry*.86);
+ float exposed=smoothstep(.21,.72,h+shape.crest*.16-shape.valley*.04);
+ vec3 rock=mix(vec3(.29,.27,.24),vec3(.57,.53,.46),.32+.48*b.b);
+ rock*=.86+.24*c.b+.17*d.g+.12*fine.b;
+ base=mix(base,rock,exposed*(.25+.75*mountain));
+ float snowLine=.82-abs(p.y)*.37+(continent.g-.5)*.075;
+ float snow=smoothstep(snowLine-.035,snowLine+.045,h+shape.crest*.075+(a.b-.5)*.045-shape.valley*.05);
+ base=mix(base,vec3(.85,.89,.91)*(.92+.12*d.b),max(snow,ice*.93));
+ return Ground(base,h,mountain,wet,forest,dry,(e.gb-.5)*32.);
+}
+vec3 waterAt(vec3 p,float distanceToLand,float lake,float fp){
+ // Continuous gradient of distance, not displaced or blurred copies of land.
+ // Lakes use their own palette and never fall back to deep ocean at the edge.
+ vec4 n=band(p,103.,fp),micro=band(p,1901.,fp);
+ float shelfWidth=mix(9.,17.,n.g),shallowWidth=mix(1.6,3.8,n.b);
+ float shelf=exp(-distanceToLand/shelfWidth),shoreBlend=exp(-distanceToLand/shallowWidth);
+ vec3 ocean=mix(vec3(.022,.071,.145),vec3(.035,.155,.217),shelf*.62);
+ ocean=mix(ocean,vec3(.069,.285,.310),shoreBlend*.72);
+ vec3 freshwater=mix(vec3(.048,.155,.225),vec3(.087,.245,.264),exp(-distanceToLand/mix(1.1,2.6,n.g))*.48);
+ vec3 sea=mix(ocean,freshwater,lake);
+ return sea*(.95+.10*n.r+.025*(micro.b-.5));
 }
 `;

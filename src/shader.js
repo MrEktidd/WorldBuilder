@@ -4,8 +4,8 @@ in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 export const fragment=`#version 300 es
 precision highp float;
 uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
-uniform sampler2D surface,visualColor,visualHeight;
-uniform highp sampler3D detailVolume;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
+uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast;
+uniform highp sampler3D detailVolume,featureVolume;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
 out vec4 frag;
 const float PI=3.14159265359;
 float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -35,28 +35,31 @@ if(d<0.){if(atmosphere==1&&halo>0.)col+=vec3(.075,.22,.43)*pow(clamp(halo/.025,0
 vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
 Material mat=material(t);float fp=max(length(dFdx(wn)),length(dFdy(wn)));
 float elev=clamp((mat.height-20.)/80.,0.,1.);
+float shore=shoreUnits(t);
 float landMask=mat.land;
-if(mode==0){vec2 size=vec2(textureSize(surface,0));vec2 warp=band(wn,1173.,fp).rg-.5;landMask=landAt(t+warp*.8/size);}
-float coastWidth=clamp(fwidth(landMask)*.8,.025,.24),coverage=smoothstep(.5-coastWidth,.5+coastWidth,landMask);
+float coastWidth=clamp(fwidth(landMask)*.8,.02,.24),coverage=smoothstep(.5-coastWidth,.5+coastWidth,landMask);
+// Normalize lake membership among WATER samples. Prevents a dark ocean-colored
+// border when a bilinear sample contains both freshwater and land.
+float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
 vec3 landColor=mat.color;
 if(mode==0&&coverage>0.){
  Ground ground=groundAt(wn,t,elev,fp);
- // Baked broad slope and stable directional detail. A fixed minimum sampling
- // interval avoids quantized texture derivatives becoming visible as grid lines.
  vec3 east=normalize(vec3(wn.z+1e-6,0.,-wn.x)),north=normalize(cross(wn,east));
- vec3 direction=normalize(-east+north);float stepSize=max(.00020,fp*1.6);
- float hs=shadeRelief(normalize(wn+direction*stepSize),fp,ground.rugged)-shadeRelief(normalize(wn-direction*stepSize),fp,ground.rugged);
+ vec3 direction=normalize(-east+north);
+ float stepSize=max(.000075,fp*1.8);
+ float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
  float slope=dot(ground.slope,vec2(-.707,.707))+hs/(2.*stepSize);
- float shade=clamp(1.-slope*(.0025+.0045*ground.rugged),.52,1.40);shade=mix(1.,shade,smoothstep(.58,.98,landMask));
- landColor=ground.color*shade;
- float beach=(1.-smoothstep(.53,.98,landMask))*(1.-smoothstep(.025,.16,ground.height));landColor=mix(landColor,vec3(.59,.51,.34),beach*.45);
+ float shade=clamp(1.-slope*(.0024+.0057*ground.rugged),.54,1.43);
+ // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.
+ float inland=smoothstep(.30,3.5,max(0.,shore));
+ landColor=ground.color*mix(1.,shade,inland);
+ float beach=(1.-smoothstep(.15,1.35,max(0.,shore)))*(1.-smoothstep(.035,.18,ground.height))*(1.-ground.wet*.84);
+ vec3 shoreTint=mix(vec3(.50,.46,.34),vec3(.63,.54,.37),ground.dry);
+ landColor=mix(landColor,shoreTint,beach*.21);
 }else if(mode==1){landColor=mix(vec3(.20,.42,.29),vec3(.73,.61,.38),smoothstep(0.,.5,elev));landColor=mix(landColor,vec3(.91,.91,.87),smoothstep(.45,1.,elev));}
-float shelf=coverageField(t,3.),nearShore=coverageField(t,0.);
-vec4 waterNoise=band(wn,190.,fp);vec3 sea=mix(vec3(.018,.057,.125),vec3(.035,.17,.23),smoothstep(.005,.30,shelf));
-sea=mix(sea,vec3(.075,.35,.38),smoothstep(.025,.48,nearShore)*(.68+.22*waterNoise.g));
-sea=mix(sea,vec3(.062,.19,.24),smoothstep(.35,.65,mat.lake));sea*=.92+.15*waterNoise.r;
-if(mode==0&&sunlight==1){vec3 reflected=reflect(-light,n);float spec=pow(max(dot(reflected,-ray),0.),140.);sea+=vec3(.45,.46,.43)*spec*.27;}
-if(rivers==1){float visibility=mode==0?mix(.19,.48,smoothstep(.009,.045,distance-1.)):.80;landColor=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);}
+vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
+if(mode==0&&sunlight==1&&coverage<.999){vec3 reflected=reflect(-light,n);float spec=pow(max(dot(reflected,-ray),0.),140.);sea+=vec3(.45,.46,.43)*spec*.19;}
+if(rivers==1){float visibility=mode==0?mix(.26,.49,smoothstep(.009,.045,distance-1.)):.80;landColor=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);}
 col=mix(sea,landColor,coverage);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 if(clouds==1&&mode==0){vec3 cp=wn+vec3(clock*.0009,0.,0.);vec4 cw=band(cp,7.,fp);vec3 flow=cp+(cw.rgb-.5)*.16;float c=band(flow,23.,fp).r*.52+band(flow,61.,fp).g*.29+band(flow,173.,fp).b*.13+band(flow,449.,fp).a*.06;float bands=.045*sin(wn.y*19.+cw.r*6.);float density=smoothstep(.53,.72,c+bands)*.86*smoothstep(.018,.12,distance-1.);col*=1.-density*.11;col=mix(col,vec3(.88,.92,.95),density);}
