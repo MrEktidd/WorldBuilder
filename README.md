@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.1
+# WorldBuilder — Alpha 0.1.2
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -19,7 +19,10 @@ The bundled Damia overview is a low-resolution derived preview of the supplied F
 No third-party textures or satellite imagery are redistributed. The shader produces its own original noise-based texture detail, at zero asset cost. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom does not yet stream higher-resolution terrain tiles or displace actual terrain geometry. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
 
 ## Checks
-`node --test tests/geo.test.js` checks coordinate conventions and camera picking. Browser visual QA remains required.
+`node --test tests/geo.test.js` checks coordinate conventions and camera picking. Run `npm test` for coordinate and visual-field checks. Browser visual QA remains required.
 
 ## 0.1.1 terrain pass
 The 4096×2048 import cache has four times as many samples as 0.1.0. Satellite materials blend decoded neighboring biome colors (not numeric IDs), coastlines use filtered land coverage, and world-space procedural detail is frequency-filtered against screen resolution. The lightweight bundled overview still lacks source-scale detail; import the full world once to use the detailed cache. Fine texture is illustrative, not new canonical geography. A quadtree and actual local terrain meshes are future work.
+
+## 0.1.2 natural terrain
+The source raster remains unchanged for inspection and analytical layers. The renderer builds independent land-weighted color and elevation mipmaps, samples them at geographically fixed scales, and uses stable spherical ridged noise and directional relief at increasingly fine frequencies. Coastline distortion is limited to sub-texel presentation detail. The existing imported cache is compatible; no reimport required. Full imports allow closer zoom. Detail is procedural and does not imply actual measured elevations or newly modeled geography. Local meshes, regional vector tile streaming, and actual watershed modeling remain future work.

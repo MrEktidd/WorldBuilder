@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {buildVisualFields,PALETTE} from '../src/terrain-material.js';
+test('visual fields preserve categorical source and mask water',()=>{const data=new Uint8Array([20,6,1,0,100,11,1,0,12,0,0,0,18,0,2,0]);const copy=data.slice();const v=buildVisualFields({width:4,height:1,data});assert.deepEqual([...v.color.slice(0,4)],[...PALETTE[6],255]);assert.deepEqual([...v.elevation],[0,255,255,255,0,0,0,0]);assert.deepEqual([...v.color.slice(8)],[0,0,0,0,0,0,0,0]);assert.deepEqual(data,copy);});
+test('reject inconsistent surface dimensions',()=>assert.throws(()=>buildVisualFields({width:2,height:2,data:new Uint8Array(2)})));
