@@ -12,10 +12,10 @@ export function riverWidth(discharge,sourceWidth,progress){
 }
 // Smooth through original vertices, not around them: junctions keep their endpoints.
 // Limit interpolated displacement to a fraction of a source texel.
-export function appendRiverSegments(out,points,properties={}){
- const clean=[];
- for(const p of points){if(!p||!Number.isFinite(p[0])||!Number.isFinite(p[1]))continue;
-  let x=p[0],y=clamp(p[1],0,RIVER_H);if(clean.length){const prev=clean.at(-1);x=prev[0]+wrap(x-prev[0]+RIVER_W/2,RIVER_W)-RIVER_W/2;if(Math.hypot(x-prev[0],y-prev[1])<1e-6)continue;}clean.push([x,y]);}
+export function appendRiverSegments(out,points,properties={},nodeIndices=null){
+ const clean=[],indices=[];
+ for(let index=0;index<points.length;index++){const p=points[index];if(!p||!Number.isFinite(p[0])||!Number.isFinite(p[1]))continue;
+  let x=p[0],y=clamp(p[1],0,RIVER_H);if(clean.length){const prev=clean.at(-1);x=prev[0]+wrap(x-prev[0]+RIVER_W/2,RIVER_W)-RIVER_W/2;if(Math.hypot(x-prev[0],y-prev[1])<1e-6)continue;}clean.push([x,y]);indices.push(index);}
  if(clean.length<2)return;
  const cumulative=[0];for(let i=1;i<clean.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(clean[i][0]-clean[i-1][0],clean[i][1]-clean[i-1][1]));
  const total=cumulative.at(-1);
@@ -27,10 +27,10 @@ export function appendRiverSegments(out,points,properties={}){
    const dx=cubic[0]-linear[0],dy=cubic[1]-linear[1],limit=Math.min(.34,length*.20),factor=Math.min(1,limit/Math.max(Math.hypot(dx,dy),1e-8));return [linear[0]+dx*factor,clamp(linear[1]+dy*factor,0,RIVER_H)];};
   let start=a;
   for(let k=1;k<=pieces;k++){const end=k===pieces?b:point(k/pieces);
-   const w0=riverWidth(properties.discharge,properties.sourceWidth,(cumulative[i]+length*(k-1)/pieces)/total),w1=riverWidth(properties.discharge,properties.sourceWidth,(cumulative[i]+length*k/pieces)/total);
+   const scale=clamp(Number(properties.widthScale)||1,.25,4);const w0=riverWidth(properties.discharge,properties.sourceWidth,(cumulative[i]+length*(k-1)/pieces)/total)*scale,w1=riverWidth(properties.discharge,properties.sourceWidth,(cumulative[i]+length*k/pieces)/total)*scale;
    // Normalize each segment around its midpoint to keep dateline binning local.
    const shift=Math.floor((start[0]+end[0])*.5/RIVER_W)*RIVER_W;
-   out.push(start[0]-shift,start[1],end[0]-shift,end[1],w0,w1);start=end;}
+   out.push(start[0]-shift,start[1],end[0]-shift,end[1],w0,w1);if(nodeIndices)nodeIndices.push(indices[i+1]);start=end;}
  }
 }
 // A sparse uniform grid of nearby segments. No global per-pixel segment search.
@@ -45,7 +45,7 @@ export function buildRiverAtlas(segments){
   if(![ax,ay,bx,by,segments[i+4],segments[i+5]].every(Number.isFinite))continue;
   // Longitude metric shrinks towards poles, so pad bins conservatively.
   const cos=Math.max(.12,Math.min(Math.sin(Math.PI*ay/RIVER_H),Math.sin(Math.PI*by/RIVER_H)));
-  const pad=1.6,px=pad/cos;
+  const pad=Math.max(1.6,.85+Math.max(segments[i+4],segments[i+5])),px=pad/cos;
   const y0=clamp(Math.floor((Math.min(ay,by)-pad)/cell),0,gh-1),y1=clamp(Math.floor((Math.max(ay,by)+pad)/cell),0,gh-1);
   const x0=Math.floor((Math.min(ax,bx)-px)/cell),x1=Math.floor((Math.max(ax,bx)+px)/cell);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const key=y*gw+wrap(x,gw);(bins[key]??=[]).push(i);}
