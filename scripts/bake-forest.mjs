@@ -1,9 +1,5 @@
 // Offline only. Bake bounded EZ-Tree geometry into our WebGL instance format.
-import {TextureLoader,Texture} from 'three';
-// Published generator initializes browser textures at import time. Geometry baking
-// needs no images, so provide inert texture objects in this isolated Node tool.
-TextureLoader.prototype.load=function(){return new Texture();};
-const {Tree,TreePreset}=await import('@dgreenheck/ez-tree');
+import {Tree,TreePreset} from '../.forest-generator.mjs';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {gzipSync} from 'node:zlib';
 const specs=['Pine Medium','Pine Small','Oak Medium','Aspen Medium','Ash Large','Ash Small'];
@@ -11,7 +7,7 @@ const output=[],recordCount=Buffer.alloc(4);recordCount.writeUInt32LE(specs.leng
 const details=[{sectionStride:2,segmentFactor:.68,leafStride:1,billboard:'single'},{sectionStride:3,segmentFactor:.5,leafStride:3,leafScale:1.55,billboard:'single'},{sectionStride:8,segmentFactor:.34,leafStride:9,leafScale:2.4,billboard:'single'}];
 for(let species=0;species<specs.length;species++)for(let variant=0;variant<2;variant++){
  const tree=new Tree();
- if(!TreePreset?.[specs[species]]||typeof tree.createGeometry!=='function')throw Error('Expected EZ-Tree 1.1.0 geometry API and presets');
+ if(!TreePreset?.[specs[species]]||typeof tree.createGeometry!=='function')throw Error('Expected pinned EZ-Tree geometry API and presets');
  tree.options.copy(structuredClone(TreePreset[specs[species]]));
  const o=tree.options;o.seed=19431+species*793+variant*107;
  o.branch.levels=Math.min(2,o.branch.levels);
@@ -46,5 +42,5 @@ for(let species=0;species<specs.length;species++)for(let variant=0;variant<2;var
 const bytes=gzipSync(Buffer.concat(output),{level:9});
 await mkdir('assets/vegetation',{recursive:true});
 await writeFile('assets/vegetation/forest.bin.gz',bytes);
-await copyFile('node_modules/@dgreenheck/ez-tree/LICENSE','assets/vegetation/EZ-TREE-LICENSE.txt');
+await copyFile('.forest-vendor/LICENSE','assets/vegetation/EZ-TREE-LICENSE.txt');
 console.log('Baked geometry bytes:',bytes.length);

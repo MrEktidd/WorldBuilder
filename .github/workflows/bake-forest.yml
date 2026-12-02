@@ -14,7 +14,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false --ignore-scripts @dgreenheck/ez-tree@1.1.0 three@0.169.0
+      - uses: actions/checkout@v4
+        with:
+          repository: dgreenheck/ez-tree
+          ref: dcf309bd86bd521083d9c70f01f2de45fdc7c457
+          path: .forest-vendor
+          persist-credentials: false
+      - run: npm install --no-save --package-lock=false --ignore-scripts esbuild@0.25.12 three@0.169.0
+      - run: npx --no-install esbuild .forest-vendor/src/lib/index.js --bundle --platform=node --format=esm --external:three --outfile=.forest-generator.mjs
       - run: node scripts/bake-forest.mjs
       - name: Commit bounded geometry to development branch
         run: |
