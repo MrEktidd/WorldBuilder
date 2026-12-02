@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.64
+# WorldBuilder — Alpha 0.1.64.1
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -103,3 +103,6 @@ Cloud fronts drift across the planet at latitude-dependent speeds. Gentle change
 
 ## 0.1.64 — Planetary scale
 Full JSON imports retain distance scale, geographic extent, height exponent and map identity. Radius is inferred from north–south angular span, with longitude as a fallback and discrepancy check. The Damia overview has known metadata; older caches and standalone cell GeoJSON use an explicitly labelled Earth-size fallback until radius is set or Full JSON reimported. Planet settings persist per map in local storage. Source land elevation uses (height−18)^exponent metres; water elevation and fine synthetic detail are not source measurements. Original cinematic terrain is default; optional physical-scale relief uses source-scaled amplitude and the same procedural mesh, with 1–20× vertical exaggeration. This is not exact physical DEM geometry. Altitude is radial above the reference sphere; rendered clearance is estimated. The orbit scale bar is measured across 100 central CSS pixels, not a uniform global scale. Orbit measurement supports shortest great-circle routes and simple polygon areas (smaller region) plus endpoint source elevation difference. Measurements are session-only. No finer source raster or regional streaming is introduced. Existing terrain, river caches and editor are preserved. Browser GPU QA is required.
+
+## 0.1.64.1 — Draggable scale ruler
+A fixed-screen-span ruler docks in the lower right and recalibrates as the camera zooms. Click/touch and drag it over the planet to measure the great-circle span between the endpoints. Release or cancel to return to its dock. Scroll while holding the ruler (or use left/right arrow keys) to rotate it. While docked, the scale is calibrated at the viewport centre; while dragged, the actual endpoint rays are used. The 3D ruler estimates intersections with the rendered relief using the CPU height sampler, not exact GPU depth, and displays an approximation. It reports spherical surface distance, not a terrain-following walking route. Both endpoints must intersect the visible surface; sky/off-globe endpoints show no distance. Metric/imperial settings and radius overrides are respected.

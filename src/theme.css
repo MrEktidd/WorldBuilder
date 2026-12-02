@@ -14,3 +14,20 @@
 .geology-controls button{margin-top:.45rem;width:100%}
 
 .planet-panel{position:absolute;z-index:5;top:95px;left:16px;width:min(310px,calc(100% - 85px));max-height:calc(100% - 165px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px;box-shadow:0 8px 30px #0008}.planet-panel label{display:block;color:var(--muted);margin:10px 0 5px}.planet-panel input,.planet-panel select{width:100%;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px}.planet-panel .river-buttons{margin:8px 0}.planet-panel .section-title button{float:right}.planet-panel .data-line{gap:8px}.planet-panel .data-line strong{text-align:right}.planet-panel[hidden],#measure-overlay[hidden],#planet-scale-bar[hidden]{display:none!important}.measure-panel{left:auto;right:65px}#measure-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}#planet-hud{position:absolute;bottom:42px;left:16px;z-index:2;pointer-events:none;color:#e7edf4;text-shadow:0 1px 4px #000,0 1px 4px #000;font:11px var(--mono);max-width:calc(100% - 80px)}#planet-scale-bar{margin-top:6px;width:100px;text-align:center}#planet-scale-bar>div{height:6px;border:1px solid #fff;border-top:0}
+
+/* Docked ruler has a fixed CSS-pixel span and measures the live camera. */
+#scale-ruler{position:absolute;z-index:4;right:20px;bottom:8px;width:min(148px,36%);height:34px;color:#e7edf4;cursor:grab;touch-action:none;user-select:none;outline-offset:5px;font:10px var(--mono);text-shadow:0 1px 3px #000,0 0 5px #000;--ruler-angle:0rad}
+#scale-ruler:focus-visible{outline:1px solid var(--accent);border-radius:3px}
+#scale-ruler.dragging{right:auto;bottom:auto;cursor:grabbing;z-index:8;color:#f3ce83}
+#scale-ruler .ruler-line{position:absolute;top:50%;left:0;right:0;height:2px;background:currentColor;box-shadow:0 1px 3px #000}
+#scale-ruler .ruler-line i{position:absolute;top:-3px;height:8px;width:1px;background:currentColor;box-shadow:0 1px 2px #000}
+#scale-ruler .ruler-line i:nth-child(1){left:0;height:12px;top:-5px}
+#scale-ruler .ruler-line i:nth-child(2){left:25%}
+#scale-ruler .ruler-line i:nth-child(3){left:50%;height:12px;top:-5px}
+#scale-ruler .ruler-line i:nth-child(4){left:75%}
+#scale-ruler .ruler-line i:nth-child(5){right:0;height:12px;top:-5px}
+#scale-ruler-label,#scale-ruler-note{position:absolute;left:50%;white-space:nowrap;transform:translateX(-50%) rotate(var(--ruler-angle));pointer-events:none}
+#scale-ruler-label{bottom:calc(50% + 7px);font-weight:600;font-size:12px;background:#101721bc;padding:2px 5px;border-radius:3px}
+#scale-ruler-note{top:calc(50% + 7px);font-size:9px;color:inherit}
+#scale-ruler.unavailable .ruler-line{opacity:.5}
+@media(max-width:760px){#scale-ruler{right:12px;width:min(118px,34%)}#scale-ruler-note{font-size:8px}#planet-hud{max-width:55%}}
