@@ -1,17 +1,18 @@
-# WorldBuilder — Alpha 0.1.0
+# WorldBuilder — Alpha 0.1.1
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
 ## Run
 Serve the repository root with any static HTTP server, e.g. `python -m http.server 8080`, and open http://localhost:8080. No build step or API key is needed. For GitHub Pages select **Settings → Pages → Deploy from a branch → main / (root)**.
 
-The bundled Damia overview is a low-resolution derived preview of the supplied FMG geography, not a replacement for the original. For a detailed 2048×1024 render cache, select the original **Full JSON** and **Rivers GeoJSON** together using Import world. Cells GeoJSON is supported as an alternative. Files are processed locally in a worker, not uploaded or persisted. The .map and cartographic PNG are reference inputs, not parsed by this release.
+The bundled Damia overview is a low-resolution derived preview of the supplied FMG geography, not a replacement for the original. For a detailed 4096×2048 render cache, select the original **Full JSON** and **Rivers GeoJSON** together using Import world. Cells GeoJSON is supported as an alternative. Files are processed locally in a worker, not uploaded. The latest derived terrain cache is saved locally using IndexedDB when available. The .map and cartographic PNG are reference inputs, not parsed by this release.
 
 ## Architecture
 - `src/geo.js`: spherical coordinate conversion, picking, sampling.
 - `src/renderer.js`, `src/shader.js`: GPU surface visualization and original procedural material textures, atmosphere, clouds and illumination.
 - `src/import-worker.js`: FMG/GeoJSON source conversion into a render cache. Original files remain authoritative and unchanged.
 - `src/preview.js`: compact bootstrap world data.
+- `src/surface-cache.js`: local derived terrain persistence.
 - `src/theme.css`: shared tokens, shell, panels, controls.
 - `src/main.js`: UI orchestration and camera interaction.
 
@@ -19,3 +20,6 @@ No third-party textures or satellite imagery are redistributed. The shader produ
 
 ## Checks
 `node --test tests/geo.test.js` checks coordinate conventions and camera picking. Browser visual QA remains required.
+
+## 0.1.1 terrain pass
+The 4096×2048 import cache has four times as many samples as 0.1.0. Satellite materials blend decoded neighboring biome colors (not numeric IDs), coastlines use filtered land coverage, and world-space procedural detail is frequency-filtered against screen resolution. The lightweight bundled overview still lacks source-scale detail; import the full world once to use the detailed cache. Fine texture is illustrative, not new canonical geography. A quadtree and actual local terrain meshes are future work.

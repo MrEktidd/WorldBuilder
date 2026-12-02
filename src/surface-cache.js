@@ -1,0 +1,5 @@
+// One local derived terrain cache. Never replace or modify the original source.
+const DB='worldbuilder-atlas',STORE='surfaces',KEY='terrain-v2';
+function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('World cache is blocked by another tab'));});}
+export async function readSurface(){const db=await open();try{return await new Promise((resolve,reject)=>{const t=db.transaction(STORE,'readonly'),r=t.objectStore(STORE).get(KEY);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);});}finally{db.close()}}
+export async function writeSurface(surface){const db=await open();try{await new Promise((resolve,reject)=>{const t=db.transaction(STORE,'readwrite');t.objectStore(STORE).put(surface,KEY);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Cache write aborted'));});}finally{db.close()}}
