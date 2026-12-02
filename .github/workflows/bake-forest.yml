@@ -1,0 +1,27 @@
+name: Bake forest assets
+on:
+  push:
+    branches: [living-landscapes-0.1.66]
+    paths: ['scripts/bake-forest.mjs', '.github/workflows/bake-forest.yml']
+permissions:
+  contents: write
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts @dgreenheck/ez-tree@1.1.0 three@0.169.0
+      - run: node scripts/bake-forest.mjs
+      - name: Commit bounded geometry to development branch
+        run: |
+          git config user.name "worldbuilder-assets[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/vegetation
+          if ! git diff --cached --quiet; then
+            git commit -m "Bake licensed forest geometry and notices"
+            git push origin HEAD:living-landscapes-0.1.66
+          fi
