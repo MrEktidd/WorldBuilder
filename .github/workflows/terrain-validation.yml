@@ -1,0 +1,27 @@
+name: Terrain validation
+on:
+  push:
+    branches: [main, terrain-lod-0.1.65]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: WebGL software-renderer smoke test
+        run: |
+          python3 -m http.server 8080 > /tmp/worldbuilder-server.log 2>&1 &
+          server=$!
+          trap 'kill $server' EXIT
+          for i in {1..20}; do curl -fsS http://localhost:8080/tests/terrain-webgl.html >/dev/null && break; sleep 1; done
+          timeout 420 google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=180000 --dump-dom http://localhost:8080/tests/terrain-webgl.html > /tmp/worldbuilder-dom.html 2> /tmp/worldbuilder-chrome.log
+          grep -o 'id="result"[^<]*<[^>]*>[^<]*' /tmp/worldbuilder-dom.html || true
+          grep -q 'data-result="pass"' /tmp/worldbuilder-dom.html || { tail -100 /tmp/worldbuilder-chrome.log; cat /tmp/worldbuilder-dom.html; exit 1; }
