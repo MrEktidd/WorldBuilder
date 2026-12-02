@@ -9,5 +9,7 @@ try{
  await page.waitForFunction(()=>['pass','fail'].includes(document.documentElement.dataset.result),{},{timeout:240000,polling:250});
  const {state,message}=await page.evaluate(()=>({state:document.documentElement.dataset.result,message:document.getElementById('result').textContent}));
  console.log(message);
+ const preview=await page.evaluate(()=>window.forestPreview||null);
+ if(preview){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir('test-results',{recursive:true});await writeFile('test-results/local-forest.jpg',Buffer.from(preview.split(',')[1],'base64'));console.log('FOREST_PREVIEW '+preview);}
  if(state!=='pass')throw Error(message);
 }finally{await browser.close();}

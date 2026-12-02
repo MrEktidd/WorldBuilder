@@ -10,6 +10,15 @@ function cylinder(b,a,z,r0,r1,sides,mat,k){const axis=unit(sub(z,a)),u=unit(cros
 function crown(b,center,radii,sides,rings,mat,k,seed){const rand=rng(seed),start=b.v.length/8;
  for(let y=0;y<=rings;y++)for(let x=0;x<sides;x++){const t=TAU*x/sides,phi=Math.PI*y/rings,rad=Math.sin(phi),f=.86+rand()*.28,n=[Math.cos(t)*rad,Math.sin(t)*rad,Math.cos(phi)],p=n.map((v,i)=>center[i]+v*radii[i]*f);b.vert(p,unit(n.map((v,i)=>v/Math.max(.01,radii[i]))),mat,k);}
  for(let y=0;y<rings;y++)for(let x=0;x<sides;x++){const a=start+y*sides+x,c=start+y*sides+(x+1)%sides;b.tri(a,c,a+sides);b.tri(c,c+sides,a+sides);}}
+// Fine irregular foliage sprays extend past the solid inner crown. Every
+// spray has its own tilted plane and tapered lobes; no whole-tree cards.
+function spray(b,center,axis,length,width,k){
+ const a=unit(axis),side=unit(cross(a,Math.abs(a[2])>.88?[0,1,0]:[0,0,1])),up=unit(cross(side,a));
+ const tip=add(center,mul(a,length)),middle=add(center,mul(a,length*.48)),root=add(center,mul(a,-length*.12));
+ const points=[root,add(middle,mul(side,width)),add(tip,mul(up,-length*.12)),add(middle,mul(side,-width)),add(middle,mul(up,width*.30))];
+ const start=b.v.length/8;for(const p of points)b.vert(p,up,4,k);
+ for(let i=0;i<4;i++)b.tri(start+i,start+(i+1)%4,start+4);
+}
 export function treeMesh(species,lod,variant=0){
  const b=builder(),rand=rng(711+species*103+variant*997),pine=species<2,acacia=species===5,tropic=species===4,sides=lod===0?7:lod===1?5:4,sections=lod===0?5:lod===1?3:1;
  let prev=[0,0,-.12];
@@ -21,7 +30,9 @@ export function treeMesh(species,lod,variant=0){
   if(lod<2&&(lod===0||i%2===0))cylinder(b,base,tip,pine?.008:.013,.002,sides,0,k);
   const r=pine?[spread*.85,spread*.75,.09+spread*.24]:acacia?[.23,.22,.08]:[spread*.75,spread*.70,tropic?.19:.16];
   crown(b,tip,r,lod===0?8:lod===1?5:4,lod===0?5:lod===1?3:2,1,k,991+species*33+i*69+variant*7);
-  if(lod===0)for(let j=0;j<2;j++){const a=ang+j*2.1,p=add(tip,[Math.cos(a)*r[0]*.55,Math.sin(a)*r[1]*.55,r[2]*.25]);crown(b,p,r.map(x=>x*.58),5,3,1,k,771+i*51+j*13);}
+  if(lod===0){for(let j=0;j<2;j++){const a=ang+j*2.1,p=add(tip,[Math.cos(a)*r[0]*.55,Math.sin(a)*r[1]*.55,r[2]*.25]);crown(b,p,r.map(x=>x*.55),5,3,1,k,771+i*51+j*13);}
+   for(let j=0;j<(pine?9:7);j++){const a=ang+j*2.399963+rand()*.55,rad=.65+rand()*.4,p=add(tip,[Math.cos(a)*r[0]*rad,Math.sin(a)*r[1]*rad,(rand()-.48)*r[2]*1.25]);spray(b,p,[Math.cos(a),Math.sin(a),pine?-.12-rand()*.3:(rand()-.45)*.9],Math.max(.012,r[0]*.78),r[0]*(pine?.27:.42),rand());}
+  }
  }
  if(pine)crown(b,[0,0,.93],[.055,.055,.12],lod===0?7:4,lod===0?4:2,1,.6,99);
  return b.finish();

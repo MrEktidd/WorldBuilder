@@ -48,7 +48,7 @@ export class TerrainRenderer{
   this.grids=new Map();this.localUnavailable=false;this.lastOptions=null;this.probeCache=new Map();
   this.lakeTex=gl.createTexture();
   const effects=['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
-   'shadowProjection','shadowOrigin','shadowBias','shadowReady','cloudSteps',...environmentUniforms];
+   'shadowProjection','shadowOrigin','shadowBias','shadowReady','forestFloor','cloudSteps',...environmentUniforms];
   this.uniforms=uniformLocations(gl,this.mesh,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.skyUniforms=uniformLocations(gl,this.sky,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.depthUniforms=uniformLocations(gl,this.depthProgram,[...effects,...cameraUniforms,...Object.keys(samplers)]);
@@ -221,7 +221,7 @@ export class TerrainRenderer{
   this.bindScene(u,cam,o,sun,w,h,time,cloudSamples);
   gl.uniform2f(u.rotation,v.yaw,v.pitch);
   gl.uniform1f(u.distance,v.distance);
-  gl.uniform1i(u.photoMask,this.globe.photos.activeMask);
+  gl.uniform1i(u.photoMask,this.globe.photos.activeMask);gl.uniform1i(u.forestFloor,Number(Boolean(forest?.stats.trees&&o.forest3d!==false)));
   gl.uniformMatrix3fv(u.shadowProjection,false,projection);gl.uniform3fv(u.shadowOrigin,shadowOrigin);gl.uniform1f(u.shadowBias,shadowBias);
   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
   this.drawMesh(u,plan,grid);

@@ -13,7 +13,7 @@ export class ForestRenderer{
   this.inBuffer=gl.createBuffer();this.outBuffer=gl.createBuffer();this.feedback=gl.createTransformFeedback();this.vao=gl.createVertexArray();
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.inBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);gl.bindVertexArray(null);
  }
- invalidate(){this.cache.clear();this.signature='';this.revision++;}
+ invalidate(){this.cache.clear();this.signature='';this.renderKey='';this.revision++;}
  sample(candidates,cam,options,sun,width,height,time){
   if(!candidates.length)return [];
   const gl=this.gl,input=Float32Array.from(candidates.flatMap(c=>[...c.p,c.rnd])),output=new Float32Array(candidates.length*4);
@@ -34,9 +34,8 @@ export class ForestRenderer{
   }return placed;
  }
  prepare(cam,view,options,sun,quality,width,height,time,surface){
-  this.groups.clear();this.stats={trees:0,props:0,triangles:0,near:0,mid:0,far:0,tiles:0,pending:0};
   const radius=cam.profile.radiusM??6371000,rangeM=cam.range*radius;
-  if(!cam.local||cam.gain<.55||rangeM>9500||options.vegetation===false||options.forest3d===false)return;
+  if(!cam.local||cam.gain<.90||rangeM>9500||options.vegetation===false||options.forest3d===false){this.groups.clear();this.renderKey='';this.stats={trees:0,props:0,triangles:0,near:0,mid:0,far:0,tiles:0,pending:0};return;}
   const budget=forestBudget(quality,options.forestQuality);
   const worldEye=cam.center.map((v,i)=>v*(1+cam.eye[2])+cam.east[i]*cam.eye[0]+cam.north[i]*cam.eye[1]);
   const lon=Math.atan2(worldEye[0],worldEye[2]),lat=Math.atan2(worldEye[1],Math.hypot(worldEye[0],worldEye[2]));
@@ -44,6 +43,9 @@ export class ForestRenderer{
   const focus=rangeM>budget.reach?direction(view.yaw,view.pitch):direction(lon,lat),flon=Math.atan2(focus[0],focus[2]),flat=Math.asin(focus[1]);
   const signature=[radius,cam.profile.seed,cam.profile.relief,cam.profile.power,cam.profile.physical,options.landforms,options.rivers,options.vegetation,Boolean(options.reliefReady)].join(',');
   if(signature!==this.signature){this.invalidate();this.signature=signature;}
+  const renderKey=[view.yaw,view.pitch,view.distance,...cam.eye,...cam.forward,...cam.right,width,height,quality,options.forestQuality,options.forestDensity,options.forestProps].join(',');
+  if(this.renderKey===renderKey&&this.stats.pending===0)return;
+  this.renderKey=renderKey;this.groups.clear();this.stats={trees:0,props:0,triangles:0,near:0,mid:0,far:0,tiles:0,pending:0};
   const tiles=visibleTiles(flon,flat,radius,budget.reach),active=new Set(tiles.map(t=>t.key)),missing=tiles.filter(t=>!this.cache.has(t.key));
   if(missing.length){
    const chunk=missing.slice(0,budget.batch),all=chunk.flatMap(t=>tileCandidates(t,radius,cam.profile.seed??0,surface));

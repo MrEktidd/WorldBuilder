@@ -25,3 +25,10 @@ jobs:
           trap 'kill $server' EXIT
           for i in {1..20}; do curl -fsS http://localhost:8080/tests/terrain-webgl.html >/dev/null && break; sleep 1; done
           node tests/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forest-visual-preview
+          path: test-results/*.jpg
+          if-no-files-found: ignore
+          retention-days: 7

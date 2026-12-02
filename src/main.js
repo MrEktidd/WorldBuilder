@@ -253,8 +253,9 @@ function frame(ms){
  if(animate)weatherTime+=Math.min(elapsed,200)/1000;
  const weather=options.clouds||(options.waterMotion&&view.distance<1.16);
  const interval=terrainActive?(quality==='high'?105:145):view.distance<1.16?140:270;
- const weatherTick=animate&&weather&&ms-lastDraw>=interval;
- if(renderer&&surface&&(dirty||weatherTick)){
+ const weatherTick=animate&&(weather||terrainActive&&options.forestWind!==false&&terrain?.diagnostics?.forest?.trees>0)&&ms-lastDraw>=interval;
+ const forestTick=terrainActive&&(terrain?.diagnostics?.forest?.pending??0)>0&&ms-lastDraw>=80;
+ if(renderer&&surface&&(dirty||weatherTick||forestTick)){
   const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
   const time=weatherTime;
   if(terrainActive){

@@ -221,6 +221,7 @@ export const meshFragment=common+cameraGLSL+skyGLSL+shadowGLSL+`
 in vec3 vPosition;
 in vec3 vNormal;
 in float vCloudShade;
+uniform int forestFloor;
 vec3 waterfallDetail(vec3 color,vec3 p,RiverSample river,vec3 normal,float fp,float time){
  vec3 east=normalize(vec3(p.z+1e-6,0.,-p.x)),north=cross(p,east);
  vec3 flow=east*river.direction.x-north*river.direction.y;
@@ -277,6 +278,10 @@ void main(){
   float skyExposure=clamp(.72+.28*dot(normal,radial)-float(occlusion)*(g.shelter*.57+canopyOcclusion+cavity*.28*inland),.30,1.);
   vec3 ambient=mix(vec3(.065,.102,.19),vec3(.53,.59,.665),day)*skyExposure;
   vec3 shade=ambient+vec3(1.11,.99,.79)*diffuse*.99*mix(.18,1.,shadow)*shadeCloud*day;
+  float floorBlend=float(forestFloor)*g.forest*localDetailGain*(1.-smoothstep(250.,950.,length(vPosition-camEye)*planetRadiusM));
+  vec4 litter=localBand(unit,24.,fp),moss=localBand(unit,5.,fp);
+  vec3 floorColor=mix(vec3(.15,.105,.066),vec3(.23,.29,.115),smoothstep(.22,.74,litter.r*.7+moss.g*.3));
+  g.color=mix(g.color,floorColor,floorBlend*.85);g.forest*=1.-floorBlend*.90;
   float photo=materialDetail(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
   photo*=closeSurfaceMaterial(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
   land=g.color*photo;
