@@ -7,6 +7,10 @@ vec3 localSeedOffset(){
 vec4 localBand(vec3 p,float metres,float footprint){
  return band(p+localSeedOffset(),max(1.,planetRadiusM/metres),footprint);
 }
+float woodlandPattern(vec3 p,float footprint){
+ vec4 stands=localBand(p,380.,footprint);
+ return mix(.16,1.,smoothstep(.25,.57,stands.r*.76+stands.g*.24));
+}
 float localHeight(vec3 p,float fp,float mountain){
  if(localDetailGain<=.0001)return 0.;
  vec4 hills=localBand(p,2200.,fp),gullies=localBand(p,320.,fp),stone=localBand(p,48.,fp);

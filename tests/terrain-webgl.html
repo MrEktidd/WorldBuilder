@@ -5,6 +5,8 @@ import {buildRenderFields} from '../src/render-fields.js';
 import {buildRiverAtlas} from '../src/river-geometry.js';
 import {buildLakeLevels} from '../src/lake-levels.js';
 import {MATERIALS} from '../src/photo-materials.js';
+import {forestBudget} from '../src/forest-ecology.js';
+import {makeRiverValley,riverRadius} from './river-fixture.js';
 const result=document.getElementById('result');
 try{
  const width=512,height=256,data=new Uint8Array(width*height*4);
@@ -67,13 +69,43 @@ try{
  const withTrees=check('detailed forest meshes');
  const stats=terrain.diagnostics.forest;console.log('FOREST_COUNTS '+JSON.stringify(stats));
  if(!stats||!stats.baked||stats.trees<5||stats.triangles<100)throw Error('Expected visible forest instances, got '+JSON.stringify(stats));
+ const budget=forestBudget('auto','auto');
+ if(stats.stands<10||stats.standDistance<=budget.reach)throw Error('Expected stands past the detailed tree radius, got '+JSON.stringify(stats));
+ if(stats.stands>budget.standMax||stats.standDistance>budget.standReach||stats.triangles>budget.triangles)throw Error('Forest exceeded its render budget');
  const preview=document.getElementById('canvas').toDataURL('image/jpeg',.75);window.forestPreview=preview;
  terrain.render(closeForest,{...options,forest3d:false},0,.70,76,0,'auto',false);const withoutTrees=check('forest meshes disabled');
  if(delta(withTrees,withoutTrees)<8)throw Error('Forest meshes did not change the rendered scene');
  terrain.render({...forestView,distance:1.00004},options,0,.55,105,0,'auto',false);check('upward forest view');
  if(terrain.lastCamera.forward[2]<=0)throw Error('Camera cannot look above horizon');
  terrain.render({...forestView,distance:1.00004},options,0,.55,175,0,'auto',false);check('near zenith');if(terrain.lastCamera.forward[2]<.95)throw Error('Camera cannot look almost straight up');
+ const valley=makeRiverValley(),channelFields=buildRenderFields(valley);
+ channelFields.riverAtlas=buildRiverAtlas(valley.riverSegments);channelFields.lakes=buildLakeLevels(valley);
+ globe.setSurface(valley,channelFields);terrain.setSurface(valley,channelFields);
+ const riverView={yaw:0,pitch:0,distance:1.000058};
+ const riverOptions={...options,vegetation:false,waterMotion:true};
+ terrain.render(riverView,riverOptions,0,.55,63,14,'performance',false);
+ const riverStart=check('carved river');
+ if(!terrain.diagnostics.riverMotion)throw Error('Nearby river did not request animation');
+ const probe=(yaw,rivers,spacing=6,pitch=0)=>terrain.heightAt(yaw,pitch,riverView,{...riverOptions,rivers},1,spacing/riverRadius,terrain.lastCamera.profile);
+ const cut=(probe(0,false)-probe(0,true))*riverRadius;
+ if(cut<6)throw Error('River did not lower the channel mesh: '+cut+' m');
+ for(const latitude of [-20,20]){
+  const pitch=latitude/riverRadius;
+  if((probe(0,false,6,pitch)-probe(0,true,6,pitch))*riverRadius<6)throw Error('River channel broke across the equator');
+ }
+ if(Math.abs(probe(.0003,true)-probe(.0003,false))*riverRadius>.04)throw Error('Channel carving reached beyond its banks');
+ if(Math.abs(probe(0,true,1800)-probe(0,false,1800))*riverRadius>.04)throw Error('Sub-grid channels should fade out of terrain geometry');
+ terrain.render(riverView,riverOptions,4,.55,63,14,'performance',false);
+ const downstream=check('moving river');
+ if(delta(riverStart,downstream)<9)throw Error('Live current did not move');
+ window.riverPreview=document.querySelector('canvas').toDataURL('image/jpeg',.85);
+ terrain.render(riverView,{...riverOptions,waterMotion:false},4,.55,63,14,'performance',false);
+ const stopped=check('paused river');
+ if(delta(riverStart,stopped)>1)throw Error('Water motion switch did not pause the current');
+ const edited={...valley,riverSegments:new Float32Array()};
+ globe.updateRiverLayer(edited,buildRiverAtlas(edited.riverSegments));terrain.updateRiverLayer(edited);
+ if(Math.abs(probe(0,false)-probe(0,true))*riverRadius>.04)throw Error('Removed river left a stale channel height');
  globe.render(view,options,0,.6);check('atlas after');
- result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, local pan, local forest, upward camera and return to atlas.';document.documentElement.dataset.result='pass';
+ result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, forest stands, upward camera, carved and animated rivers, and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}
 </script></body></html>

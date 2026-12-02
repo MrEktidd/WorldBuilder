@@ -22,7 +22,9 @@ float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float f=0.,a=.5;for(int i=0;i<5;i++){f+=a*noise(p);p=p*2.07+vec3(7.3,2.1,5.9);a*=.5;}return f;}
 vec3 world(vec3 p){float c=cos(rotation.y),s=sin(rotation.y),a=cos(rotation.x),b=sin(rotation.x);float y=c*p.y+s*p.z,z=-s*p.y+c*p.z;return vec3(a*p.x+b*z,y,-b*p.x+a*z);}
-vec2 uv(vec3 n){return vec2(atan(n.x,n.z)/(2.*PI)+.5,acos(clamp(n.y,-1.,1.))/PI);}
+// atan2 stays continuous around the equator on GPUs that approximate acos
+// with separate positive and negative polynomials.
+vec2 uv(vec3 n){return vec2(atan(n.x,n.z)/(2.*PI)+.5,.5-atan(n.y,length(n.xz))/PI);}
 vec4 cellAt(ivec2 p){ivec2 sz=textureSize(surface,0);p.x=(p.x%sz.x+sz.x)%sz.x;p.y=clamp(p.y,0,sz.y-1);return texelFetch(surface,p,0)*255.;}
 vec4 nearestData(vec2 t){return cellAt(ivec2(floor(t*vec2(textureSize(surface,0)))));}
 // Decode categorical values before filtering; never interpolate biome IDs.

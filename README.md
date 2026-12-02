@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.65
+# WorldBuilder — Alpha 0.1.67
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -127,3 +127,9 @@ Close trees include irregular foliage sprays with cutout detail, and nearby grou
 The optional high-quality mesh pack is now bundled (36 meshes; 1.7 MB compressed), baked offline from Daniel Greenheck's MIT-licensed EZ-Tree pinned revision dcf309bd86bd521083d9c70f01f2de45fdc7c457. The runtime uses our native WebGL instancing, original needle/leaf opacity masks and existing photos. A validated binary loader, procedural fallback and explicit triangle caps bound memory and render work. License notice: assets/vegetation/EZ-TREE-LICENSE.txt. Rebuild via scripts/bake-forest.mjs and the development-only bake workflow.
 
 Final visual pass: fuller leaf masks and a denser shared-skeleton bake, individual fern fronds and grass blades at close range, and day/night-aware tree lighting. The camera can look almost vertically up (175° from nadir) without shifting its eye beyond the original safe orbit cap. Forest diagnostics expose actual instance and triangle counts. The offline bake workflow is limited to the development branch; the published runtime requires no external asset service.
+
+## 0.1.67 — Forest LOD and flowing rivers
+
+Local terrain blends detailed foreground trees into simpler crowns and distant stands. The forest retains a bounded triangle budget while extending across the visible landscape.
+
+Zoom into Satellite terrain on a world with imported vector rivers to see shaped banks, gravel shallows, and current flowing along the source-to-mouth path. Channel geometry fades with terrain resolution, and distant views use the existing atlas river layer. **Animated water** controls the current and reduced-motion mode freezes it. Channel depth, stage, and flow speed are rendering estimates derived from the imported centerlines and terrain.

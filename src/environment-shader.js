@@ -147,3 +147,24 @@ float cloudShade(vec3 position,vec3 light,float fp,float time){
  return 1.-.52*smoothstep(.075,.82,coverage);
 }
 `;
+
+export const skyGLSL=`
+vec3 skyColor(vec3 direction,vec3 light,float day){
+ float horizon=pow(1.-clamp(direction.z,0.,1.),3.2);
+ float sun=max(0.,dot(direction,light));
+ float twilight=1.-smoothstep(.03,.37,abs(light.z));
+ vec3 scatter=mix(vec3(.095,.295,.59),vec3(.64,.762,.849),horizon);
+ scatter+=vec3(.30,.158,.058)*pow(sun,8.)+vec3(.36,.25,.13)*pow(sun,110.);
+ scatter+=vec3(.24,.083,.026)*pow(sun,2.)*horizon*twilight;
+ return mix(vec3(.013,.023,.062)+horizon*vec3(.052,.071,.105),min(scatter,1.),day);
+}
+float aerialAmount(float range,float altitude,float shelter,float radiusM,float localGain){
+ float valley=fog==1?23.*exp(-altitude*650.)*(.44+.56*shelter):0.;
+ float lowland=.48+.52*exp(-altitude*radiusM/1850.);
+ float haze=(1.+float(fog)*.55)*lowland*localGain*radiusM/41000.;
+ return min(.97,1.-exp(-range*(5.1+valley+haze)));
+}
+vec3 aerialColor(vec3 ray,vec3 light,float day){
+ return mix(vec3(.42,.58,.72)*mix(.14,1.,day),skyColor(ray,light,day),.64);
+}
+`;

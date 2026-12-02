@@ -37,6 +37,61 @@ export function treeMesh(species,lod,variant=0){
  if(pine)crown(b,[0,0,.93],[.055,.055,.12],lod===0?7:4,lod===0?4:2,1,.6,99);
  return b.finish();
 }
+
+// Closed upper silhouettes for the distant LODs. The lower skirts tuck
+// into slopes so a stand can share one terrain sample for several crowns.
+const STAND_CROWNS=4,STAND_SIDES=5;
+export const STAND_TRIANGLES=STAND_CROWNS*STAND_SIDES*3;
+export function canopyMesh(species,stand,variant=0){
+ const b=builder(),rand=rng(1631+species*271+variant*997),conifer=species<2;
+ if(!stand){
+  cylinder(b,[0,0,-.08],[0,0,conifer?.81:.67],species===3?.019:.032,.008,5,species===3?2:0,.5);
+  if(conifer){
+   // Several flares along one crown preserve the branching outline from below.
+   const rings=[[.16,.080],[.23,.238],[.38,.120],[.44,.191],[.58,.079],[.62,.139],[.77,.057],[.80,.086],[.93,.035]];
+   const sides=7,turn=rand()*TAU,start=b.v.length/8;
+   for(const [ring,[z,r]] of rings.entries())for(let j=0;j<sides;j++){
+    const a=turn+j*TAU/sides+(ring%2)*.15,nx=Math.cos(a),ny=Math.sin(a),width=r*(species===1?.87:1)*(.83+.35*rand());
+    b.vert([nx*width+z*.04,ny*width,z],unit([nx,ny,.34+z*.42]),1,.34+rand()*.40);
+   }
+   const tip=b.vert([.035,-.01,1.03],[0,0,1],1,.85);
+   for(let i=0;i<rings.length;i++)for(let j=0;j<sides;j++){
+    const a=start+i*sides+j,c=start+i*sides+(j+1)%sides;
+    if(i===rings.length-1)b.tri(a,c,tip);
+    else{b.tri(a,c,a+sides);b.tri(c,c+sides,a+sides);}
+   }
+  }else{
+   const wide=species===5?1.46:species===4?1.16:1;
+   const lift=species===5?.09:0;
+   crown(b,[.015,.025,.69+lift],[.295*wide,.265*wide,.30-lift],7,4,1,.57,389+variant*313);
+   for(let i=0;i<3;i++){
+    const angle=i*2.399963+rand()*.45,offset=(.14+rand()*.085)*wide;
+    crown(b,[Math.cos(angle)*offset,Math.sin(angle)*offset,.55+lift+rand()*.18],[.195*wide,.166*wide,.205-lift*.5],6,3,1,.28+i*.17,415+i*29+variant*313);
+   }
+  }
+  return b.finish();
+ }
+ const count=STAND_CROWNS,sides=STAND_SIDES;
+ for(let i=0;i<count;i++){
+  const angle=i*2.399963+rand()*.5,spread=i===0?0:.40+rand()*.29;
+  const x=Math.cos(angle)*spread,y=Math.sin(angle)*spread;
+  const height=i===0?1:.57+rand()*.37;
+  const width=(conifer?.263:species===5?.49:.37)*(i===0?1:.82+rand()*.31);
+  const skirt=-.53,shoulder=conifer?.36:.72;
+  const start=b.v.length/8,turn=rand()*TAU;
+  for(let ring=0;ring<2;ring++)for(let j=0;j<sides;j++){
+   const a=turn+j*TAU/sides,nx=Math.cos(a),ny=Math.sin(a),variation=.90+rand()*.18;
+   const r=width*variation*(ring?1:.78);
+   b.vert([x+nx*r,y+ny*r,(ring?shoulder:skirt)*height],unit([nx,ny,ring?.47:-.23]),1,.28+i*.18);
+  }
+  const tip=b.vert([x+width*.18,y-width*.14,height],[0,0,1],1,.28+i*.18);
+  for(let j=0;j<sides;j++){
+   const a=start+j,c=start+(j+1)%sides;
+   b.tri(a,c,a+sides);b.tri(c,c+sides,a+sides);b.tri(a+sides,c+sides,tip);
+  }
+ }
+ return b.finish();
+}
 export function propMesh(type,lod=0){
  const b=builder();
  if(type===0){for(let i=0;i<5;i++){const a=i*2.4;crown(b,[Math.cos(a)*.26,Math.sin(a)*.26,.30+(i%2)*.1],[.35,.31,.42],lod?4:6,lod?2:3,1,.4+i*.08,441+i);}}

@@ -1,7 +1,7 @@
 // River centerlines in 4096x2048 reference texels, not raster strokes.
 // All widths are visual estimates (the world has no established physical radius).
 export const RIVER_W=4096,RIVER_H=2048;
-export const RIVER_GRID_W=512,RIVER_GRID_H=256,MAX_RIVER_RECORDS=128;
+export const RIVER_GRID_W=512,RIVER_GRID_H=256,MAX_RIVER_RECORDS=128,RIVER_PHASE_PERIOD=8;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const wrap=(v,n)=>((v%n)+n)%n;
 export function riverWidth(discharge,sourceWidth,progress){
@@ -40,12 +40,22 @@ export function buildRiverAtlas(segments){
  if(!segments?.length)return empty();
  if(segments.length%6)throw Error('Invalid river geometry');
  const gw=RIVER_GRID_W,gh=RIVER_GRID_H,cell=RIVER_W/gw,bins=new Array(gw*gh);
+ const phase=new Float32Array(segments.length/3);
+ let along=0;
  for(let i=0;i<segments.length;i+=6){
   const ax=segments[i],ay=segments[i+1],bx=segments[i+2],by=segments[i+3];
   if(![ax,ay,bx,by,segments[i+4],segments[i+5]].every(Number.isFinite))continue;
+  // Cache records keep their original six-float format. Derive downstream
+  // distance from contiguous pieces, including across the longitude seam.
+  if(i===0||Math.abs(wrap(ax-segments[i-4]+RIVER_W*.5,RIVER_W)-RIVER_W*.5)>.001||Math.abs(ay-segments[i-3])>.001)along=0;
+  const stretch=Math.max(.12,Math.sin(Math.PI*(ay+by)*.5/RIVER_H));
+  const length=Math.hypot((bx-ax)*stretch,by-ay);
+  phase[i/3]=along;phase[i/3+1]=length;
+  along=(along+length)%RIVER_PHASE_PERIOD;
   // Longitude metric shrinks towards poles, so pad bins conservatively.
   const cos=Math.max(.12,Math.min(Math.sin(Math.PI*ay/RIVER_H),Math.sin(Math.PI*by/RIVER_H)));
-  const pad=Math.max(1.6,.85+Math.max(segments[i+4],segments[i+5])),px=pad/cos;
+  const width=Math.max(segments[i+4],segments[i+5]);
+  const pad=Math.max(1.6,.85+width,2.45*width),px=pad/cos;
   const y0=clamp(Math.floor((Math.min(ay,by)-pad)/cell),0,gh-1),y1=clamp(Math.floor((Math.max(ay,by)+pad)/cell),0,gh-1);
   const x0=Math.floor((Math.min(ax,bx)-px)/cell),x1=Math.floor((Math.max(ax,bx)+px)/cell);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const key=y*gw+wrap(x,gw);(bins[key]??=[]).push(i);}
@@ -55,6 +65,6 @@ export function buildRiverAtlas(segments){
  const recordWidth=1024,recordHeight=Math.max(1,Math.ceil(count*2/recordWidth));
  if(recordHeight>2048)return {...empty(),overflow:bins.length};
  const records=new Float32Array(recordWidth*recordHeight*4);
- for(let i=0;i<bins.length;i++){const bin=bins[i];if(!bin||bin.length>MAX_RIVER_RECORDS)continue;let at=grid[i*2]*8;for(const k of bin){records.set(segments.subarray(k,k+6),at);at+=8;}}
+ for(let i=0;i<bins.length;i++){const bin=bins[i];if(!bin||bin.length>MAX_RIVER_RECORDS)continue;let at=grid[i*2]*8;for(const k of bin){records.set(segments.subarray(k,k+6),at);records[at+6]=phase[k/3];records[at+7]=phase[k/3+1];at+=8;}}
  return {gridWidth:gw,gridHeight:gh,grid,recordWidth,recordHeight,records,overflow};
 }
