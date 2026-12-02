@@ -4,7 +4,6 @@ import {buildRenderFields} from '../src/render-fields.js';
 import {worldSun} from '../src/environment.js';
 import {shadowFrame} from '../src/terrain-shadow.js';
 import {terrainFrame} from '../src/terrain-camera.js';
-import {ForestChunks} from '../src/terrain-vegetation.js';
 
 test('temperature field ignores cells without temperature and keeps source elevations',()=>{
  const data=new Uint8Array(Array.from({length:32},(_,i)=>[48,6,1,0][i%4]));
@@ -26,19 +25,4 @@ test('planetary sunlight stays fixed while orbiting and casts a finite overhead 
  const sun=worldSun(view,options);
  assert.deepEqual(sun,worldSun({yaw:0,pitch:0},options));
  assert.ok(shadowFrame(terrainFrame(view),sun).every(Number.isFinite));
-});
-
-test('forest chunks are deterministic across equivalent longitudes and never spawn in ocean',()=>{
- const surface={width:8,height:4,data:new Uint8Array(8*4*4)};
- const forest=new ForestChunks();
- forest.reset(surface);
- const view={yaw:-Math.PI+.001,pitch:.13};
- assert.equal(forest.update(view,'performance').length,0);
- for(let i=0;i<surface.data.length;i+=4)surface.data.set([35,7,1,0],i);
- forest.reset(surface);
- const first=forest.update(view,'performance');
- assert.ok(first.length>0);
- assert.equal(forest.update({...view,yaw:view.yaw+2*Math.PI},'performance'),null);
- forest.reset(surface);
- assert.deepEqual(forest.update(view,'performance'),first);
 });

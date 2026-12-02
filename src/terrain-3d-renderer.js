@@ -1,11 +1,10 @@
-import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,forestAnchorVertex,forestAnchorFragment,forestVertex,forestFragment,forestShadowVertex} from './terrain-3d-shader.js';
+import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment} from './terrain-3d-shader.js';
 import {terrainFrame,meshGrid,estimateTarget} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
 import {PHOTO_UNIT} from './photo-materials.js';
 import {bindEnvironment,environmentUniforms,worldSun,TEMPERATURE_UNIT} from './environment.js';
 import {SHADOW_UNIT,TerrainShadow,shadowFrame} from './terrain-shadow.js';
-import {ForestRenderer} from './terrain-vegetation.js';
 const ORBIT_FADE_END=.42;
 const orbitComposite=`#version 300 es
 precision highp float;
@@ -14,7 +13,7 @@ uniform float opacity;
 out vec4 frag;
 void main(){frag=vec4(texelFetch(orbitColor,ivec2(gl_FragCoord.xy),0).rgb,opacity);}`;
 const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,featureVolume:6,riverGrid:7,riverRecords:8,lakeLevels:9,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT};
-function program(gl,vs,fs,feedback=null){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);if(feedback)gl.transformFeedbackVaryings(p,feedback,gl.INTERLEAVED_ATTRIBS);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
+function program(gl,vs,fs){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
 const cameraVectors={terrainCenter:'center',terrainEast:'east',terrainNorth:'north',camForward:'forward',camRight:'right',camUp:'up',camEye:'eye'};
 const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect'];
 function uniformLocations(gl,program,names){
@@ -37,10 +36,6 @@ export class TerrainRenderer{
   this.mesh=program(gl,meshVertex,meshFragment);
   this.sky=program(gl,skyVertex,skyFragment);
   this.depthProgram=program(gl,shadowVertex,shadowFragment);
-  this.anchorProgram=program(gl,forestAnchorVertex,forestAnchorFragment,['root']);
-  this.forestProgram=program(gl,forestVertex,forestFragment);
-  this.forestDepthProgram=program(gl,forestShadowVertex,shadowFragment);
-  this.forest=new ForestRenderer(gl);
   this.shadow=new TerrainShadow(gl);
   this.shadow.resize(1);
   this.skyVAO=gl.createVertexArray();
@@ -51,17 +46,13 @@ export class TerrainRenderer{
   this.uniforms=uniformLocations(gl,this.mesh,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.skyUniforms=uniformLocations(gl,this.sky,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.depthUniforms=uniformLocations(gl,this.depthProgram,[...effects,...cameraUniforms,...Object.keys(samplers)]);
-  this.anchorUniforms=uniformLocations(gl,this.anchorProgram,[...effects,...cameraUniforms,...Object.keys(samplers),'meshResolution']);
-  this.forestUniforms=uniformLocations(gl,this.forestProgram,[...effects,...cameraUniforms,...Object.keys(samplers)]);
-  this.forestDepthUniforms=uniformLocations(gl,this.forestDepthProgram,[...effects,...cameraUniforms]);
-  for(const [shader,u] of [[this.mesh,this.uniforms],[this.sky,this.skyUniforms],[this.depthProgram,this.depthUniforms],
-   [this.anchorProgram,this.anchorUniforms],[this.forestProgram,this.forestUniforms]]){
+  for(const [shader,u] of [[this.mesh,this.uniforms],[this.sky,this.skyUniforms],[this.depthProgram,this.depthUniforms]]){
    gl.useProgram(shader);
    bindSamplers(gl,u);
   }
   gl.useProgram(globe.program);
  }
- setSurface(s,fields){this.shadow.key=null;this.forest.setSurface(s);this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
+ setSurface(s,fields){this.shadow.key=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n){if(this.grids.has(n))return this.grids.get(n);const gl=this.gl,{vertices,indices}=meshGrid(n),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(n,g);return g;}
  camera(view,tilt,bearing,blend){
   const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch);
@@ -114,19 +105,10 @@ export class TerrainRenderer{
   const sun=worldSun(v,o),aspect=w/h;
   const inDaylight=sun.reduce((sum,x,i)=>sum+x*cam.center[i],0)>.085;
   const projection=shadowFrame(cam,sun);
-  const n=quality==='performance'?112:quality==='high'?224:moving?144:224;
+  const n=quality==='performance'?112:quality==='high'?248:moving?144:248;
   const grid=this.grid(n);
-  const forestQuality=quality==='performance'||moving?'performance':'high';
-  const rootKey=[v.yaw,v.pitch,cam.span,n,o.landforms].join(',');
-  const forestReady=o.vegetation!==false&&blend>.58&&cam.range<.035&&
-   this.forest.prepare(v,forestQuality,rootKey,()=>{
-    gl.useProgram(this.anchorProgram);
-    this.bindScene(this.anchorUniforms,cam,o,sun,w,h,time);
-    gl.uniform1f(this.anchorUniforms.meshResolution,n);
-   });
   const shadowSize=quality==='performance'?512:moving?768:1536;
-  const shadowKey=[v.yaw,v.pitch,cam.range,n,shadowSize,...sun,o.landforms,
-   forestReady?forestQuality:'bare',...(forestReady?cam.eye:[])].join(',');
+  const shadowKey=[v.yaw,v.pitch,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
@@ -137,13 +119,6 @@ export class TerrainRenderer{
     gl.uniformMatrix3fv(u.shadowProjection,false,projection);
     gl.bindVertexArray(grid.vao);
     gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);
-    if(forestReady&&quality!=='performance'){
-     const forest=this.forestDepthUniforms;
-     gl.useProgram(this.forestDepthProgram);
-     bindCamera(gl,forest,cam,aspect);
-     gl.uniformMatrix3fv(forest.shadowProjection,false,projection);
-     this.forest.draw();
-    }
    });
   gl.viewport(0,0,w,h);
   gl.clearDepth(1);
@@ -160,14 +135,6 @@ export class TerrainRenderer{
   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
   gl.bindVertexArray(grid.vao);
   gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);
-  if(forestReady){
-   const u=this.forestUniforms;
-   gl.useProgram(this.forestProgram);
-   this.bindScene(u,cam,o,sun,w,h,time);
-   gl.uniformMatrix3fv(u.shadowProjection,false,projection);
-   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
-   this.forest.draw();
-  }
   // Background fragments behind the terrain fail the depth test.
   gl.depthMask(false);
   gl.bindVertexArray(this.skyVAO);

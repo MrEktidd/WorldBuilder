@@ -1,13 +1,15 @@
 // Local tangent-space camera. All positions are in planet radii.
 import {clamp} from './geo.js';
 
-export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.0115;
+export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.013;
 export const TERRAIN_START_RANGE=.036;
 const FULL_TERRAIN_RANGE=.018,rad=Math.PI/180;
-const HEIGHT_POWER=1.65,SOURCE_WEIGHT=.55,BASE_WEIGHT=.85,MAX_RIDGE=.15;
+export const BASE_WEIGHT=.88,BROAD_WEIGHT=.65,MAX_CANOPY=.00026;
+export const MOUNTAIN_START=.105,MOUNTAIN_END=.59;
+const HEIGHT_POWER=1.65;
+const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export const terrainHeightGLSL=`
 const float MAX_RELIEF=${MAX_RELIEF};
-float baseHeight(float broad,float source){return ${BASE_WEIGHT}*mix(broad,source,${SOURCE_WEIGHT});}
 float reliefHeight(float level){return MAX_RELIEF*pow(clamp(level,0.,1.),${HEIGHT_POWER});}
 `;
 
@@ -32,7 +34,7 @@ export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=
   const radius=Math.hypot(...position);
   const floor=groundCeiling(Math.atan2(position[0],position[2]),Math.asin(position[1]/radius));
   if(radius>=1+floor+clearance)break;
-  range=i===3?(MAX_RELIEF+clearance-targetHeight)/c:range+(1+floor+clearance-radius)/c;
+  range=i===3?(MAX_RELIEF+MAX_CANOPY+clearance-targetHeight)/c:range+(1+floor+clearance-radius)/c;
   eye=eyeAt(range);
  }
  const span=Math.min(.82,Math.max(.085,Math.sqrt(2*(range+MAX_RELIEF))*1.55));
@@ -75,11 +77,28 @@ export function estimateTarget(surface,fields,yaw,pitch,ceiling=false){
  const land=bilinear(u,v,width,height,i=>data[i*4+2]===1?1:0);
  const lake=fields.lakes?bilinear(u,v,fields.lakes.width,fields.lakes.height,i=>fields.lakes.data[i]/255):0;
  const e=fields.relief,w=fields.width,h=fields.height;
- const weight=bilinear(u,v,w,h,i=>e[i*4+3]/255),value=bilinear(u,v,w,h,i=>e[i*4]/255);
- const broad=weight>.008?value/weight:0;
- const source=land>.008?bilinear(u,v,width,height,i=>data[i*4+2]===1?clamp((data[i*4]-20)/80,0,1):0)/land:broad;
- const base=BASE_WEIGHT*(broad+(source-broad)*SOURCE_WEIGHT);
- const ground=base+(ceiling?MAX_RIDGE:0);
- const level=lake+(Math.max(lake,ground)-lake)*(ceiling?Number(land>0):land);
- return MAX_RELIEF*Math.pow(clamp(level,0,1),HEIGHT_POWER);
+ const weight=(x,y)=>bilinear(x,y,w,h,i=>e[i*4+3]);
+ const weighted=(x,y)=>bilinear(x,y,w,h,i=>e[i*4]);
+ const fine=weighted(u,v)/Math.max(1,weight(u,v));
+ let broad=0,coverage=0,peak=0;
+ for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+  const uu=u+x*1.12/w,vv=v+y*1.12/h;
+  const scale=(x===0?2:1)*(y===0?2:1);
+  broad+=scale*weighted(uu,vv);
+  coverage+=scale*weight(uu,vv);
+ }
+ if(ceiling&&land>0){
+  // Linear sampling of the two nearest mip levels cannot exceed the
+  // maximum source height in their footprint.
+  const ix=Math.floor(u*w-.5),iy=Math.floor(v*h-.5);
+  for(let y=iy-3;y<=iy+4;y++)for(let x=ix-3;x<=ix+4;x++){
+   const i=(clamp(y,0,h-1)*w+((x%w+w)%w))*4;
+   if(e[i+3]>2)peak=Math.max(peak,e[i]/e[i+3]);
+  }
+ }
+ const base=BASE_WEIGHT*(fine*(1-BROAD_WEIGHT)+(ceiling?Math.max(peak,broad/Math.max(1,coverage)):broad/Math.max(1,coverage))*BROAD_WEIGHT);
+ const allowance=ceiling?.07+.20*smoothstep(MOUNTAIN_START,MOUNTAIN_END,base):0;
+ const level=lake+(Math.max(lake,base+allowance)-lake)*(ceiling?Number(land>0):land);
+ const extra=ceiling&&land>0?MAX_CANOPY:0;
+ return Math.min(MAX_RELIEF+MAX_CANOPY,MAX_RELIEF*Math.pow(clamp(level,0,1),HEIGHT_POWER)+extra);
 }

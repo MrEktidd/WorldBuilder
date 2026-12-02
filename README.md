@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.6
+# WorldBuilder — Alpha 0.1.61
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -80,3 +80,9 @@ Nearby forests use deterministic geographic chunks and instanced crowns. Deciduo
 The sidebar’s **Environment** section controls shadows, occlusion, close trees, water animation, fog, landforms and day/night. Clouds, atmosphere, sunlight and the photographic materials each have their own switch. In 3D, open the mountain panel and choose **Regional geology** to place a granite, sandstone, basalt or limestone material zone around the view center. Zones are saved locally for that map.
 
 Adaptive and Performance modes reduce the mesh or tree budget during navigation. Weather redraws are capped and reuse the terrain shadow map and tree anchors when the camera is still. Performance mode and the operating system’s reduced-motion setting pause weather animation. Relief, water depths, forests, geology, and river effects are visual interpretations. The imported land and water boundaries, biome IDs, elevation values, and river routes remain authoritative.
+
+## 0.1.61 — Forest canopy and sculpted relief
+
+Forests render as connected stands with clearings and a treeline. Canopy thickness is part of the surface mesh and close views show crown texture across each stand. The **Forest canopy** switch is in **Environment**.
+
+The 3D heightfield follows smoothed source elevations, with procedural folds, spurs, gullies and low hills. Steeper coastal slopes form rock faces. Two new CC0 photographic layers add detail to cliff faces and alpine snow. Rock texture follows the orientation of the slope, and snow reaches farther into sheltered channels. The rendered landscape can differ from the source cells. The Elevation and Biomes views, inspector, and river editor still use the imported geography.

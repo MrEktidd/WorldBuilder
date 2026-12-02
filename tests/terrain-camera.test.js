@@ -24,12 +24,12 @@ test('terrain handoff is bounded and reversible across the zoom band',()=>{
  assert.deepEqual(ranges.map(terrainBlend),ranges.slice().reverse().map(terrainBlend).reverse());
  for(let i=1;i<ranges.length;i++)assert.ok(terrainBlend(ranges[i])>terrainBlend(ranges[i-1]));
 });
-test('source peaks survive the broad height field and flat ground allows close viewing',()=>{
+test('peaks in the smooth relief field survive and flat ground allows close viewing',()=>{
  const surface={width:4,height:1,data:new Uint8Array([25,6,1,0,100,11,1,0,25,6,1,0,0,0,0,0])};
- const fields={width:1,height:1,relief:new Uint8Array([90,128,128,255])};
+ const fields={width:4,height:1,relief:new Uint8Array([16,128,128,255,242,128,128,255,16,128,128,255,0,128,128,0])};
  const peak=estimateTarget(surface,fields,-Math.PI/4,0);
  const plain=estimateTarget(surface,fields,Math.PI/4,0);
- assert.ok(peak>plain+.003);
+ assert.ok(peak>plain+.002);
  assert.equal(estimateTarget(surface,fields,3*Math.PI/4,0),0);
  const view={yaw:0,pitch:0,distance:1.0012};
  assert.ok(terrainFrame(view,54,0,0,()=>0).range<.00121);

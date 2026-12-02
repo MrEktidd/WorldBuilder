@@ -78,7 +78,7 @@ if(mode==0&&coverage>0.){
  float shade=clamp(1.-slope*(.0017+.0064*strength)-ground.shelter*.24,.57,1.42);
  // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.
  float inland=smoothstep(.20,2.4,max(0.,shore));
- float textureDetail=materialDetail(wn,ground,clamp(length(ground.slope)*.044,0.,1.),dx,dy,fp);
+ float textureDetail=materialDetail(wn,wn,ground,clamp(length(ground.slope)*.044,0.,1.),dx,dy,fp);
  landColor=ground.color*textureDetail*mix(1.,shade,inland*float(sunlight));
  float beach=(1.-smoothstep(.09,.75,max(0.,shore)))*(1.-smoothstep(.035,.18,ground.height))*(1.-ground.wet*.84);
  vec3 shoreTint=mix(vec3(.50,.46,.34),vec3(.63,.54,.37),ground.dry);

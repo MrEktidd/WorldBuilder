@@ -1,5 +1,5 @@
 import {fragment} from './shader.js';
-import {terrainHeightGLSL} from './terrain-camera.js';
+import {terrainHeightGLSL,MAX_CANOPY} from './terrain-camera.js';
 import {terrainGLSL} from './terrain-shader.js';
 import {cloudGLSL} from './environment-shader.js';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
@@ -18,34 +18,30 @@ vec4 cameraProject(vec3 p){
  return vec4(dot(relative,camRight)/(.48*meshAspect),dot(relative,camUp)/.48,
  ((farClip+nearClip)/(farClip-nearClip))*z-2.*farClip*nearClip/(farClip-nearClip),z);
 }
-vec2 sourceLandHeight(vec2 t){
- vec2 q=t*vec2(textureSize(surface,0))-.5;
- ivec2 i=ivec2(floor(q));vec2 f=fract(q),sum=vec2(0.);
- for(int y=0;y<2;y++)for(int x=0;x<2;x++){
-  vec4 cell=cellAt(i+ivec2(x,y));
-  float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*float(abs(cell.b-1.)<.5);
-  sum+=vec2(w,clamp((cell.r-20.)/80.,0.,1.)*w);
- }
- return sum;
-}
 float displacement(vec3 p,vec2 t){
- float source=shoreDistance(t);vec2 q=naturalShoreUV(p,t,.000018,source);
- float waterHeight=reliefHeight(textureLod(lakeLevels,q,0.).r);
+ float source=shoreDistance(t);
+ vec2 q=naturalShoreUV(p,t,.000018,source);
+ float lake=textureLod(lakeLevels,q,0.).r;
+ float waterHeight=reliefHeight(lake);
  float shore=shoreUnits(q);
  if(shore<=0.)return waterHeight;
- vec2 data=sourceLandHeight(t);
- float land=all(equal(t,q))?data.x:landAt(q);
- float inland=smoothstep(0.,2.8,shore)*smoothstep(.45,.95,land);
- if(inland<=0.)return waterHeight;
- vec4 e=textureLod(visualHeight,t,0.);
- float broad=e.a>.008?e.r/e.a:0.;
- float base=baseHeight(broad,data.x>.008?data.y/data.x:broad);
- float rugged=smoothstep(.15,.67,base);
- float h=base+shapeAt(p,.000035,rugged).height;
- // Both sides of a lake edge share the same datum.
- float cliff=landforms==1?smoothstep(.075,.31,base)*(1.-smoothstep(.18,.65,textureLod(lakeLevels,q,0.).r)):0.;
- inland=max(inland,smoothstep(0.,1.22,shore)*smoothstep(.45,.95,land)*cliff);
- return mix(waterHeight,max(waterHeight,reliefHeight(h)),inland);
+ float land=smoothstep(.45,.94,landAt(q));
+ if(land<=0.)return waterHeight;
+ float base=landscapeBase(t,0.);
+ ReliefShape relief=shapeAt(p,.000042,mountainStrength(base));
+ float level=clamp(base+relief.height,0.,1.);
+ float cliff=landforms==1?smoothstep(.10,.44,base)*(.48+.52*relief.crest):0.;
+ float highBank=smoothstep(.06,mix(2.75,.79,cliff),shore)*land;
+ float canopy=0.;
+ if(vegetation==1&&shore>.15&&level<.56){
+  vec4 e=textureLod(visualHeight,t,0.);
+  float density=textureLod(visualClimate,t,0.).r/max(textureLod(visualColor,t,0.).a,.008);
+  float cover=forestCoverage(p,level,density,length(e.gb-.5)*.896,.000042);
+  float swell=.51+.49*band(p,1327.,.000042).b;
+  canopy=${MAX_CANOPY}*cover*swell*smoothstep(.15,.64,shore);
+ }
+ // Lakes use a flat shared datum. Worn high banks rise steeply from it.
+ return mix(waterHeight,max(waterHeight,reliefHeight(level))+canopy,highBank);
 }
 `;
 const vertexShared=common.replace('out vec4 frag;','')+cameraGLSL+`
@@ -58,7 +54,7 @@ vec3 positionAt(vec2 q){
 `;
 const meshPosition=`
 layout(location=0) in vec2 meshXY;
-vec2 patchCoordinate(){return sign(meshXY)*pow(abs(meshXY),vec2(2.35))*patchSpan;}
+vec2 patchCoordinate(){return sign(meshXY)*pow(abs(meshXY),vec2(2.12))*patchSpan;}
 `;
 export const meshVertex=vertexShared+meshPosition+`
 out vec3 vPosition;
@@ -67,7 +63,7 @@ out float vCloudShade;
 void main(){
  vec2 q=patchCoordinate();
  vPosition=positionAt(q);
- float stepSize=.000095;
+ float stepSize=.00017;
  vec3 dx=positionAt(q+vec2(stepSize,0.))-vPosition;
  vec3 dy=positionAt(q+vec2(0.,stepSize))-vPosition;
  vNormal=normalize(cross(dx,dy));
@@ -155,6 +151,7 @@ void main(){
  float day=sunlight==1?daylightAt(unit):1.;
  float localTime=waterMotion==1?clock:0.;
  vec3 worldPosition=fromLocal(vec3(vPosition.xy,1.+vPosition.z));
+ vec3 surfaceDx=dFdx(worldPosition),surfaceDy=dFdy(worldPosition);
  float shadeCloud=vCloudShade;
  float shadow=solarVisibility(vPosition,clamp(dot(normal,light),0.,1.));
  float shelter=0.;
@@ -165,16 +162,21 @@ void main(){
   float inland=smoothstep(.15,2.3,max(0.,shore));
   shelter=g.shelter;
   float cliff=smoothstep(.065,.37,slope)*inland+float(landforms)*smoothstep(.038,.20,g.height)*(1.-smoothstep(.3,2.,shore))*.65;
-  float exposure=clamp(cliff,0.,1.)*(1.-g.snow*.81);
-  vec3 cliffTint=geologyTint(unit,mix(vec3(.255,.268,.28),vec3(.55,.46,.34),band(unit,2038.,fp).r));
+  float exposure=clamp(cliff,0.,1.)*(1.-g.snow*.91);
+  vec4 strata=band(unit,971.,fp);
+  float seams=sin(dot(unit,vec3(.40,.85,.29))*3460.+strata.g*5.0);
+  seams*=1.-smoothstep(.19,.79,3460.*fp);
+  vec3 cliffTint=geologyTint(unit,mix(vec3(.20,.24,.265),vec3(.55,.47,.36),strata.r));
+  cliffTint*=.96+.22*seams+.19*(strata.b-.5);
   g.rock=max(g.rock,exposure);
+  g.forest*=1.-exposure;
   g.color=mix(g.color,cliffTint,exposure*.83);
   float diffuse=max(0.,dot(normal,light));
   float canopyOcclusion=vegetation==1?g.forest*.16:0.;
   float skyExposure=clamp(.72+.28*dot(normal,radial)-float(occlusion)*(g.shelter*.57+canopyOcclusion+cavity*.28*inland),.30,1.);
-  vec3 ambient=mix(vec3(.065,.102,.19),vec3(.48,.56,.69),day)*skyExposure;
+  vec3 ambient=mix(vec3(.065,.102,.19),vec3(.52,.60,.70),day)*skyExposure;
   vec3 shade=ambient+vec3(1.11,.99,.79)*diffuse*.99*mix(.18,1.,shadow)*shadeCloud*day;
-  float photo=materialDetail(unit,g,slope,dx,dy,fp);
+  float photo=materialDetail(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
   land=g.color*photo;
   float beach=(1.-smoothstep(.09,.98,max(0.,shore)))*(1.-smoothstep(.035,.19,g.height))*(1.-g.wet*.84);
   land=mix(land,mix(vec3(.50,.46,.34),vec3(.66,.54,.34),g.dry)*photo,beach*.39);
@@ -214,121 +216,6 @@ void main(){
  frag=vec4(clamp(color,0.,1.),1.);
 }
 `;
-export const forestAnchorVertex=vertexShared+`
-layout(location=0) in vec4 tree;
-uniform float meshResolution;
-out vec4 root;
-vec2 warpGrid(vec2 i){
- vec2 q=i*(2./meshResolution)-1.;
- return sign(q)*pow(abs(q),vec2(2.35))*patchSpan;
-}
-void main(){
- vec3 local=toLocal(tree.xyz);
- vec2 q=local.xy/max(.01,local.z);
- root=vec4(0.);
- if(local.z>.95&&all(lessThan(abs(q),vec2(patchSpan*.97)))){
-  vec2 t=uv(tree.xyz);
-  float shore=shoreUnits(naturalShoreUV(tree.xyz,t,.000018,shoreDistance(t)));
-  vec4 slope=textureLod(visualHeight,t,0.);
-  float height=slope.a>.008?slope.r/slope.a:0.;
-  float coast=smoothstep(.12,.70,shore);
-  float exposure=length(slope.gb-.5);
-  float forestLine=smoothstep(.45,.77,height+.25*abs(tree.y));
-  float treeCoverage=coast*(1.-forestLine)*(1.-smoothstep(.25,.58,exposure));
-  if(treeCoverage>.055){
-   vec2 mesh=sign(q)*pow(abs(q/patchSpan),vec2(1./2.35));
-   vec2 grid=(mesh*.5+.5)*meshResolution;
-   vec2 cell=floor(grid),f=fract(grid);
-   vec3 a=positionAt(warpGrid(cell+vec2(1.,0.)));
-   vec3 b=positionAt(warpGrid(cell+vec2(0.,1.)));
-   vec3 position;
-   if(f.x+f.y<=1.)position=a*f.x+b*f.y+positionAt(warpGrid(cell))*(1.-f.x-f.y);
-   else position=a*(1.-f.y)+b*(1.-f.x)+positionAt(warpGrid(cell+1.))*(f.x+f.y-1.);
-   root=vec4(position,treeCoverage);
-  }
- }
- gl_Position=vec4(0.,0.,0.,1.);
-}
-`;
-export const forestAnchorFragment=`#version 300 es
-precision highp float;
-void main(){}`;
-
-const forestVertexSource=vertexShared+`
-layout(location=0) in vec3 crown;
-layout(location=1) in vec4 tree;
-layout(location=2) in vec4 root;
-out vec3 vTreePosition,vTreeNormal;
-out vec3 vTreeColor;
-out float vCrownHeight;
-uniform mat3 shadowProjection;
-void main(){
- float species=floor(tree.w),seed=fract(tree.w);
- float range=length(root.xyz-camEye);
- float fade=1.-smoothstep(.018,.044,range);
- if(root.w<.055||fade<.015){
-  gl_Position=vec4(2.,2.,2.,1.);
-  return;
- }
- float conifer=species==9.||species==10.?1.:species==8.?.68:species==6.?.26:.03;
- conifer=smoothstep(seed-.16,seed+.16,conifer);
- int tier=int(crown.z);
- const float broadWidth[7]=float[7](.075,.058,.66,.96,.87,.52,.02);
- const float pineWidth[7]=float[7](.063,.045,1.,.55,.67,.37,.015);
- const float broadLevels[7]=float[7](0.,.29,.33,.49,.69,.88,1.);
- const float pineLevels[7]=float[7](0.,.16,.19,.42,.46,.69,1.);
- float height=mix(broadLevels[tier],pineLevels[tier],conifer);
- float radius=mix(broadWidth[tier],pineWidth[tier],conifer);
- float angle=seed*6.28318;
- vec2 arm=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*crown.xy;
- vec3 up=toLocal(tree.xyz);
- vec3 east=normalize(cross(vec3(0.,1.,0.),up)),north=cross(up,east);
- vec3 side=east*arm.x+north*arm.y;
- float size=(.00026+seed*.00023)*sqrt(fade*root.w);
- float width=mix(.72,.45,conifer)*size;
- float lobes=.94+.16*sin(angle+crown.x*8.+crown.y*4.+float(tier)*2.);
- vTreePosition=root.xyz+up*size*(height-.025)+side*radius*width*(tier>1?lobes:1.);
- vTreeNormal=normalize(side+up*(height*1.7-.68));
- vCrownHeight=height;
- vec3 deciduous=mix(vec3(.073,.156,.074),vec3(.30,.41,.119),seed);
- vec3 evergreen=mix(vec3(.048,.125,.104),vec3(.175,.30,.172),seed);
- if(species==5.||species==7.)deciduous=mix(deciduous,vec3(.12,.34,.136),.52);
- if(species==3.||species==4.)deciduous=mix(deciduous,vec3(.32,.37,.12),.42);
- vTreeColor=mix(deciduous,evergreen,conifer);
- if(tier<2)vTreeColor=vec3(.19,.115,.061)*mix(.76,1.24,seed);
- #ifdef FOREST_DEPTH
-  gl_Position=vec4(shadowProjection*vTreePosition,1.);
- #else
-  gl_Position=cameraProject(vTreePosition);
- #endif
-}
-`;
-export const forestVertex=forestVertexSource;
-export const forestShadowVertex=forestVertexSource.replace('#version 300 es','#version 300 es\n#define FOREST_DEPTH');
-export const forestFragment=common+cameraGLSL+skyGLSL+shadowGLSL+`
-in vec3 vTreePosition,vTreeNormal,vTreeColor;
-in float vCrownHeight;
-void main(){
- vec3 local=vTreePosition+vec3(0.,0.,1.);
- vec3 worldPosition=fromLocal(local);
- vec3 light=normalize(toLocal(sunWorld));
- float day=sunlight==1?daylightAt(normalize(worldPosition)):1.;
- vec3 ray=normalize(vTreePosition-camEye);
- float diffuse=max(0.,dot(normalize(vTreeNormal),light));
- float shadow=solarVisibility(vTreePosition,diffuse);
- float cover=clouds==1&&sunlight==1&&light.z>.05?cloudShade(worldPosition,normalize(sunWorld),.001,clock):1.;
- vec3 shade=mix(vec3(.11,.18,.32),vec3(.55,.65,.73),day)+vec3(1.06,.98,.73)*diffuse*.9*day*cover*mix(.2,1.,shadow);
- float fp=max(length(dFdx(worldPosition)),length(dFdy(worldPosition)));
- vec4 leaves=band(worldPosition,73991.,fp);
- float crown=smoothstep(.22,.50,vCrownHeight);
- float leafShade=mix(1.,.76+.49*smoothstep(.24,.78,leaves.b),crown);
- vec3 color=vTreeColor*(.75+.39*vCrownHeight)*leafShade;
- if(sunlight==1)color*=shade;
- if(atmosphere==1)color=mix(color,aerialColor(ray,light,day),aerialAmount(length(vTreePosition-camEye),max(0.,length(local)-1.),.35));
- frag=vec4(color,1.);
-}
-`;
-
 export const skyVertex=`#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,1.,1.);}`;
 export const skyFragment=`#version 300 es

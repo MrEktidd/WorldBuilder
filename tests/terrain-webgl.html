@@ -4,6 +4,7 @@ import {TerrainRenderer} from '../src/terrain-3d-renderer.js';
 import {buildRenderFields} from '../src/render-fields.js';
 import {buildRiverAtlas} from '../src/river-geometry.js';
 import {buildLakeLevels} from '../src/lake-levels.js';
+import {MATERIALS} from '../src/photo-materials.js';
 const result=document.getElementById('result');
 try{
  const width=512,height=256,data=new Uint8Array(width*height*4);
@@ -11,15 +12,21 @@ try{
  const source={width,height,data},fields=buildRenderFields(source);fields.riverAtlas=buildRiverAtlas(null);fields.lakes=buildLakeLevels(source);
  const globe=new GlobeRenderer(document.getElementById('canvas'));globe.setSurface(source,fields);
  const terrain=new TerrainRenderer(globe);terrain.setSurface(source,fields);const gl=globe.gl,options={mode:0,clouds:false,atmosphere:true,sunlight:true,grid:false,rivers:true},view={yaw:0,pitch:0,distance:1.009};
- const check=name=>{const error=gl.getError();if(error!==gl.NO_ERROR)throw Error(name+' GL error '+error);const pixels=new Uint8Array(4*gl.drawingBufferWidth*gl.drawingBufferHeight);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const colors=new Set();for(let i=0;i<pixels.length;i+=4*19)colors.add((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]);if(colors.size<12)throw Error(name+' rendered a nearly uniform image');};
+ const check=name=>{const error=gl.getError();if(error!==gl.NO_ERROR)throw Error(name+' GL error '+error);const pixels=new Uint8Array(4*gl.drawingBufferWidth*gl.drawingBufferHeight);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const colors=new Set();for(let i=0;i<pixels.length;i+=4*19)colors.add((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]);if(colors.size<12)throw Error(name+' rendered a nearly uniform image');return pixels;};
  globe.render(view,options,0,.6);check('atlas before');
  terrain.render({...view,distance:1.027},options,0,.6,54,25,'performance',false,.28);check('orbital terrain blend');
  terrain.render({...view,distance:1.027},options,0,.5,54,25,'performance',false,.28);check('resized orbital terrain blend');
  terrain.render(view,options,0,.6,0,0,'performance',false);check('nadir terrain');
  terrain.render(view,options,0,.6,63,25,'performance',false);check('tilted terrain');
- await globe.photos.load(s=>{result.textContent=s;});if(globe.photos.mask!==7)throw Error('One or more bundled material JPEGs could not load');
+ await globe.photos.load(s=>{result.textContent=s;});if(globe.photos.mask!==(1<<MATERIALS.length)-1)throw Error('One or more bundled material JPEGs could not load');
  terrain.render(view,options,0,.6,54,0,'performance',false);check('photographic terrain');
+ const forestView={yaw:.20,pitch:-.19,distance:1.007};
+ terrain.render(forestView,options,0,.6,53,0,'performance',false);
+ const forest=check('forest canopy');
+ terrain.render(forestView,{...options,vegetation:false},0,.6,53,0,'performance',false);
+ const bare=check('canopy disabled');
+ if(!forest.some((value,index)=>Math.abs(value-bare[index])>=12))throw Error('Forest canopy switch did not affect the rendered surface');
  globe.render(view,options,0,.6);check('atlas after');
- result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs and return to atlas.';document.documentElement.dataset.result='pass';
+ result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs, forest canopy and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}
 </script></body></html>
