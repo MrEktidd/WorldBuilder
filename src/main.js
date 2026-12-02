@@ -85,7 +85,7 @@ function updateTerrain(){
 }
 
 function motion(){lastMotion=performance.now();dirty=true}
-function prepareFields(s){return new Promise((resolve,reject)=>{const w=new Worker(new URL('./render-worker.js?v=0.1.62',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields)};w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'))};w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments});});}
+function prepareFields(s){return new Promise((resolve,reject)=>{const w=new Worker(new URL('./render-worker.js?v=0.1.63',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields)};w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'))};w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments});});}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500)}
 async function setSurface(s){$('import').disabled=true;$('edit-rivers').disabled=true;try{const fields=await prepareFields(s);renderer.setSurface(s,fields);surface=s;options.geology=loadGeology(s);refreshGeology();latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};if(terrain)terrain.setSurface(s,latestFields);editor?.reset();for(const id of ['world-name','view-name'])$(id).textContent=s.name;$('source').textContent=s.source;$('cell-count').textContent=s.cells.toLocaleString();$('resolution').textContent=s.width+' × '+s.height;$('river-count').textContent=s.rivers?s.rivers.toLocaleString():'Not loaded';$('source-note').textContent=[...s.notes,...(s.rivers&&!Array.isArray(s.riverModel)?['Import just the Rivers GeoJSON once to unlock river editing.']:[]),...(fields.riverAtlas.overflow?['Some dense river areas use the legacy raster fallback.']:[])].join(' ')||'Derived surface cache. Original source data is unchanged.';$('status').textContent='Atlas ready';$('loading').hidden=true;$('inspect-title').textContent='Select a location';$('inspect-data').textContent='Click anywhere on the globe.';dirty=true}finally{$('import').disabled=false;$('edit-rivers').disabled=false}}
 function point(e){const rect=canvas.getBoundingClientRect();return pick(e.clientX-rect.left,e.clientY-rect.top,rect.width,rect.height,view)}
@@ -209,7 +209,7 @@ const worker=new Worker(new URL('./import-worker.js',import.meta.url),{type:'mod
 $('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
-let last=0;
+let last=0,weatherTime=0;
 function frame(ms){
  requestAnimationFrame(frame);
  const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);
@@ -235,12 +235,13 @@ function frame(ms){
   adaptive=adjustScale(adaptive,elapsed);lastAdjust=ms;
  }
  const animate=!reducedMotion.matches&&quality!=='performance'&&options.mode===0;
+ if(animate)weatherTime+=Math.min(elapsed,200)/1000;
  const weather=options.clouds||(options.waterMotion&&view.distance<1.16);
- const interval=terrainActive?(quality==='high'?105:145):view.distance<1.16?180:900;
+ const interval=terrainActive?(quality==='high'?105:145):view.distance<1.16?140:270;
  const weatherTick=animate&&weather&&ms-lastDraw>=interval;
  if(renderer&&surface&&(dirty||weatherTick)){
   const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
-  const time=animate?ms/1000:0;
+  const time=weatherTime;
   if(terrainActive){
    try{terrain.render(view,options,time,scale,tilt,bearing,quality,moving,blend);}
    catch(error){terrainError(error);renderer.render(view,options,time,scale);}

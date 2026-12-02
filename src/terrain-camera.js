@@ -42,6 +42,26 @@ export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=
  return {center,east,north,forward,right,up,eye,range,span,near:.000045,far:2};
 }
 
+const dot=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
+
+// The patch has a geographic anchor. Camera motion changes only the view
+// transform until the anchor is too far away or the requested zoom changes.
+export function terrainPatch(camera,view,previous){
+ const range=view.distance-1;
+ const radius=previous?Math.min(.12*previous.span,.012+previous.range*.68):0;
+ if(previous&&range>=previous.zoom*.74&&range<=previous.zoom*1.36&&
+    dot(camera.center,previous.center)>Math.cos(radius))return previous;
+ const {center,east,north,span}=camera;
+ return {center,east,north,span,range:camera.range,zoom:range,yaw:view.yaw,pitch:view.pitch};
+}
+export function cameraInPatch(camera,patch){
+ const local=(v,offset=0)=>{
+  const world=camera.east.map((x,i)=>x*v[0]+camera.north[i]*v[1]+camera.center[i]*(v[2]+offset)-patch.center[i]*offset);
+  return [dot(world,patch.east),dot(world,patch.north),dot(world,patch.center)];
+ };
+ return {...camera,...patch,eye:local(camera.eye,1),forward:local(camera.forward),right:local(camera.right),up:local(camera.up)};
+}
+
 export function meshGrid(resolution){
  if(!Number.isInteger(resolution)||resolution<2||resolution>254)throw Error('Invalid terrain grid');
  const n=resolution+1,vertices=new Float32Array(n*n*2),indices=new Uint16Array(resolution*resolution*6);

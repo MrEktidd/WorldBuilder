@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.62
+# WorldBuilder — Alpha 0.1.63
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -94,3 +94,9 @@ Satellite and 3D now share an elevation detail atlas derived from USGS digital e
 Aerial conifer and broadleaf canopy photographs add close detail to procedural forest stands. The forest mask follows biomes, slopes and elevation. Clearings and treelines change across a region. Observed weather fronts from NASA’s Blue Marble form the cloud coverage. From orbit the cloud map shows coherent fronts and bands. In 3D it drives a drifting cloud volume with depth, sunlight filtering, and ground shadows. The number of volume samples drops during navigation and in Performance mode.
 
 The [material credits](docs/materials.md) list data sources and the recipe for regenerating the elevation atlas.
+
+## 0.1.63 — Stable terrain and moving weather
+
+The 3D mesh and its shadow map share a geographic anchor and keep the same resolution throughout a drag. Adaptive rendering still reduces the screen resolution while moving. The patch recenters as you explore farther or change zoom significantly.
+
+Cloud fronts drift across the planet at latitude-dependent speeds. Gentle changes to the margins and volume give the fronts movement over time, and the cloud shadows follow that same weather. Performance mode and reduced motion freeze the weather at its current position.

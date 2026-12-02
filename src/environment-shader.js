@@ -36,16 +36,25 @@ float cloudJitter(vec2 pixel){
  p+=dot(p,p.yzx+19.19);
  return fract((p.x+p.y)*p.z)-.5;
 }
-vec3 cloudDrift(float time){return vec3(time*.000074,0.,time*.000041);}
-
+vec3 advectCloud(vec3 p,float time){
+ float latitude=asin(clamp(normalize(p).y,-1.,1.));
+ float wind=.00118+.00047*cos(latitude*3.);
+ float angle=-time*wind;
+ float c=cos(angle),s=sin(angle);
+ return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
+}
 float cloudWeather(vec3 direction,float footprint,float time){
- float y=acos(clamp(direction.y,-1.,1.))/3.14159265;
- float u=atan(direction.x,direction.z)/6.2831853+.5;
- // Latitude-dependent drift gently shears the fronts without re-seeding them.
- float wind=.000012+.000008*cos((y-.5)*12.);
- vec2 st=vec2(u+.153-time*wind,y);
+ vec3 drift=advectCloud(direction,time);
+ float y=acos(clamp(drift.y,-1.,1.))/3.14159265;
+ float u=atan(drift.x,drift.z)/6.2831853+.5;
+ // Bounded, continuous changes at the margins of the observed fronts.
+ float phase=time*.044;
+ float thinning=sin(dot(drift,vec3(5.1,2.9,-4.2))+phase);
+ vec2 change=vec2(thinning,sin(dot(drift,vec3(-4.5,6.6,2.2))-phase*.79));
+ vec2 st=vec2(u+.153,y)+change*.0013*sin(y*3.14159265);
  float lod=clamp(log2(max(1.,footprint*410.)),0.,9.);
- return textureLod(weatherMap,st,lod).r;
+ float cover=textureLod(weatherMap,st,lod).r;
+ return clamp(cover+cover*(1.-cover)*thinning*.105,0.,1.);
 }
 vec2 sphereInterval(vec3 eye,vec3 ray,float radius){
  float b=dot(eye,ray),d=b*b-dot(eye,eye)+radius*radius;
@@ -54,7 +63,7 @@ vec2 sphereInterval(vec3 eye,vec3 ray,float radius){
 }
 
 float cloudDensity(vec3 position,float height,float coverage,float footprint,float time){
- vec3 p=position+cloudDrift(time);
+ vec3 p=advectCloud(position,time)+vec3(.0009,-.0006,.0012)*sin(time*.061);
  vec4 coarse=band(p*1.07,175.,footprint);
  float body=smoothstep(.075,.84,coverage);
  float base=.11*coarse.a;

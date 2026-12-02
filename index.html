@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Planetary atlas</title><link rel="stylesheet" href="./src/theme.css"></head>
 <body><div class="app">
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><span class="version">ALPHA 0.1.62</span><button id="import" class="primary">＋ Import world</button><input id="files" type="file" accept=".json,.geojson" multiple hidden></div></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><span class="version">ALPHA 0.1.63</span><button id="import" class="primary">＋ Import world</button><input id="files" type="file" accept=".json,.geojson" multiple hidden></div></header>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn active" title="Atlas" aria-label="Atlas">◎</button><button class="rail-btn" id="show-layers" title="Layers" aria-label="Layers">▱</button><button class="rail-btn" id="show-info" title="World information" aria-label="World information">ⓘ</button><button class="rail-btn" id="edit-rivers" title="River editor" aria-label="River editor" aria-pressed="false"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 3c0 5 15 2 15 7s-14 2-14 7c0 3 7 3 14 4"/><path d="M13 3c0 2 2 3 4 4"/></svg></button><button class="rail-btn" id="terrain-settings" title="Terrain settings" aria-label="Terrain settings" aria-controls="terrain-panel" aria-expanded="false" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m2 19 7-12 4 6 3-4 6 10z"/><path d="m6.5 11 2.5 2 2-2m2 2 3 6"/></svg></button><div class="rail-bottom"><button class="rail-btn" id="help" title="Controls" aria-label="Controls">?</button></div></nav>
 <aside class="sidebar" id="sidebar"><div class="eyebrow">WORLD / 01</div><h1>Planetary atlas</h1><p class="muted">Zoom into the satellite atlas to explore 3D terrain.</p><div class="section"><div class="section-title">SURFACE <span>01</span></div><div class="modes" id="modes"><button data-mode="0" class="mode active"><span class="swatch satellite"></span><span>Satellite<small>Natural terrain</small></span><i></i></button><button data-mode="1" class="mode"><span class="swatch elevation"></span><span>Elevation<small>Relative height</small></span><i></i></button><button data-mode="2" class="mode"><span class="swatch biomes"></span><span>Biomes<small>Ecological regions</small></span><i></i></button></div></div>
 <div class="section"><div class="section-title">OVERLAYS</div><label class="toggle"><span>Cloud cover</span><input id="clouds" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Atmosphere</span><input id="atmosphere" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Sunlight</span><input id="sunlight" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Coordinate grid</span><input id="grid" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Rivers</span><input id="rivers" type="checkbox" checked><span class="switch"></span></label></div>
@@ -24,16 +24,16 @@
 <footer><span><i class="live"></i> <span id="status">Initializing renderer</span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span>WORLD BUILDER / ATLAS</span></footer></div><script type="importmap">
 {
   "imports": {
-    "./src/environment-shader.js": "./src/environment-shader.js?v=0.1.62",
-    "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.62",
-    "./src/renderer.js": "./src/renderer.js?v=0.1.62",
-    "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.62",
-    "./src/shader.js": "./src/shader.js?v=0.1.62",
-    "./src/terrain-3d-renderer.js": "./src/terrain-3d-renderer.js?v=0.1.62",
-    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.1.62",
-    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.1.62",
-    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.1.62",
-    "./src/weather-map.js": "./src/weather-map.js?v=0.1.62"
+    "./src/environment-shader.js": "./src/environment-shader.js?v=0.1.63",
+    "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.63",
+    "./src/renderer.js": "./src/renderer.js?v=0.1.63",
+    "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.63",
+    "./src/shader.js": "./src/shader.js?v=0.1.63",
+    "./src/terrain-3d-renderer.js": "./src/terrain-3d-renderer.js?v=0.1.63",
+    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.1.63",
+    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.1.63",
+    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.1.63",
+    "./src/weather-map.js": "./src/weather-map.js?v=0.1.63"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.62"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.1.63"></script></body></html>

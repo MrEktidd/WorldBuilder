@@ -22,6 +22,15 @@ try{
  terrain.render(view,options,0,.6,63,25,'performance',false);check('tilted terrain');
  await globe.photos.load(s=>{result.textContent=s;});if(globe.photos.mask!==(1<<MATERIALS.length)-1)throw Error('One or more bundled material JPEGs could not load');
  terrain.render(view,options,0,.6,54,0,'performance',false);check('photographic terrain');
+ terrain.render(view,options,0,.6,59,0,'auto',false);
+ const resting=check('stationary terrain');
+ const shadow=terrain.shadow.key;
+ terrain.render(view,options,0,.6,59,0,'auto',true);
+ const dragging=check('drag start');
+ if(dragging.some((value,index)=>value!==resting[index]))throw Error('Drag start changed terrain or lighting');
+ terrain.render({...view,yaw:.003},options,0,.6,59,0,'auto',true);
+ check('dragged terrain');
+ if(terrain.shadow.key!==shadow)throw Error('Small pans rebuilt the anchored shadow map');
  const forestView={yaw:.20,pitch:-.19,distance:1.007};
  terrain.render(forestView,options,0,.6,53,0,'performance',false);
  const forest=check('forest canopy');
@@ -34,6 +43,9 @@ try{
  globe.render(weatherView,{...options,clouds:true},45,.6);
  const clouds=check('volumetric weather');
  if(!clouds.some((value,index)=>Math.abs(value-clear[index])>=12))throw Error('Cloud volume did not affect the rendered view');
+ globe.render(weatherView,{...options,clouds:true},100,.6);
+ const drifted=check('advected weather');
+ if(!drifted.some((value,index)=>Math.abs(value-clouds[index])>=12))throw Error('Clouds did not move at a fixed camera');
  terrain.render(view,{...options,clouds:true},45,.6,64,54,'performance',false);
  check('3D cloud layer');
  globe.render(view,options,0,.6);check('atlas after');

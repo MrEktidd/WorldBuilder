@@ -1,5 +1,5 @@
 import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment} from './terrain-3d-shader.js';
-import {terrainFrame,meshGrid,estimateTarget} from './terrain-camera.js';
+import {terrainFrame,meshGrid,estimateTarget,terrainPatch,cameraInPatch} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
 import {PHOTO_UNIT} from './photo-materials.js';
@@ -54,7 +54,7 @@ export class TerrainRenderer{
   }
   gl.useProgram(globe.program);
  }
- setSurface(s,fields){this.shadow.key=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
+ setSurface(s,fields){this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n){if(this.grids.has(n))return this.grids.get(n);const gl=this.gl,{vertices,indices}=meshGrid(n),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(n,g);return g;}
  camera(view,tilt,bearing,blend){
   const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief);
@@ -96,23 +96,25 @@ export class TerrainRenderer{
   bindEnvironment(gl,u,options,sun);
   bindCamera(gl,u,cam,width/height);
  }
- render(v,o,time,scale,tilt,bearing,quality,moving,blend=1){
+ render(v,o,time,scale,tilt,bearing,quality,_moving,blend=1){
   const gl=this.gl,c=this.canvas,{w,h}=renderDimensions(c.clientWidth,c.clientHeight,devicePixelRatio,scale);
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}gl.viewport(0,0,w,h);
-  const cam=this.camera(v,tilt,bearing,blend);
+  const camera=this.camera(v,tilt,bearing,blend);
+  this.patch=terrainPatch(camera,v,this.patch);
+  const cam=cameraInPatch(camera,this.patch);
   const layer=blend<ORBIT_FADE_END?this.prepareOrbitLayer(w,h):null;
   if(layer){
    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
    try{this.globe.render(v,o,time,scale);}finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
   }
-  const sun=worldSun(v,o),aspect=w/h;
-  const cloudSamples=quality==='performance'?6:moving?8:quality==='high'?23:16;
+  const sun=worldSun(this.patch,o),aspect=w/h;
+  const cloudSamples=quality==='performance'?6:quality==='high'?23:14;
   const inDaylight=sun.reduce((sum,x,i)=>sum+x*cam.center[i],0)>.085;
   const projection=shadowFrame(cam,sun);
-  const n=quality==='performance'?112:quality==='high'?248:moving?144:248;
+  const n=quality==='performance'?112:quality==='high'?248:208;
   const grid=this.grid(n);
-  const shadowSize=quality==='performance'?512:moving?768:1536;
-  const shadowKey=[v.yaw,v.pitch,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data)].join(',');
+  const shadowSize=quality==='performance'?512:quality==='high'?1536:1152;
+  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data)].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
