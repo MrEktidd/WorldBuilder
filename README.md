@@ -116,3 +116,6 @@ The bundled preview also supports local exploration with a conservative 500 m re
 
 ## 0.1.65.1 — Orbital background and reliable browser validation
 Rendering → Orbital background supports WebP, PNG, JPEG and AVIF images up to 25 MB. Images are stored locally in IndexedDB, downscaled only if larger than 4096 pixels or the GPU limit, and cropped to cover the viewport without stretching. The image is fixed behind the globe, its atmosphere and clouds; terrain sky and geography are unchanged. Toggle the background to use procedural stars; Reset restores a bundled image if present, otherwise stars. To ship an image for every user, add `assets/orbit-background.webp` to the repository. The browser smoke runner now waits for an explicit PASS/FAIL using Playwright with installed Chrome, rather than dumping the DOM after virtual time; tests exercise the background texture and toggle.
+
+## 0.1.66 — Living Landscapes
+Original procedural tree geometry, geographic forest tiles, independent vegetation LOD and expanded viewing tilt. See rendering controls for forest quality, density and lighting. Detailed imports allow a requested 45 m minimum range, subject to clearance; viewing tilt extends to 145° while eye orbit remains capped at 68°.

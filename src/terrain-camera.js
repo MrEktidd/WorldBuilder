@@ -25,12 +25,13 @@ export function terrainBlend(range){
 export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF,profile=legacyProfile,local=false){
  const sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
  const center=[sy*cp,sp,cy*cp],east=[cy,0,-sy],north=[-sy*sp,cp,-cy*sp];
- const t=clamp(tilt,0,68)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
+ const t=clamp(tilt,0,145)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
+ const orbitTilt=Math.min(t,68*rad),orbitS=Math.sin(orbitTilt),orbitC=Math.cos(orbitTilt);
  const forward=[sb*s,cb*s,-c],right=[cb,-sb,0],up=[sb*c,cb*c,s];
  const radiusM=profile.radiusM??6371000;
- const clearance=local?Math.max(25/radiusM,(view.distance-1)*.045):.00022;
+ const clearance=local?Math.max(15/radiusM,(view.distance-1)*.045):.00022;
  let range=Math.max(view.distance-1,local?minimumRange(radiusM):MIN_TERRAIN_RANGE);
- const eyeAt=r=>[-forward[0]*r,-forward[1]*r,targetHeight+c*r];
+ const eyeAt=r=>[-sb*orbitS*r,-cb*orbitS*r,targetHeight+orbitC*r];
  let eye=eyeAt(range);
  // Check the ground beneath the actual eye, which lies behind the focus when tilted.
  // The global ceiling bounds the fallback if the eye moves over rising terrain.
@@ -40,7 +41,7 @@ export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=
   const radius=Math.hypot(...position);
   const floor=groundCeiling(Math.atan2(position[0],position[2]),Math.asin(position[1]/radius));
   if(radius>=1+floor+clearance)break;
-  range=i===attempts-1?Math.max(range,(profile.relief+profile.canopy+clearance+(local?350/radiusM:0)-targetHeight)/c):range+(1+floor+clearance-radius)/c;
+  range=i===attempts-1?Math.max(range,(profile.relief+profile.canopy+clearance+(local?350/radiusM:0)-targetHeight)/orbitC):range+(1+floor+clearance-radius)/orbitC;
   eye=eyeAt(range);
  }
  const span=Math.min(.82,Math.max(.085,Math.sqrt(2*(range+profile.relief))*1.55));
@@ -79,7 +80,7 @@ export function terrainPan(view,dx,dy,camera,height){
  // Translate the focus opposite the cursor on the ground plane. Screen-down
  // pulls the map toward the viewer, so the camera advances along its heading.
  const unitsPerPixel=.96*camera.range/height;
- const horizontal=-dx*unitsPerPixel,vertical=dy*unitsPerPixel/(-camera.forward[2]);
+ const horizontal=-dx*unitsPerPixel,vertical=dy*unitsPerPixel/Math.max(.3746,-camera.forward[2]);
  const [east,north]=camera.right;
  const x=east*horizontal-north*vertical,y=north*horizontal+east*vertical;
  const point=camera.center.map((v,i)=>v+camera.east[i]*x+camera.north[i]*y);

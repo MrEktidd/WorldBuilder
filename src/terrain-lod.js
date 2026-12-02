@@ -21,5 +21,5 @@ export function lodPlan(span,range,quality,radiusM=6371000){
  return {n,levels,coreSpan:core,spacingM:2*core/n*radiusM};
 }
 export function worldSeed(value){let h=2166136261;for(const c of String(value??"world"))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
-export function minimumRange(radiusM){return Math.max(.000006,150/radiusM);}
+export function minimumRange(radiusM){return Math.max(.000003,45/radiusM);}
 export function localGain(range){const t=Math.max(0,Math.min(1,(.0035-range)/.0023));return t*t*(3-2*t);}
