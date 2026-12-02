@@ -1,11 +1,87 @@
-import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,MAX_TERRAIN_RANGE} from './terrain-camera.js';
+import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
 import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js';import {GlobeRenderer} from './renderer.js';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastCloudDraw=0,lastAdjust=0;
-let editor,terrain,latestFields,terrainActive=false,tilt=0,tiltTarget=54,bearing=0,terrainExit=false;
-function terrainUI(){ $('terrain-panel').hidden=!terrainActive;$('terrain-toggle').classList.toggle('active',terrainActive);$('terrain-toggle').setAttribute('aria-pressed',String(terrainActive));$('view-kind').textContent=terrainActive?'3D TERRAIN':'ORBITAL VIEW';$('hint').textContent=terrainActive?'Drag to travel · Right drag to tilt / turn · Scroll to zoom':'Drag to orbit · Scroll to zoom · Click to inspect';$('terrain-angle').value=Math.round(tiltTarget);$('terrain-angle-value').textContent=Math.round(tiltTarget)+'°';$('terrain-heading').value=Math.round(bearing);$('terrain-heading-value').textContent=Math.round(bearing)+'°';if(terrainActive){$('inspector').hidden=true;$('coordinates').textContent='3D · CENTER LOCATION';}dirty=true;}
-function leaveTerrain(immediate=false){if(!terrainActive)return;if(immediate){terrainActive=false;terrainExit=false;tilt=0;terrainUI();}else{terrainExit=true;tiltTarget=0;motion();}}
-function enterTerrain(){if(terrainActive){leaveTerrain();return;}if(!surface||surface.width<4096){toast('Import a detailed world before entering 3D terrain.');return;}if(editor?.active){editor.toggle();if(editor.active)return;}if($('import').disabled)return;try{if(!terrain){terrain=new TerrainRenderer(renderer);terrain.photoEnabled=$('terrain-photos').checked;terrain.setSurface(surface,latestFields);}if(options.mode!==0)document.querySelector('[data-mode="0"]').click();spinning=false;$('spin').textContent='▷';view.distance=Math.min(view.distance,1.009);terrainActive=true;terrainExit=false;tilt=0;tiltTarget=54;terrainUI();motion();if($('terrain-photos').checked)terrain.photos(message=>{$('terrain-material-status').textContent=message;dirty=true;});}catch(e){terrainActive=false;terrain=null;renderer.gl.bindVertexArray(null);renderer.gl.disable(renderer.gl.DEPTH_TEST);renderer.gl.useProgram(renderer.program);terrainUI();toast('3D terrain unavailable: '+e.message);console.error(e);}}
+let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
+const DEFAULT_TERRAIN_TILT=60;
+let terrainSettingsOpen=false,tilt=DEFAULT_TERRAIN_TILT,tiltTarget=DEFAULT_TERRAIN_TILT,bearing=0,blend=0,zoomTarget=null;
+const orbitHint='Drag to orbit · Scroll to zoom · Click to inspect';
+const terrainHint='Drag to grab terrain · Right drag to tilt / turn · Zoom out for orbit';
+
+function showTerrainSettings(open){
+ terrainSettingsOpen=open;
+ const button=$('terrain-settings'),visible=terrainActive&&open;
+ button.hidden=!terrainActive;
+ button.classList.toggle('active',visible);
+ button.setAttribute('aria-expanded',String(visible));
+ $('terrain-panel').hidden=!visible;
+}
+function updateTerrainControls(){
+ $('terrain-angle').value=Math.round(tiltTarget);
+ $('terrain-angle-value').textContent=Math.round(tiltTarget)+'°';
+ const heading=Math.round(bearing===180?180:wrap(bearing));
+ $('terrain-heading').value=heading;
+ $('terrain-heading-value').textContent=heading+'°';
+}
+function setTerrainActive(active){
+ if(terrainActive===active)return;
+ terrainActive=active;
+ drag=null;
+ showTerrainSettings(terrainSettingsOpen);
+ $('view-kind').textContent=active?'3D TERRAIN':'ORBITAL VIEW';
+ $('hint').textContent=active?terrainHint:orbitHint;
+ $('coordinates').textContent=active?'3D · CENTER LOCATION':'LAT —   LON —';
+ if(active){
+  $('inspector').hidden=true;
+  spinning=false;
+  $('spin').textContent='▷';
+  updateTerrainControls();
+ }
+ dirty=true;
+}
+function suspendTerrain(){
+ terrainSuppressed=true;
+ blend=0;
+ bearing=wrap(bearing);
+ setTerrainActive(false);
+}
+function loadTerrainPhotos(){
+ terrain.photos(message=>{$('terrain-material-status').textContent=message;dirty=true;});
+}
+function terrainError(error){
+ terrainFailed=true;
+ suspendTerrain();
+ const gl=renderer.gl;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ gl.bindVertexArray(null);
+ gl.disable(gl.DEPTH_TEST);
+ gl.disable(gl.BLEND);
+ gl.activeTexture(gl.TEXTURE0);
+ gl.useProgram(renderer.program);
+ toast('3D terrain unavailable: '+error.message);
+ console.error(error);
+}
+function updateTerrain(){
+ const next=surface&&options.mode===0&&!editor?.active&&!$('import').disabled&&!terrainSuppressed&&!terrainFailed
+  ?terrainBlend(view.distance-1):0;
+ if(next===blend)return;
+ blend=next;
+ if(!blend){
+  bearing=wrap(bearing);
+  setTerrainActive(false);
+ }else if(!terrainActive){
+  try{
+   if(!terrain){
+    terrain=new TerrainRenderer(renderer);
+    terrain.photoEnabled=$('terrain-photos').checked;
+    terrain.setSurface(surface,latestFields);
+    if(terrain.photoEnabled)loadTerrainPhotos();
+   }
+   setTerrainActive(true);
+  }catch(error){terrainError(error);}
+ }
+ dirty=true;
+}
 
 function motion(){lastMotion=performance.now();dirty=true}
 function prepareFields(s){return new Promise((resolve,reject)=>{const w=new Worker(new URL('./render-worker.js',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields)};w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'))};w.postMessage({width:s.width,height:s.height,data:s.data,riverSegments:s.riverSegments});});}
@@ -15,20 +91,110 @@ function point(e){const rect=canvas.getBoundingClientRect();return pick(e.client
 function fmt(v,pos,neg){return Math.abs(v).toFixed(2)+'° '+(v>=0?pos:neg)}
 function coords(p){return 'LAT '+fmt(p.lat,'N','S')+'   LON '+fmt(p.lon,'E','W')}
 function inspect(p){if(!p||!surface)return;const cell=sample(surface,p.lon,p.lat);$('inspector').hidden=false;$('inspect-title').textContent=cell.type===1?(BIOMES[cell.biome]||'Land'):cell.type===2?'Inland water':'Ocean';$('inspect-data').replaceChildren();for(const t of [coords(p),'Relative elevation: '+cell.height+' / 100',cell.river?'River present':'Source surface sample · visual detail is procedural']){const d=document.createElement('div');d.textContent=t;$('inspect-data').append(d)}}
-function zoom(f){view.distance=clamp(1+(view.distance-1)*f,(surface?.width>=4096?1.0012:1.045),terrainActive?1+MAX_TERRAIN_RANGE:6);motion()}
-function reset(){leaveTerrain(true);Object.assign(view,DEFAULT_VIEW);bearing=0;dirty=true}
+function zoom(factor){
+ const range=(zoomTarget??view.distance)-1;
+ const previewMin=options.mode===0?.012:.045;
+ const min=surface?.width>=4096?MIN_TERRAIN_RANGE:previewMin;
+ zoomTarget=1+clamp(range*factor,Math.min(range,min),5);
+ if(factor<1&&options.mode===0&&!editor?.active&&!$('import').disabled)terrainSuppressed=false;
+ motion();
+}
+function reset(){
+ suspendTerrain();
+ zoomTarget=null;
+ Object.assign(view,DEFAULT_VIEW);
+ bearing=0;
+ tilt=tiltTarget=DEFAULT_TERRAIN_TILT;
+ dirty=true;
+}
 canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&!(terrainActive&&e.button===2))return;canvas.setPointerCapture(e.pointerId);if(terrainActive){drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,tilting:e.button===2||e.shiftKey};return;}if(editor?.down(e)){spinning=false;$('spin').textContent='▷';return;}drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};spinning=false;$('spin').textContent='▷'});
-canvas.addEventListener('pointermove',e=>{if(editor?.move(e))return;if(drag&&terrainActive){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(drag.tilting){tiltTarget=clamp(tiltTarget-dy*.22,0,68);bearing=wrap(bearing-dx*.30);terrainUI();}else terrainPan(view,dx,dy,bearing);drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;motion();return;}if(drag){const factor=.005*Math.min(1,(view.distance-1)/1.6);view.yaw-= (e.clientX-drag.x)*factor;view.pitch=clamp(view.pitch+(e.clientY-drag.y)*factor,-1.53,1.53);drag.x=e.clientX;drag.y=e.clientY;if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>4)drag.moved=true;motion();}if(terrainActive)return;const p=point(e);$('coordinates').textContent=p?coords(p):'LAT —   LON —'});
+canvas.addEventListener('pointermove',e=>{
+ if(editor?.move(e))return;
+ if(drag){
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(terrainActive){
+   if(drag.tilting){
+    tiltTarget=clamp(tiltTarget-dy*.22,0,68);
+    bearing-=dx*.30;
+    if(blend===1)bearing=wrap(bearing);
+    updateTerrainControls();
+   }else{
+    const camera=terrain.camera(view,tilt,bearing,blend);
+    terrainPan(view,dx,dy,camera,canvas.clientHeight);
+   }
+   drag.moved=true;
+  }else{
+   const factor=.005*Math.min(1,(view.distance-1)/1.6);
+   view.yaw-=dx*factor;
+   view.pitch=clamp(view.pitch+dy*factor,-1.53,1.53);
+   if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>4)drag.moved=true;
+  }
+  drag.x=e.clientX;
+  drag.y=e.clientY;
+  motion();
+ }
+ if(terrainActive)return;
+ const p=point(e);
+ $('coordinates').textContent=p?coords(p):'LAT —   LON —';
+});
 canvas.addEventListener('pointerup',e=>{if(editor?.up(e))return;if(!terrainActive&&drag&&!drag.moved&&!editor?.click(e))inspect(point(e));drag=null});canvas.addEventListener('pointercancel',()=>{drag=null;editor?.cancelPointer();});canvas.addEventListener('contextmenu',e=>{if(terrainActive)e.preventDefault();});canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
 $('zoom-in').onclick=()=>zoom(.72);$('zoom-out').onclick=()=>zoom(1.4);$('reset').onclick=reset;$('spin').onclick=()=>{if(terrainActive){toast('Return to orbital view for automatic rotation.');return;}spinning=!spinning;$('spin').textContent=spinning?'Ⅱ':'▷';motion()};
 for(const key of ['clouds','atmosphere','sunlight','grid','rivers'])$(key).onchange=e=>{options[key]=e.target.checked;dirty=true};
-for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)leaveTerrain(true);for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES'][options.mode];dirty=true};
-$('close-inspector').onclick=()=>$('inspector').hidden=true;$('show-info').onclick=()=>{if(terrainActive){toast('Switch to orbital view to inspect source cells.');return;}$('inspector').hidden=!$('inspector').hidden;};$('show-layers').onclick=()=>{const app=document.querySelector('.app');if(innerWidth<=760)app.classList.toggle('sidebar-open');else app.classList.toggle('collapsed');dirty=true};$('help').onclick=()=>toast('Drag to orbit. Scroll or use + / − to zoom. Click to inspect. N resets the view. Import full JSON for detail.');
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)suspendTerrain();else if(!editor?.active)terrainSuppressed=false;for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES'][options.mode];dirty=true};
+$('close-inspector').onclick=()=>$('inspector').hidden=true;
+$('show-info').onclick=()=>{
+ if(terrainActive){
+  suspendTerrain();
+  zoomTarget=null;
+  inspect({lon:view.yaw*180/Math.PI,lat:view.pitch*180/Math.PI});
+ }else $('inspector').hidden=!$('inspector').hidden;
+};
+$('show-layers').onclick=()=>{const app=document.querySelector('.app');if(innerWidth<=760)app.classList.toggle('sidebar-open');else app.classList.toggle('collapsed');dirty=true};$('help').onclick=()=>toast('Drag to move. Scroll or use + / − to zoom into 3D terrain in Satellite view. Right-drag to tilt and turn in 3D. Click to inspect in orbit.');
 $('quality').onchange=e=>{quality=e.target.value;dirty=true};
-$('terrain-toggle').onclick=enterTerrain;$('terrain-close').onclick=()=>leaveTerrain();$('terrain-angle').oninput=e=>{terrainExit=false;tiltTarget=+e.target.value;terrainUI();motion()};$('terrain-heading').oninput=e=>{bearing=+e.target.value;terrainUI();motion()};$('terrain-photos').onchange=e=>{if(terrain){terrain.photoEnabled=e.target.checked;if(e.target.checked)terrain.photos(message=>{$('terrain-material-status').textContent=message;dirty=true;});}dirty=true;};
+$('terrain-settings').onclick=()=>showTerrainSettings(!terrainSettingsOpen);
+$('terrain-close').onclick=()=>{showTerrainSettings(false);$('terrain-settings').focus();};
+$('terrain-angle').oninput=e=>{tiltTarget=+e.target.value;updateTerrainControls();motion();};
+$('terrain-heading').oninput=e=>{bearing=+e.target.value;updateTerrainControls();motion();};
+$('terrain-photos').onchange=e=>{if(terrain){terrain.photoEnabled=e.target.checked;if(terrain.photoEnabled)loadTerrainPhotos();}dirty=true;};
+
 const worker=new Worker(new URL('./import-worker.js',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
-$('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;leaveTerrain(true);if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
+$('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
-let last=0;function frame(ms){requestAnimationFrame(frame);const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);last=ms;if(spinning){view.yaw+=dt*.06;dirty=true;lastMotion=ms}if(terrainActive&&Math.abs(tilt-tiltTarget)>.025){tilt+=(tiltTarget-tilt)*Math.min(1,dt*7.5);dirty=true;lastMotion=ms;}else if(terrainExit){leaveTerrain(true);}const moving=spinning||!!drag||ms-lastMotion<180;if(moving!==wasMoving){dirty=true;wasMoving=moving}if(moving&&quality==='auto'&&lastDraw&&ms-lastDraw<300&&ms-lastAdjust>220){adaptive=adjustScale(adaptive,elapsed);lastAdjust=ms;}const cloudTick=!terrainActive&&options.clouds&&options.mode===0&&view.distance>1.12&&ms-lastCloudDraw>1500;if(renderer&&surface&&(dirty||cloudTick)){const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);if(terrainActive&&terrain){try{terrain.render(view,options,ms/1000,scale,tilt,bearing,quality,moving);}catch(e){leaveTerrain(true);toast('3D rendering stopped: '+e.message);renderer.render(view,options,ms/1000,scale);}}else renderer.render(view,options,ms/1000,scale);editor?.draw();lastDraw=ms;lastCloudDraw=ms;dirty=false;$('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');}}
-editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{if(active)leaveTerrain(true);spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?'Drag nodes · Drag empty space to orbit · Scroll to zoom':'Drag to orbit · Scroll to zoom · Click to inspect';dirty=true;},apply:async model=>{const old=surface;const result=await new Promise((resolve,reject)=>{const w=new Worker(new URL('./river-edit-worker.js',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data)};w.onerror=e=>{w.terminate();reject(Error(e.message||'River rebuild failed'))};w.postMessage({model,width:old.width,height:old.height});});const data=old.data.slice();applyRiverAlpha(data,result.alpha);const next={...old,data,riverModel:model,riverSegments:result.segments,rivers:model.length,riverEdited:true};renderer.updateRiverLayer(next,result.atlas);surface=next;if(terrain)terrain.surface=next;worker.postMessage({restore:next});$('river-count').textContent=model.length.toLocaleString();dirty=true;try{await writeSurface(next);$('status').textContent='River changes saved locally';}catch(e){$('status').textContent='River changes not saved — export backup';console.warn(e);}}});
+let last=0;
+function frame(ms){
+ requestAnimationFrame(frame);
+ const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);
+ last=ms;
+ if(zoomTarget!==null){
+  const delta=zoomTarget-view.distance;
+  if(Math.abs(delta)<(zoomTarget-1)*.002){
+   view.distance=zoomTarget;
+   zoomTarget=null;
+  }else view.distance+=delta*(1-Math.exp(-dt*18));
+  lastMotion=ms;dirty=true;
+ }
+ updateTerrain();
+ if(spinning){view.yaw+=dt*.06;dirty=true;lastMotion=ms;}
+ if(terrainActive&&Math.abs(tilt-tiltTarget)>.025){
+  tilt+=(tiltTarget-tilt)*(1-Math.exp(-dt*10));
+  dirty=true;lastMotion=ms;
+ }
+ const moving=spinning||!!drag||ms-lastMotion<180;
+ if(moving!==wasMoving){dirty=true;wasMoving=moving;}
+ if(moving&&quality==='auto'&&lastDraw&&ms-lastDraw<300&&ms-lastAdjust>220){
+  adaptive=adjustScale(adaptive,elapsed);lastAdjust=ms;
+ }
+ const cloudTick=!terrainActive&&options.clouds&&options.mode===0&&view.distance>1.12&&ms-lastCloudDraw>1500;
+ if(renderer&&surface&&(dirty||cloudTick)){
+  const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
+  if(terrainActive){
+   try{terrain.render(view,options,ms/1000,scale,tilt,bearing,quality,moving,blend);}
+   catch(error){terrainError(error);renderer.render(view,options,ms/1000,scale);}
+  }else renderer.render(view,options,ms/1000,scale);
+  editor?.draw();
+  lastDraw=ms;lastCloudDraw=ms;dirty=false;
+  $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
+ }
+}
+editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{zoomTarget=null;if(active)suspendTerrain();spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?'Drag nodes · Drag empty space to orbit · Scroll to zoom':orbitHint;dirty=true;},apply:async model=>{const old=surface;const result=await new Promise((resolve,reject)=>{const w=new Worker(new URL('./river-edit-worker.js',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data)};w.onerror=e=>{w.terminate();reject(Error(e.message||'River rebuild failed'))};w.postMessage({model,width:old.width,height:old.height});});const data=old.data.slice();applyRiverAlpha(data,result.alpha);const next={...old,data,riverModel:model,riverSegments:result.segments,rivers:model.length,riverEdited:true};renderer.updateRiverLayer(next,result.atlas);surface=next;if(terrain)terrain.surface=next;worker.postMessage({restore:next});$('river-count').textContent=model.length.toLocaleString();dirty=true;try{await writeSurface(next);$('status').textContent='River changes saved locally';}catch(e){$('status').textContent='River changes not saved — export backup';console.warn(e);}}});
 try{renderer=new GlobeRenderer(canvas);await setSurface(await loadPreview());requestAnimationFrame(frame);$('import').disabled=true;$('edit-rivers').disabled=true;let cached=null;try{cached=await readSurface()}catch(e){console.warn('Cache unavailable',e)}if(cached&&cached.width===4096&&cached.height===2048&&cached.data?.length===4096*2048*4){$('status').textContent='Preparing detailed terrain';try{await setSurface(cached);worker.postMessage({restore:cached})}catch(e){toast('Cached terrain could not load: '+e.message);$('status').textContent='Overview ready'}}$('import').disabled=editor.active;$('edit-rivers').disabled=false;}catch(e){$('loading-detail').textContent=e.message;$('status').textContent='Renderer unavailable';console.error(e)}

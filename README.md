@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.5
+# WorldBuilder — Alpha 0.1.51
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -16,7 +16,7 @@ The bundled Damia overview is a low-resolution derived preview of the supplied F
 - `src/theme.css`: shared tokens, shell, panels, controls.
 - `src/main.js`: UI orchestration and camera interaction.
 
-No third-party textures or satellite imagery are redistributed. The shader produces its own original noise-based texture detail, at zero asset cost. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom does not yet stream higher-resolution terrain tiles or displace actual terrain geometry. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
+The globe uses procedural texture detail. The terrain view also ships optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
 
 ## Checks
 `node --test tests/geo.test.js` checks coordinate conventions and camera picking. Run `npm test` for coordinate and visual-field checks. Browser visual QA remains required.
@@ -54,3 +54,12 @@ The mountain icon opens a dedicated, close-range perspective view on the existin
 Camera safety maintains clearance above the maximum illustrative relief. Lake heights and target elevation are interpolated for smoother navigation. The 3D surface uses continuous sampled normals rather than flat triangle shading. The initial close-range focus is centered on the current longitude/latitude; changing the view mode is explicit, not an automatic mesh handoff.
 
 For manual GPU validation, serve the repository over HTTP and visit `tests/terrain-webgl.html`. This browser smoke test compiles the actual shader programs, builds a synthetic mountainous world with a lake, exercises tilted mesh rendering and switches back to the atlas. The ordinary `npm test` suite covers mathematical and data behavior without a GPU.
+
+
+## 0.1.51 — Continuous globe-to-terrain zoom
+
+In Satellite view, scroll or use the zoom controls to descend into 3D terrain. The camera tilts automatically and maintains the current geographic focus. Zoom out to level the camera and return to the orbital atlas. The mountain icon opens terrain settings while exploring in 3D. The bundled Damia overview supports the transition, and an FMG Full JSON import brings in source-resolution elevation.
+
+Drag the terrain to pan along the current camera heading. Pull down to move forward and drag right to move the camera left. Right-drag or Shift-drag adjusts tilt and heading. Elevation and Biomes views, source inspection, and river editing use the orbital atlas.
+
+The terrain mesh now blends source-resolution heights with the broad relief field, increases vertical relief for high elevations, and checks clearance near the camera. Source elevation values, lake levels, and saved imports are compatible with this release. Terrain heights remain illustrative.

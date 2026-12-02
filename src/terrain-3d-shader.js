@@ -1,4 +1,5 @@
 import {fragment} from './shader.js';
+import {terrainHeightGLSL} from './terrain-camera.js';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
 const common=fragment.slice(0,fragment.lastIndexOf('void main(){'));
 if(!common.includes('Ground groundAt')||!common.includes('RiverSample sampleRiver'))throw Error('Atlas shader interface changed');
@@ -8,21 +9,34 @@ uniform float patchSpan,nearClip,farClip,meshAspect;
 uniform sampler2D lakeLevels;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
-const float MAX_RELIEF=.00115;
+${terrainHeightGLSL}
 vec3 fromLocal(vec3 p){return terrainCenter*p.z+terrainEast*p.x+terrainNorth*p.y;}
+vec2 sourceLandHeight(vec2 t){
+ vec2 q=t*vec2(textureSize(surface,0))-.5;
+ ivec2 i=ivec2(floor(q));vec2 f=fract(q),sum=vec2(0.);
+ for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+  vec4 cell=cellAt(i+ivec2(x,y));
+  float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*float(abs(cell.b-1.)<.5);
+  sum+=vec2(w,clamp((cell.r-20.)/80.,0.,1.)*w);
+ }
+ return sum;
+}
 float displacement(vec3 p,vec2 t){
  float source=shoreDistance(t);vec2 q=naturalShoreUV(p,t,.000018,source);
- float land=landAt(q),shore=shoreUnits(q);
+ float waterHeight=reliefHeight(textureLod(lakeLevels,q,0.).r);
+ float shore=shoreUnits(q);
+ if(shore<=0.)return waterHeight;
+ vec2 data=sourceLandHeight(t);
+ float land=all(equal(t,q))?data.x:landAt(q);
+ float inland=smoothstep(0.,2.8,shore)*smoothstep(.45,.95,land);
+ if(inland<=0.)return waterHeight;
  vec4 e=textureLod(visualHeight,t,0.);
  float broad=e.a>.008?e.r/e.a:0.;
- float rugged=smoothstep(.15,.67,broad);
- float h=clamp(broad+shapeAt(p,.000035,rugged).height,0.,1.);
- float lake=textureLod(lakeLevels,q,0.).r;
- // Elevation is visual only. Both sides of a lake edge share the same datum.
- float waterHeight=MAX_RELIEF*pow(lake,1.15);
- float landHeight=MAX_RELIEF*pow(h,1.15);
- float inland=smoothstep(0.,2.8,max(0.,shore))*smoothstep(.45,.95,land);
- return mix(waterHeight,max(waterHeight,landHeight),inland);
+ float base=baseHeight(broad,data.x>.008?data.y/data.x:broad);
+ float rugged=smoothstep(.15,.67,base);
+ float h=base+shapeAt(p,.000035,rugged).height;
+ // Both sides of a lake edge share the same datum.
+ return mix(waterHeight,max(waterHeight,reliefHeight(h)),inland);
 }
 `;
 export const meshVertex=common.replace('out vec4 frag;','')+cameraGLSL+`
