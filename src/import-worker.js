@@ -1,4 +1,5 @@
 // The raster is a derived render cache, not the canonical world model.
+import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
 const W=4096,H=2048;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -20,7 +21,7 @@ function fromFMG(j){
   if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
   poly(s.data,c.v.map(i=>pos(p.vertices[i].p)),clamp(c.h,0,100),c.biome||0,type,s.temperature,temp);
  }
- s.cells=p.cells.length;s.riverModel=[];
+ s.planet=derivePlanet(j);s.cells=p.cells.length;s.riverModel=[];
  for(const r of p.rivers||[]){
   if(!r?.cells)continue;
   const points=r.cells.map(i=>p.cells[i]?.p).filter(Boolean).map(pos);

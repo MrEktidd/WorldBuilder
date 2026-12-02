@@ -8,10 +8,12 @@ export const BASE_WEIGHT=.88,BROAD_WEIGHT=.65,MAX_CANOPY=.00011;
 export const MOUNTAIN_START=.12,MOUNTAIN_END=.60;
 export const HILL_GAIN=.048,ALPINE_GAIN=.208;
 const HEIGHT_POWER=1.65;
+const legacyProfile={relief:MAX_RELIEF,power:HEIGHT_POWER,physical:false,canopy:MAX_CANOPY};
+export function profileHeight(level,p=legacyProfile){const x=clamp(level,0,1);return p.relief*(p.physical?(Math.pow((2+80*x)/82,p.power)-Math.pow(2/82,p.power))/(1-Math.pow(2/82,p.power)):Math.pow(x,p.power));}
 const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export const terrainHeightGLSL=`
-const float MAX_RELIEF=${MAX_RELIEF};
-float reliefHeight(float level){return MAX_RELIEF*pow(clamp(level,0.,1.),${HEIGHT_POWER});}
+uniform float reliefAmplitude,reliefPower,physicalRelief,canopyAmplitude;
+float reliefHeight(float level){float x=clamp(level,0.,1.);float floorHeight=pow(2./82.,reliefPower);return reliefAmplitude*(physicalRelief>.5?(pow((2.+80.*x)/82.,reliefPower)-floorHeight)/(1.-floorHeight):pow(x,reliefPower));}
 `;
 
 export function terrainBlend(range){
@@ -19,7 +21,7 @@ export function terrainBlend(range){
  return t*t*(3-2*t);
 }
 
-export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF){
+export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF,profile=legacyProfile){
  const sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
  const center=[sy*cp,sp,cy*cp],east=[cy,0,-sy],north=[-sy*sp,cp,-cy*sp];
  const t=clamp(tilt,0,68)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
@@ -35,11 +37,11 @@ export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=
   const radius=Math.hypot(...position);
   const floor=groundCeiling(Math.atan2(position[0],position[2]),Math.asin(position[1]/radius));
   if(radius>=1+floor+clearance)break;
-  range=i===3?(MAX_RELIEF+MAX_CANOPY+clearance-targetHeight)/c:range+(1+floor+clearance-radius)/c;
+  range=i===3?(profile.relief+profile.canopy+clearance-targetHeight)/c:range+(1+floor+clearance-radius)/c;
   eye=eyeAt(range);
  }
- const span=Math.min(.82,Math.max(.085,Math.sqrt(2*(range+MAX_RELIEF))*1.55));
- return {center,east,north,forward,right,up,eye,range,span,near:.000045,far:2};
+ const span=Math.min(.82,Math.max(.085,Math.sqrt(2*(range+profile.relief))*1.55));
+ return {center,east,north,forward,right,up,eye,range,span,near:.000045,far:2,profile};
 }
 
 const dot=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
@@ -92,7 +94,7 @@ function bilinear(u,v,w,h,read){
  return out;
 }
 
-export function estimateTarget(surface,fields,yaw,pitch,ceiling=false,detail=null){
+export function estimateTarget(surface,fields,yaw,pitch,ceiling=false,detail=null,profile=legacyProfile){
  const u=((yaw/(2*Math.PI)+.5)%1+1)%1,v=clamp(.5-pitch/Math.PI,0,.999999);
  const {width,height,data}=surface;
  const land=bilinear(u,v,width,height,i=>data[i*4+2]===1?1:0);
@@ -124,6 +126,6 @@ export function estimateTarget(surface,fields,yaw,pitch,ceiling=false,detail=nul
  const subcell=HILL_GAIN*hills*(1-mountain)+ALPINE_GAIN*alpine*mountain;
  const allowance=ceiling?.012+.028*mountain:0;
  const level=lake+(Math.max(lake,base+subcell+allowance)-lake)*(ceiling?Number(land>0):land);
- const extra=ceiling&&land>0?MAX_CANOPY:0;
- return Math.min(MAX_RELIEF+MAX_CANOPY,MAX_RELIEF*Math.pow(clamp(level,0,1),HEIGHT_POWER)+extra);
+ const extra=ceiling&&land>0?profile.canopy:0;
+ return Math.min(profile.relief+profile.canopy,profileHeight(level,profile)+extra);
 }

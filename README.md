@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.63
+# WorldBuilder — Alpha 0.1.64
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -100,3 +100,6 @@ The [material credits](docs/materials.md) list data sources and the recipe for r
 The 3D mesh and its shadow map share a geographic anchor and keep the same resolution throughout a drag. Adaptive rendering still reduces the screen resolution while moving. The patch recenters as you explore farther or change zoom significantly.
 
 Cloud fronts drift across the planet at latitude-dependent speeds. Gentle changes to the margins and volume give the fronts movement over time, and the cloud shadows follow that same weather. Performance mode and reduced motion freeze the weather at its current position.
+
+## 0.1.64 — Planetary scale
+Full JSON imports retain distance scale, geographic extent, height exponent and map identity. Radius is inferred from north–south angular span, with longitude as a fallback and discrepancy check. The Damia overview has known metadata; older caches and standalone cell GeoJSON use an explicitly labelled Earth-size fallback until radius is set or Full JSON reimported. Planet settings persist per map in local storage. Source land elevation uses (height−18)^exponent metres; water elevation and fine synthetic detail are not source measurements. Original cinematic terrain is default; optional physical-scale relief uses source-scaled amplitude and the same procedural mesh, with 1–20× vertical exaggeration. This is not exact physical DEM geometry. Altitude is radial above the reference sphere; rendered clearance is estimated. The orbit scale bar is measured across 100 central CSS pixels, not a uniform global scale. Orbit measurement supports shortest great-circle routes and simple polygon areas (smaller region) plus endpoint source elevation difference. Measurements are session-only. No finer source raster or regional streaming is introduced. Existing terrain, river caches and editor are preserved. Browser GPU QA is required.

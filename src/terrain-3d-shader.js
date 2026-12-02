@@ -38,7 +38,7 @@ float displacement(vec3 p,vec2 t,float footprint){
   float density=textureLod(visualClimate,t,0.).r/max(textureLod(visualColor,t,0.).a,.008);
   float cover=forestCoverage(p,level,density,length(e.gb-.5)*.864,footprint);
   float swell=.69+.31*band(p,973.,footprint).b;
-  canopy=${MAX_CANOPY}*cover*swell*smoothstep(.15,.64,shore);
+  canopy=canopyAmplitude*cover*swell*smoothstep(.15,.64,shore);
  }
  // Lakes use a flat shared datum. Worn high banks rise steeply from it.
  return mix(waterHeight,max(waterHeight,reliefHeight(level))+canopy,highBank);

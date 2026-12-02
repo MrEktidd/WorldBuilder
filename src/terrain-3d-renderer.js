@@ -17,13 +17,13 @@ void main(){frag=vec4(texelFetch(orbitColor,ivec2(gl_FragCoord.xy),0).rgb,opacit
 const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,riverGrid:7,riverRecords:8,lakeLevels:9,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT,reliefDetail:RELIEF_UNIT,weatherMap:WEATHER_UNIT};
 function program(gl,vs,fs){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
 const cameraVectors={terrainCenter:'center',terrainEast:'east',terrainNorth:'north',camForward:'forward',camRight:'right',camUp:'up',camEye:'eye'};
-const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect'];
+const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect','reliefAmplitude','reliefPower','physicalRelief','canopyAmplitude'];
 function uniformLocations(gl,program,names){
  return Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
 }
 function bindCamera(gl,u,cam,aspect){
  for(const [name,key] of Object.entries(cameraVectors))gl.uniform3fv(u[name],cam[key]);
- for(const [name,value] of [['patchSpan',cam.span],['nearClip',cam.near],['farClip',cam.far],['meshAspect',aspect]])gl.uniform1f(u[name],value);
+ for(const [name,value] of [['patchSpan',cam.span],['nearClip',cam.near],['farClip',cam.far],['meshAspect',aspect],['reliefAmplitude',cam.profile.relief],['reliefPower',cam.profile.power],['physicalRelief',Number(cam.profile.physical)],['canopyAmplitude',cam.profile.canopy]])gl.uniform1f(u[name],value);
 }
 function bindSamplers(gl,uniforms){
  for(const [name,unit] of Object.entries(samplers))gl.uniform1i(uniforms[name],unit);
@@ -57,12 +57,14 @@ export class TerrainRenderer{
  setSurface(s,fields){this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n){if(this.grids.has(n))return this.grids.get(n);const gl=this.gl,{vertices,indices}=meshGrid(n),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(n,g);return g;}
  camera(view,tilt,bearing,blend){
-  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief);
+  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief,this.profile);
   // Crossfade with both cameras overhead, then tilt the terrain camera.
   const t=clamp((blend-ORBIT_FADE_END)/(1-ORBIT_FADE_END),0,1);
   const angle=t*t*(3-2*t);
-  return terrainFrame(view,tilt*angle,bearing*angle,height,
-   (yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true,this.globe.relief));
+  const cam=terrainFrame(view,tilt*angle,bearing*angle,height,
+   (yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true,this.globe.relief,this.profile),this.profile);
+  const p=cam.center.map((v,i)=>v*(1+cam.eye[2])+cam.east[i]*cam.eye[0]+cam.north[i]*cam.eye[1]);
+  cam.groundAtEye=estimateTarget(this.surface,this.fields,Math.atan2(p[0],p[2]),Math.atan2(p[1],Math.hypot(p[0],p[2])),false,this.globe.relief,this.profile);return cam;
  }
  prepareOrbitLayer(w,h){
   const gl=this.gl;
@@ -99,7 +101,7 @@ export class TerrainRenderer{
  render(v,o,time,scale,tilt,bearing,quality,_moving,blend=1){
   const gl=this.gl,c=this.canvas,{w,h}=renderDimensions(c.clientWidth,c.clientHeight,devicePixelRatio,scale);
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}gl.viewport(0,0,w,h);
-  const camera=this.camera(v,tilt,bearing,blend);
+  const camera=this.lastCamera=this.camera(v,tilt,bearing,blend);
   this.patch=terrainPatch(camera,v,this.patch);
   const cam=cameraInPatch(camera,this.patch);
   const layer=blend<ORBIT_FADE_END?this.prepareOrbitLayer(w,h):null;
@@ -114,7 +116,7 @@ export class TerrainRenderer{
   const n=quality==='performance'?112:quality==='high'?248:208;
   const grid=this.grid(n);
   const shadowSize=quality==='performance'?512:quality==='high'?1536:1152;
-  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data)].join(',');
+  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data),cam.profile.relief,cam.profile.power,cam.profile.physical,cam.profile.canopy].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
