@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.52
+# WorldBuilder — Alpha 0.1.6
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -70,3 +70,13 @@ The terrain mesh now blends source-resolution heights with the broad relief fiel
 The satellite atlas and 3D renderer share a new set of terrain materials. Forests break into stands, crowns and clearings. Dry regions show dune trains and ripples, exposed slopes show strata and scree, and snow collects in sheltered gullies. The coast has textured shallows, broken surf and finer water reflections. In 3D, warmer sunlight and cooler shadows make slope direction easier to read, while distance haze separates foreground terrain from the horizon.
 
 The same bundled photographs add detail from regional zoom through close 3D. The renderer blends coarse and fine samples into the biome palette and filters the detail as the camera moves. The **Photographic materials** switch is now in the sidebar under graphics quality. Photographs load on demand from the same site as the atlas, with procedural materials available throughout. Existing imported worlds remain compatible.
+
+## 0.1.6 — Landscape rendering
+
+Zoom into Satellite view for the 3D landscape. Mountains are about 28% taller at the same source elevation. The terrain casts shadows from the directional sun, with ambient occlusion in creases and under canopy. Moving clouds cast their own shadows, and low ground picks up more distance fog. Switch on **Planetary day and night** to place the sun by longitude and latitude and move the terminator across the globe and the terrain.
+
+Nearby forests use deterministic geographic chunks and instanced crowns. Deciduous and conifer shapes follow the imported biome, and the terrain texture carries the forest at longer distances. Coastal cliffs use the imported shoreline. Ocean and lake colors use shoreline distance and available relative water depths, with animated waves, foam and sky reflections. Imported river vectors crossing steep terrain can show downhill waterfall sheets and rapids. Snow uses elevation and Azgaar temperature where present, with a latitude and biome fallback. Dunes, salt crust, rock strata and erosion are procedural render details.
+
+The sidebar’s **Environment** section controls shadows, occlusion, close trees, water animation, fog, landforms and day/night. Clouds, atmosphere, sunlight and the photographic materials each have their own switch. In 3D, open the mountain panel and choose **Regional geology** to place a granite, sandstone, basalt or limestone material zone around the view center. Zones are saved locally for that map.
+
+Adaptive and Performance modes reduce the mesh or tree budget during navigation. Weather redraws are capped and reuse the terrain shadow map and tree anchors when the camera is still. Performance mode and the operating system’s reduced-motion setting pause weather animation. Relief, water depths, forests, geology, and river effects are visual interpretations. The imported land and water boundaries, biome IDs, elevation values, and river routes remain authoritative.

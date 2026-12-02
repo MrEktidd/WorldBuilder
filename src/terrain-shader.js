@@ -50,6 +50,7 @@ ReliefShape shapeAt(vec3 p,float fp,float mountain){
              +(sideCrest-.46)*.076*(.27+.73*foothills)
              +(minorCrest-.46)*.027*(.20+.80*sideCrest)
              -(incision-.22)*.028
+             -smoothstep(.12,.61,incision)*(1.-ridgeBand(d.g,1979.,fp))*.015
              +(ridgeBand(d.r,1979.,fp)-.46)*.009*(.3+.7*minorCrest)
              +(ridgeBand(e.r,5939.,fp)-.46)*.0027;
  // Lowland hills have a different, softly rounded profile.
@@ -111,8 +112,8 @@ Ground groundAt(vec3 p,vec2 t,float sourceHeight,float fp){
 
  // Directional dune trains and ripples use terrain coordinates and fade below a pixel.
  float dunePhase=dot(p,vec3(.72,.27,.62))*1680.+region.g*7.+district.r*2.;
- float dune=sin(dunePhase)*(1.-smoothstep(.24,.9,1680.*fp));
- float ripple=sin(dunePhase*7.13+grain.r)*(1.-smoothstep(.24,.9,11978.*fp));
+ float dune=landforms==1?sin(dunePhase)*(1.-smoothstep(.24,.9,1680.*fp)):0.;
+ float ripple=landforms==1?sin(dunePhase*7.13+grain.r)*(1.-smoothstep(.24,.9,11978.*fp)):0.;
  vec3 sand=mix(vec3(.40,.275,.155),vec3(.72,.553,.352),.36+.40*region.b+.24*district.g);
  sand*=.97+.19*dune+.07*ripple+.13*(grain.g-.5);
  ground=mix(ground,sand,dry*.91);
@@ -126,13 +127,24 @@ Ground groundAt(vec3 p,vec2 t,float sourceHeight,float fp){
  float talus=smoothstep(.25,.70,.45*district.r+.38*detailPatch.g+.17*grain.r);
  vec3 stone=mix(vec3(.192,.208,.226),vec3(.57,.489,.393),talus);
  stone=mix(stone,biome*.73,.16);
+ stone=geologyTint(p,stone);
  stone*=.94+.15*stratum+.26*(detailPatch.r-.5)+.18*(grain.b-.5)+.13*(fine.g-.5);
  ground=mix(ground,stone,rock);
+ if(landforms==1){
+  float salt=dry*(1.-smoothstep(.038,.105,h))*(1.-smoothstep(1.,6.,length(slope)));
+  salt*=smoothstep(.53,.71,.65*district.a+.35*region.r);
+  float crust=(.89+.18*grain.a+.11*(fine.r-.5));
+  ground=mix(ground,vec3(.78,.745,.62)*crust,salt*.89);
+ }
 
- float snowLine=.81-abs(p.y)*.36+(climateNoise.g-.5)*.085;
+ vec2 temperature=textureLod(visualTemperature,t,0.).rg;
+ float degrees=temperature.r/max(temperature.g,.001)*255.-81.;
+ float climateLine=mix(.39,.87,smoothstep(-13.,25.,degrees));
+ float snowLine=mix(.81-abs(p.y)*.36,climateLine,smoothstep(.16,.67,temperature.g))+(climateNoise.g-.5)*.085;
  // Wind strips exposed crests and leaves snow in sheltered channels.
  float drift=(detailPatch.g-.5)*.043+(grain.a-.5)*.020;
  float snow=smoothstep(snowLine-.035,snowLine+.042,h+.06*shape.valley-.047*shape.crest+drift);
+ snow=max(snow,(1.-smoothstep(-24.,-11.,degrees))*smoothstep(.27,.83,temperature.g)*smoothstep(.15,.32,h));
  snow=max(snow,ice*.94);
  float snowWind=sin(dot(p,vec3(.63,.20,.75))*7900.+detailPatch.b*3.)*(1.-smoothstep(.22,.82,7900.*fp));
  vec3 snowColor=mix(vec3(.53,.654,.748),vec3(.945,.959,.954),.62+.36*talus);
@@ -178,10 +190,13 @@ float materialDetail(vec3 p,Ground g,float slope,vec3 dpdx,vec3 dpdy,float fp){
  return 1.+clamp(value,-.42,.46)*strength;
 }
 
-vec3 waterAt(vec3 p,float distanceToLand,float lake,float fp){
+vec3 waterAt(vec3 p,float distanceToLand,float lake,float fp,float time){
  vec4 shelfNoise=band(p,163.,fp),sediment=band(p,583.,fp),grain=band(p,2917.,fp);
- float shelf=exp(-distanceToLand/mix(7.,17.,shelfNoise.g));
- float shoal=exp(-distanceToLand/mix(1.1,4.3,sediment.g));
+ // The imported raster stores relative water elevations where available.
+ vec4 s=textureLod(surface,uv(p),0.)*255.;
+ float depth=mix(.48,clamp((19.-s.r)/19.,0.,1.),smoothstep(0.,2.,s.r)*(1.-smoothstep(.10,.45,s.b)));
+ float shelf=exp(-distanceToLand/mix(7.,17.,shelfNoise.g))*(1.-.26*depth);
+ float shoal=exp(-distanceToLand/mix(1.1,4.3,sediment.g))*(1.-.19*depth);
  float sedimentCloud=smoothstep(.29,.76,.68*sediment.r+.32*grain.b);
  vec3 ocean=mix(vec3(.014,.050,.119),vec3(.026,.151,.228),shelf*(.68+.19*shelfNoise.b));
  vec3 shallows=mix(vec3(.026,.259,.289),vec3(.12,.454,.427),sedimentCloud);
@@ -189,15 +204,17 @@ vec3 waterAt(vec3 p,float distanceToLand,float lake,float fp){
  vec3 freshwater=mix(vec3(.039,.135,.172),vec3(.149,.306,.264),shoal*(.50+.23*sedimentCloud));
  vec3 sea=mix(ocean,freshwater,lake);
  // Exposed ocean edges catch broken surf. Inland waters are calmer.
- float surfWidth=.13+.27*grain.g;
+ float crest=.5+.5*sin(distanceToLand*25.-time*1.7+grain.r*4.+sediment.g*5.);
+ float surfWidth=.15+.31*grain.g;
  float surf=(1.-smoothstep(.035,surfWidth,distanceToLand))*smoothstep(.45,.73,sediment.b*.45+grain.r*.55);
  surf*=1.-smoothstep(.00042,.0015,fp);
- sea=mix(sea,vec3(.56,.71,.69),surf*(1.-lake)*.53);
+ sea=mix(sea,vec3(.56,.71,.69),surf*(1.-lake)*(.33+.47*crest));
  return sea*(.92+.14*shelfNoise.r+.08*(grain.a-.5));
 }
-vec3 waterWave(vec3 p,float fp,float lake){
- vec4 broad=band(p,1777.,fp),ripples=band(p,10631.,fp);
- float phase=dot(p,vec3(.79,.35,.48))*4930.+broad.r*6.;
+vec3 waterWave(vec3 p,float fp,float lake,float time){
+ vec3 flow=vec3(.00019,-.00004,.000089)*time;
+ vec4 broad=band(p+flow,1777.,fp),ripples=band(p-flow*.33,10631.,fp);
+ float phase=dot(p,vec3(.79,.35,.48))*4930.+broad.r*6.-time*1.35;
  float swell=cos(phase)*(1.-smoothstep(.24,.80,4930.*fp));
  vec3 wave=(broad.rgb-.5)*.064+(ripples.gbr-.5)*.048+vec3(.79,.35,.48)*swell*.024;
  return (wave-p*dot(p,wave))*mix(1.,.58,lake);

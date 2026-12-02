@@ -1,7 +1,7 @@
 // Local tangent-space camera. All positions are in planet radii.
 import {clamp} from './geo.js';
 
-export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.009;
+export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.0115;
 export const TERRAIN_START_RANGE=.036;
 const FULL_TERRAIN_RANGE=.018,rad=Math.PI/180;
 const HEIGHT_POWER=1.65,SOURCE_WEIGHT=.55,BASE_WEIGHT=.85,MAX_RIDGE=.15;

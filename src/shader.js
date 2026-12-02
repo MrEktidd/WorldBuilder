@@ -1,12 +1,13 @@
 import {terrainGLSL} from './terrain-shader.js';
 import {riverGLSL} from './river-shader.js';
+import {environmentGLSL,cloudGLSL} from './environment-shader.js';
 export const vertex=`#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 export const fragment=`#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
-uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast;
+uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast,visualTemperature;
 uniform highp sampler3D detailVolume,featureVolume;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
@@ -35,10 +36,22 @@ Material material(vec2 t){
  float land=float(abs(a.b-1.)<.5);m.land+=w*land;m.lake+=w*float(abs(a.b-2.)<.5);m.color+=biomeColor(int(a.g+.5))*w*land;m.height+=a.r*w*land;m.river+=a.a*w/255.;}
  m.color/=max(m.land,.0001);m.height/=max(m.land,.0001);return m;
 }
+${environmentGLSL}
 ${terrainGLSL}
+${cloudGLSL}
 ${riverGLSL}
-void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(-.72,.48,.70));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
-if(d<0.){if(atmosphere==1&&halo>0.)col+=vec3(.075,.22,.43)*pow(clamp(halo/.025,0.,1.),2.);frag=vec4(col,1);return;}
+void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
+if(d<0.){
+ if(atmosphere==1&&halo>0.){
+  vec3 limb=normalize(world(origin-ray*b));
+  float phase=daylightAt(limb);
+  float facing=dot(limb,normalize(sunWorld));
+  vec3 air=mix(vec3(.035,.105,.28),vec3(.14,.39,.68),smoothstep(-.22,.85,facing));
+  if(celestial==1&&sunlight==1)air=mix(vec3(.044,.028,.072),air,phase);
+  col+=air*pow(clamp(halo/.025,0.,1.),2.4);
+ }
+ frag=vec4(col,1);return;
+}
 vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
 vec3 dx=dFdx(wn),dy=dFdy(wn);
 float fp=max(length(dx),length(dy));
@@ -71,9 +84,9 @@ if(mode==0&&coverage>0.){
  vec3 shoreTint=mix(vec3(.50,.46,.34),vec3(.63,.54,.37),ground.dry);
  landColor=mix(landColor,shoreTint*textureDetail,beach*.39);
 }else if(mode==1){landColor=mix(vec3(.20,.42,.29),vec3(.73,.61,.38),smoothstep(0.,.5,elev));landColor=mix(landColor,vec3(.91,.91,.87),smoothstep(.45,1.,elev));}
-vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
+vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp,waterMotion==1&&distance<1.16?clock:0.):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
 if(mode==0&&sunlight==1&&coverage<.999){
- vec3 wave=waterWave(wn,fp,lake);
+ vec3 wave=waterWave(wn,fp,lake,waterMotion==1&&distance<1.16?clock:0.);
  vec3 east=world(vec3(1.,0.,0.)),north=world(vec3(0.,1.,0.)),center=world(vec3(0.,0.,1.));
  vec3 normal=normalize(n+vec3(dot(wave,east),dot(wave,north),dot(wave,center)));
  float highlight=pow(max(dot(reflect(-light,normal),-ray),0.),mix(67.,127.,lake));
@@ -86,6 +99,27 @@ if(rivers==1&&coverage>0.){
 }
 col=mix(sea,landColor,coverage);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
-if(clouds==1&&mode==0){vec3 cp=wn+vec3(clock*.0009,0.,0.);vec4 cw=band(cp,7.,fp);vec3 flow=cp+(cw.rgb-.5)*.16;float c=band(flow,23.,fp).r*.52+band(flow,61.,fp).g*.29+band(flow,173.,fp).b*.13+band(flow,449.,fp).a*.06;float bands=.045*sin(wn.y*19.+cw.r*6.);float density=smoothstep(.53,.72,c+bands)*.86*smoothstep(.018,.12,distance-1.);col*=1.-density*.11;col=mix(col,vec3(.88,.92,.95),density);}
-float lit=sunlight==1?.29+.86*smoothstep(-.30,.82,dot(n,light)):1.;col*=lit;float rim=pow(1.-max(dot(n,-ray),0.),3.5);if(atmosphere==1)col=mix(col,vec3(.22,.48,.72),rim*.52);frag=vec4(col,1.);}
+vec3 worldLight=normalize(sunWorld);
+float daylight=daylightAt(wn);
+float incidence=dot(wn,worldLight);
+if(clouds==1&&mode==0){
+ vec3 eye=world(origin),worldRay=world(ray);
+ float height=cloudHit(eye,worldRay);
+ float groundDistance=-b-sqrt(d);
+ if(sunlight==1&&distance<1.40)col*=cloudShade(wn,worldLight,fp,clock);
+ if(height>0.&&height<groundDistance){
+  float density=cloudField(normalize(eye+worldRay*height),fp,clock);
+  col=mix(col,vec3(.85,.91,.95),density*.79);
+ }
+}
+float lit=sunlight==1?.29+.86*smoothstep(-.30,.82,celestial==1?incidence:dot(n,light)):1.;
+col*=lit;
+if(sunlight==1&&celestial==1)col*=mix(vec3(.13,.19,.32),vec3(1.),daylight);
+float rim=pow(1.-max(dot(n,-ray),0.),3.5);
+if(atmosphere==1){
+ vec3 scatter=mix(vec3(.09,.31,.63),vec3(.23,.59,.86),max(0.,incidence));
+ if(celestial==1&&sunlight==1)scatter*=.12+.88*daylight;
+ col=mix(col,scatter,rim*.59);
+}
+frag=vec4(col,1.);}
 `;

@@ -5,10 +5,37 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let current=null;
 function make(name,source){return {width:W,height:H,data:new Uint8Array(W*H*4),name,source,cells:0,rivers:0,notes:[]}}
 function xy(lon,lat){return [(lon+180)/360*W,(90-lat)/180*H]}
-function poly(data,points,r,g,b){if(points.length<3)return;const min=clamp(Math.floor(Math.min(...points.map(p=>p[1]))),0,H-1),max=clamp(Math.ceil(Math.max(...points.map(p=>p[1]))),0,H-1);for(let y=min;y<=max;y++){const hits=[];for(let i=0,j=points.length-1;i<points.length;j=i++){const a=points[i],c=points[j],sy=y+.5;if((a[1]>sy)!==(c[1]>sy))hits.push(a[0]+(sy-a[1])*(c[0]-a[0])/(c[1]-a[1]));}hits.sort((a,b)=>a-b);for(let k=0;k+1<hits.length;k+=2)for(let x=Math.max(0,Math.ceil(hits[k]-.5));x<=Math.min(W-1,Math.floor(hits[k+1]-.5));x++){const i=(y*W+x)*4;data[i]=r;data[i+1]=g;data[i+2]=b;}}}
+function poly(data,points,r,g,b,temperature=null,temp=0){if(points.length<3)return;const min=clamp(Math.floor(Math.min(...points.map(p=>p[1]))),0,H-1),max=clamp(Math.ceil(Math.max(...points.map(p=>p[1]))),0,H-1);for(let y=min;y<=max;y++){const hits=[];for(let i=0,j=points.length-1;i<points.length;j=i++){const a=points[i],c=points[j],sy=y+.5;if((a[1]>sy)!==(c[1]>sy))hits.push(a[0]+(sy-a[1])*(c[0]-a[0])/(c[1]-a[1]));}hits.sort((a,b)=>a-b);for(let k=0;k+1<hits.length;k+=2)for(let x=Math.max(0,Math.ceil(hits[k]-.5));x<=Math.min(W-1,Math.floor(hits[k+1]-.5));x++){const i=(y*W+x)*4;data[i]=r;data[i+1]=g;data[i+2]=b;if(temperature)temperature[i/4]=temp;}}}
 function line(data,points){for(let j=1;j<points.length;j++){const a=points[j-1],b=points[j];const d=Math.ceil(Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])));if(d>W/2)continue;for(let k=0;k<=d;k++){const t=d?k/d:0,x=Math.round(a[0]+(b[0]-a[0])*t),y=Math.round(a[1]+(b[1]-a[1])*t);if(x>=0&&x<W&&y>=0&&y<H)data[(y*W+x)*4+3]=255;}}}
-function fromFMG(j){const s=make(j.info.mapName||'Imported world','FMG full JSON'),p=j.pack,geo=j.mapCoordinates||j.settings?.options?.map?.geography?.coordinates,w=j.info.width,h=j.info.height;if(!geo||!w||!h||!Array.isArray(p.vertices)||!Array.isArray(p.cells))throw Error('Invalid FMG full export');const pos=p=>xy(geo.lonW+p[0]/w*geo.lonT,geo.latN-p[1]/h*geo.latT);for(const c of p.cells){const type=c.h>=20?1:p.features[c.f]?.type==='lake'?2:0;poly(s.data,c.v.map(i=>pos(p.vertices[i].p)),clamp(c.h,0,100),c.biome||0,type);}s.cells=p.cells.length;s.riverModel=[];for(const r of p.rivers||[]){if(!r?.cells)continue;const points=r.cells.map(i=>p.cells[i]?.p).filter(Boolean).map(pos);const record=makeRiver(r.i??r.id??'river-'+s.riverModel.length,points,r);if(record.nodes.length>=2)s.riverModel.push(record);}refreshRivers(s);s.notes.push('River centerlines approximated from FMG cell centers. Import river GeoJSON for exact paths.');return s}
-function fromCells(j,name){const s=make(name,'Cell GeoJSON');for(const f of j.features){if(f.geometry?.type!=='Polygon')continue;const p=f.properties||{},type=p.type==='lake'?2:p.type==='ocean'?0:1;const v=Number(p.height)||0;const h=type===1?18+Math.sqrt(Math.max(0,v/3.28084)):clamp(19+v/100,0,19);poly(s.data,f.geometry.coordinates[0].map(p=>xy(...p)),clamp(Math.round(h),0,100),p.biome||0,type);s.cells++;}s.riverModel=[];s.notes.push('GeoJSON elevations are approximated from exported height values; full FMG JSON is preferred.');return s}
+function fromFMG(j){
+ const s=make(j.info.mapName||'Imported world','FMG full JSON'),p=j.pack;
+ const geo=j.mapCoordinates||j.settings?.options?.map?.geography?.coordinates,w=j.info.width,h=j.info.height;
+ if(!geo||!w||!h||!Array.isArray(p.vertices)||!Array.isArray(p.cells))throw Error('Invalid FMG full export');
+ const pos=p=>xy(geo.lonW+p[0]/w*geo.lonT,geo.latN-p[1]/h*geo.latT);
+ const grid=j.grid?.cells;
+ for(const c of p.cells){
+  const type=c.h>=20?1:p.features?.[c.f]?.type==='lake'?2:0;
+  const value=c.temp??grid?.temp?.[c.g]??grid?.[c.g]?.temp;
+  const temp=type===1&&typeof value==='number'&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
+  if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
+  poly(s.data,c.v.map(i=>pos(p.vertices[i].p)),clamp(c.h,0,100),c.biome||0,type,s.temperature,temp);
+ }
+ s.cells=p.cells.length;s.riverModel=[];
+ for(const r of p.rivers||[]){
+  if(!r?.cells)continue;
+  const points=r.cells.map(i=>p.cells[i]?.p).filter(Boolean).map(pos);
+  const record=makeRiver(r.i??r.id??'river-'+s.riverModel.length,points,r);
+  if(record.nodes.length>=2)s.riverModel.push(record);
+ }
+ refreshRivers(s);
+ s.notes.push('River centerlines approximated from FMG cell centers. Import river GeoJSON for exact paths.');
+ return s;
+}
+function fromCells(j,name){const s=make(name,'Cell GeoJSON');for(const f of j.features){if(f.geometry?.type!=='Polygon')continue;const p=f.properties||{},type=p.type==='lake'?2:p.type==='ocean'?0:1;const v=Number(p.height)||0;const h=type===1?18+Math.sqrt(Math.max(0,v/3.28084)):clamp(19+v/100,0,19);
+ const value=p.temperature??p.temp;
+ const temp=type===1&&typeof value==='number'&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
+ if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
+ poly(s.data,f.geometry.coordinates[0].map(p=>xy(...p)),clamp(Math.round(h),0,100),p.biome||0,type,s.temperature,temp);s.cells++;}s.riverModel=[];s.notes.push('GeoJSON elevations are approximated from exported height values; full FMG JSON is preferred.');return s}
 function refreshRivers(s){const {segments,alpha}=deriveRivers(s.riverModel,s.width,s.height);applyRiverAlpha(s.data,alpha);s.riverSegments=segments;s.rivers=s.riverModel.length;s.riverEdited=false;}
 function addRivers(s,j){s.riverModel=fromGeoJSON(j);refreshRivers(s);s.notes=s.notes.filter(n=>!n.startsWith('River centerlines')&&!n.startsWith('River paths from GeoJSON'));s.notes.push('Editable river paths from GeoJSON; visual widths estimated from discharge.');}
 self.onmessage=async e=>{try{if(e.data?.restore){current=e.data.restore;return}let s=null,r=null,full=null,cells=null;for(const file of e.data){postMessage({progress:'Reading '+file.name});if(!/\.geojson$|\.json$/i.test(file.name))throw Error('Use FMG Full JSON and/or cell and river GeoJSON. PNG and .map are reference formats in this release.');const j=JSON.parse(await file.text());if(j.pack&&j.info)full=j;else if(j.type==='FeatureCollection'){const t=j.features.find(f=>f.geometry)?.geometry.type;if(t==='Polygon')cells={j,name:file.name.replace(/\s+Cells.*|\.geojson$/i,'')};else if(t==='LineString'||j.worldbuilderLayer==='rivers')r=j;else throw Error('Unsupported GeoJSON geometry');}else throw Error('Unsupported world export');}postMessage({progress:'Rasterizing 4096 × 2048 terrain'});if(full)s=fromFMG(full);else if(cells)s=fromCells(cells.j,cells.name);if(!s&&r&&current)s={...current,data:current.data.slice(),notes:[...current.notes]};if(!s)throw Error('Import a cell dataset before importing rivers.');if(r)addRivers(s,r);current=s;const copy=s.data.slice();postMessage({surface:{...s,data:copy}},[copy.buffer]);}catch(error){postMessage({error:error.message});}};

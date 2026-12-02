@@ -1,10 +1,13 @@
+import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
+import {GEOLOGY_PROFILES,loadGeology,saveGeology,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
 import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js';import {GlobeRenderer} from './renderer.js';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
-const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastCloudDraw=0,lastAdjust=0;
+const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
 const DEFAULT_TERRAIN_TILT=60;
 let terrainSettingsOpen=false,tilt=DEFAULT_TERRAIN_TILT,tiltTarget=DEFAULT_TERRAIN_TILT,bearing=0,blend=0,zoomTarget=null;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const orbitHint='Drag to orbit · Scroll to zoom · Click to inspect';
 const terrainHint='Drag to grab terrain · Right drag to tilt / turn · Zoom out for orbit';
 
@@ -82,16 +85,16 @@ function updateTerrain(){
 }
 
 function motion(){lastMotion=performance.now();dirty=true}
-function prepareFields(s){return new Promise((resolve,reject)=>{const w=new Worker(new URL('./render-worker.js',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields)};w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'))};w.postMessage({width:s.width,height:s.height,data:s.data,riverSegments:s.riverSegments});});}
+function prepareFields(s){return new Promise((resolve,reject)=>{const w=new Worker(new URL('./render-worker.js',import.meta.url),{type:'module'});w.onmessage=e=>{w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields)};w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'))};w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments});});}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500)}
-async function setSurface(s){$('import').disabled=true;$('edit-rivers').disabled=true;try{const fields=await prepareFields(s);renderer.setSurface(s,fields);surface=s;latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};if(terrain)terrain.setSurface(s,latestFields);editor?.reset();for(const id of ['world-name','view-name'])$(id).textContent=s.name;$('source').textContent=s.source;$('cell-count').textContent=s.cells.toLocaleString();$('resolution').textContent=s.width+' × '+s.height;$('river-count').textContent=s.rivers?s.rivers.toLocaleString():'Not loaded';$('source-note').textContent=[...s.notes,...(s.rivers&&!Array.isArray(s.riverModel)?['Import just the Rivers GeoJSON once to unlock river editing.']:[]),...(fields.riverAtlas.overflow?['Some dense river areas use the legacy raster fallback.']:[])].join(' ')||'Derived surface cache. Original source data is unchanged.';$('status').textContent='Atlas ready';$('loading').hidden=true;$('inspect-title').textContent='Select a location';$('inspect-data').textContent='Click anywhere on the globe.';dirty=true}finally{$('import').disabled=false;$('edit-rivers').disabled=false}}
+async function setSurface(s){$('import').disabled=true;$('edit-rivers').disabled=true;try{const fields=await prepareFields(s);renderer.setSurface(s,fields);surface=s;options.geology=loadGeology(s);refreshGeology();latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};if(terrain)terrain.setSurface(s,latestFields);editor?.reset();for(const id of ['world-name','view-name'])$(id).textContent=s.name;$('source').textContent=s.source;$('cell-count').textContent=s.cells.toLocaleString();$('resolution').textContent=s.width+' × '+s.height;$('river-count').textContent=s.rivers?s.rivers.toLocaleString():'Not loaded';$('source-note').textContent=[...s.notes,...(s.rivers&&!Array.isArray(s.riverModel)?['Import just the Rivers GeoJSON once to unlock river editing.']:[]),...(fields.riverAtlas.overflow?['Some dense river areas use the legacy raster fallback.']:[])].join(' ')||'Derived surface cache. Original source data is unchanged.';$('status').textContent='Atlas ready';$('loading').hidden=true;$('inspect-title').textContent='Select a location';$('inspect-data').textContent='Click anywhere on the globe.';dirty=true}finally{$('import').disabled=false;$('edit-rivers').disabled=false}}
 function point(e){const rect=canvas.getBoundingClientRect();return pick(e.clientX-rect.left,e.clientY-rect.top,rect.width,rect.height,view)}
 function fmt(v,pos,neg){return Math.abs(v).toFixed(2)+'° '+(v>=0?pos:neg)}
 function coords(p){return 'LAT '+fmt(p.lat,'N','S')+'   LON '+fmt(p.lon,'E','W')}
 function inspect(p){if(!p||!surface)return;const cell=sample(surface,p.lon,p.lat);$('inspector').hidden=false;$('inspect-title').textContent=cell.type===1?(BIOMES[cell.biome]||'Land'):cell.type===2?'Inland water':'Ocean';$('inspect-data').replaceChildren();for(const t of [coords(p),'Relative elevation: '+cell.height+' / 100',cell.river?'River present':'Source surface sample · visual detail is procedural']){const d=document.createElement('div');d.textContent=t;$('inspect-data').append(d)}}
 function zoom(factor){
  const range=(zoomTarget??view.distance)-1;
- const previewMin=options.mode===0?.012:.045;
+ const previewMin=options.mode===0?.0075:.045;
  const min=surface?.width>=4096?MIN_TERRAIN_RANGE:previewMin;
  zoomTarget=1+clamp(range*factor,Math.min(range,min),5);
  if(factor<1&&options.mode===0&&!editor?.active&&!$('import').disabled)terrainSuppressed=false;
@@ -137,7 +140,50 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{if(editor?.up(e))return;if(!terrainActive&&drag&&!drag.moved&&!editor?.click(e))inspect(point(e));drag=null});canvas.addEventListener('pointercancel',()=>{drag=null;editor?.cancelPointer();});canvas.addEventListener('contextmenu',e=>{if(terrainActive)e.preventDefault();});canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
 $('zoom-in').onclick=()=>zoom(.72);$('zoom-out').onclick=()=>zoom(1.4);$('reset').onclick=reset;$('spin').onclick=()=>{if(terrainActive){toast('Return to orbital view for automatic rotation.');return;}spinning=!spinning;$('spin').textContent=spinning?'Ⅱ':'▷';motion()};
-for(const key of ['clouds','atmosphere','sunlight','grid','rivers'])$(key).onchange=e=>{options[key]=e.target.checked;dirty=true};
+for(const key of ['clouds','atmosphere','sunlight','grid','rivers',...EFFECTS]){
+ options[key]=$(key).checked;
+ $(key).onchange=e=>{
+  options[key]=e.target.checked;
+  if(key==='celestial')$('sun-position').hidden=!options.celestial;
+  dirty=true;
+ };
+}
+for(const [id,key] of [['sun-longitude','sunLongitude'],['sun-latitude','sunLatitude']]){
+ $(id).oninput=e=>{
+  options[key]=+e.target.value;
+  $(id+'-value').textContent=e.target.value+'°';
+  dirty=true;
+ };
+}
+function refreshGeology(){
+ const select=$('geology-zones');
+ select.replaceChildren();
+ for(const [index,zone] of options.geology.entries()){
+  const [x,y,z]=zone.position;
+  const label=GEOLOGY_PROFILES[zone.profile-1]+' · '+fmt(Math.asin(y)*180/Math.PI,'N','S')+' '+fmt(Math.atan2(x,z)*180/Math.PI,'E','W');
+  select.add(new Option(label,String(index)));
+ }
+ select.disabled=$('geology-remove').disabled=!options.geology.length;
+ $('geology-add').disabled=options.geology.length>=MAX_GEOLOGY_ZONES;
+}
+function applyGeology(){
+ const saved=saveGeology(surface,options.geology);
+ refreshGeology();
+ dirty=true;
+ if(!saved)toast('Geology changes are available for this session.');
+}
+$('geology-add').onclick=()=>{
+ const radius=$('geology-radius');
+ if(!surface||options.geology.length>=MAX_GEOLOGY_ZONES||!radius.reportValidity())return;
+ options.geology.push(geologyAtCenter(view,radius.valueAsNumber,+$('geology-profile').value));
+ applyGeology();
+};
+$('geology-remove').onclick=()=>{
+ const index=$('geology-zones').selectedIndex;
+ if(index<0)return;
+ options.geology.splice(index,1);
+ applyGeology();
+};
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)suspendTerrain();else if(!editor?.active)terrainSuppressed=false;for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES'][options.mode];dirty=true};
 $('close-inspector').onclick=()=>$('inspector').hidden=true;
 $('show-info').onclick=()=>{
@@ -161,6 +207,7 @@ $('terrain-photos').onchange=e=>{
 
 const worker=new Worker(new URL('./import-worker.js',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
 $('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
+reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
 let last=0;
 function frame(ms){
@@ -187,15 +234,19 @@ function frame(ms){
  if(moving&&quality==='auto'&&lastDraw&&ms-lastDraw<300&&ms-lastAdjust>220){
   adaptive=adjustScale(adaptive,elapsed);lastAdjust=ms;
  }
- const cloudTick=!terrainActive&&options.clouds&&options.mode===0&&view.distance>1.12&&ms-lastCloudDraw>1500;
- if(renderer&&surface&&(dirty||cloudTick)){
+ const animate=!reducedMotion.matches&&quality!=='performance'&&options.mode===0;
+ const weather=options.clouds||(options.waterMotion&&view.distance<1.16);
+ const interval=terrainActive?(quality==='high'?105:145):view.distance<1.16?180:900;
+ const weatherTick=animate&&weather&&ms-lastDraw>=interval;
+ if(renderer&&surface&&(dirty||weatherTick)){
   const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
+  const time=animate?ms/1000:0;
   if(terrainActive){
-   try{terrain.render(view,options,ms/1000,scale,tilt,bearing,quality,moving,blend);}
-   catch(error){terrainError(error);renderer.render(view,options,ms/1000,scale);}
-  }else renderer.render(view,options,ms/1000,scale);
+   try{terrain.render(view,options,time,scale,tilt,bearing,quality,moving,blend);}
+   catch(error){terrainError(error);renderer.render(view,options,time,scale);}
+  }else renderer.render(view,options,time,scale);
   editor?.draw();
-  lastDraw=ms;lastCloudDraw=ms;dirty=false;
+  lastDraw=ms;dirty=false;
   $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
 }
