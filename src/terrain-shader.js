@@ -6,19 +6,57 @@ vec4 featureBand(vec3 p,float frequency,float fp){float fade=smoothstep(.12,.48,
 float ridge(float v){return 1.-abs(2.*v-1.);}
 float shoreDistance(vec2 t){return (textureLod(visualCoast,t,0.).r*2.-1.)*32.;}
 float shoreUnits(vec2 t){return shoreDistance(t)*4096./float(textureSize(surface,0).x);}
+// Perturb the source sampling coordinates once. The same coordinates determine
+// land, lake identity and signed shore distance, so no displaced water copies exist.
+// Amplitudes are in source texels; detailed source data alone receives refinement.
+vec2 naturalShoreUV(vec3 p,vec2 t,float fp,float sourceShore){
+ vec2 sz=vec2(textureSize(surface,0));
+ if(sz.x<4096.||abs(sourceShore)>4.)return t;
+ float influence=1.-smoothstep(2.,4.,abs(sourceShore));
+ vec3 q=p+(band(p,111.,fp).rgb-.5)*.0025;
+ vec2 offset=(band(q,489.,fp).rg-.5)*2.25
+            +(band(q,1517.,fp).gb-.5)*1.15
+            +(band(q,4787.,fp).rg-.5)*.52
+            +(band(p,15121.,fp).ba-.5)*.22
+            +(band(p,47981.,fp).rg-.5)*.085;
+ return t+offset*influence/sz;
+}
 struct ReliefShape{float height;float crest;float valley;};
+// Smooth, directional ridges and drainage-like incision. No Voronoi/cell
+// features enter the elevation field. Finer octaves follow the main ridge.
+float crestProfile(float value){float r=2.*value-1.;return exp(-5.5*r*r);}
+float ridgeBand(float value,float freq,float fp){
+ return mix(crestProfile(value),.46,smoothstep(.22,.82,freq*fp));
+}
 ReliefShape shapeAt(vec3 p,float fp,float mountain){
- vec3 q=p+(band(p,41.,fp).rgb-.5)*.016;
- vec4 range=band(q,104.,fp);
- vec3 r=q+(range.rgb-.5)*.005;
- vec4 a=featureBand(r,248.,fp),b=featureBand(r+vec3(.03,.07,.01),799.,fp);
- vec4 c=band(r,1437.,fp),d=band(r+vec3(.09,.13,.05),4529.,fp);
- float chain=ridge(range.r),spurs=ridge(c.r+(range.g-.5)*.13);
- float valley=(1.-smoothstep(.10,.55,b.a))*(.45+.55*chain);
- float summit=(a.r-.23)*.16*(.38+.62*chain)+(b.r-.23)*.078*(.35+.65*a.r);
- float relief=(chain-.5)*.046+summit+(spurs-.5)*.029-(valley-.25)*.025+(d.r-.5)*.008;
- float low=(range.b-.5)*.014+(c.b-.5)*.007;
- return ReliefShape(low+relief*(.12+1.2*mountain),clamp(a.r*.64+b.r*.36,0.,1.),valley);
+ // Slowly varying directional warp organizes the ridges into curved chains.
+ vec4 warp=band(p,28.,fp);
+ vec3 q=p+(warp.rgb-.5)*.023;
+ vec3 along=normalize(vec3(.58,.23,.78));
+ vec3 r=q-along*dot(q,along)*.55;
+ vec4 a=band(r,73.,fp);
+ vec3 branch=r+(a.gba-.5)*.010;
+ vec4 b=band(branch,219.,fp);
+ vec3 spur=branch+(b.gba-.5)*.0032;
+ vec4 c=band(spur,659.,fp),d=band(spur+vec3(.011,.023,.037),1979.,fp);
+ vec4 e=band(spur+vec3(.041,.013,.017),5939.,fp);
+ float mainCrest=ridgeBand(a.r,73.,fp);
+ float sideCrest=ridgeBand(b.r,219.,fp);
+ float minorCrest=ridgeBand(c.r,659.,fp);
+ float foothills=smoothstep(.12,.75,mainCrest);
+ float drainage=(1.-ridgeBand(b.b,219.,fp))*(.35+.65*(1.-sideCrest));
+ float incision=drainage*ridgeBand(c.g,659.,fp);
+ float relief=(mainCrest-.46)*.145
+             +(sideCrest-.46)*.076*(.27+.73*foothills)
+             +(minorCrest-.46)*.027*(.20+.80*sideCrest)
+             -(incision-.22)*.028
+             +(ridgeBand(d.r,1979.,fp)-.46)*.009*(.3+.7*minorCrest)
+             +(ridgeBand(e.r,5939.,fp)-.46)*.0027;
+ // Lowland hills have a different, softly rounded profile.
+ float rolling=(a.b-.5)*.023+(b.g-.5)*.010+(c.b-.5)*.003+(d.b-.5)*.0012;
+ float strength=smoothstep(.08,.80,mountain);
+ return ReliefShape(rolling*(1.-.62*strength)+relief*strength,
+  clamp(mainCrest*.57+sideCrest*.30+minorCrest*.13,0.,1.),incision);
 }
 struct Ground{vec3 color;float height;float rugged;float wet;float forest;float dry;vec2 slope;};
 Ground groundAt(vec3 p,vec2 t,float fallback,float fp){
@@ -26,7 +64,7 @@ Ground groundAt(vec3 p,vec2 t,float fallback,float fp){
  vec3 base=color.a>.008?color.rgb/color.a:vec3(.29,.35,.24);
  vec4 climate=color.a>.008?clamp(textureLod(visualClimate,t,0.)/color.a,0.,1.):vec4(.15,.1,.1,0.);
  float broad=e.a>.008?e.r/e.a:fallback;
- float mountain=smoothstep(.10,.58,broad),forest=climate.r,dry=climate.g,wet=climate.b,ice=climate.a;
+ float mountain=smoothstep(.15,.67,broad),forest=climate.r,dry=climate.g,wet=climate.b,ice=climate.a;
  ReliefShape shape=shapeAt(p,fp,mountain);
  float h=broad+shape.height;
  vec4 continent=band(p,19.,fp),a=band(p,129.,fp),b=band(p+vec3(.03,.04,.06),487.,fp),c=band(p,1709.,fp),d=band(p,5941.,fp),fine=band(p,23717.,fp);
@@ -55,12 +93,14 @@ Ground groundAt(vec3 p,vec2 t,float fallback,float fp){
  float dunes=sin(dot(p,vec3(.76,.19,.65))*1900.+a.g*7.+b.g*2.5);
  sand*=.89+.16*a.b+.10*dunes*(1.-smoothstep(.25,.8,1900.*fp))+.09*d.g;
  base=mix(vegetation,sand,dry*.86);
- float exposed=smoothstep(.21,.72,h+shape.crest*.16-shape.valley*.04);
+ float exposed=smoothstep(.29,.76,h+shape.crest*.095-shape.valley*.09);
  vec3 rock=mix(vec3(.29,.27,.24),vec3(.57,.53,.46),.32+.48*b.b);
- rock*=.86+.24*c.b+.17*d.g+.12*fine.b;
+ rock*=.91+.15*c.b+.08*d.g+.06*fine.b;
+ // Weathered rock and vegetation follow major drainage rather than speckled bumps.
+ base=mix(base,base*vec3(.79,.90,.77),shape.valley*mountain*.30);
  base=mix(base,rock,exposed*(.25+.75*mountain));
  float snowLine=.82-abs(p.y)*.37+(continent.g-.5)*.075;
- float snow=smoothstep(snowLine-.035,snowLine+.045,h+shape.crest*.075+(a.b-.5)*.045-shape.valley*.05);
+ float snow=smoothstep(snowLine-.040,snowLine+.055,h+shape.crest*.048+(a.b-.5)*.030-shape.valley*.085);
  base=mix(base,vec3(.85,.89,.91)*(.92+.12*d.b),max(snow,ice*.93));
  return Ground(base,h,mountain,wet,forest,dry,(e.gb-.5)*32.);
 }

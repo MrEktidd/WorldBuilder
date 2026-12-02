@@ -33,11 +33,14 @@ ${terrainGLSL}
 void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(-.65,.55,1.));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){if(atmosphere==1&&halo>0.)col+=vec3(.075,.22,.43)*pow(clamp(halo/.025,0.,1.),2.);frag=vec4(col,1);return;}
 vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
-Material mat=material(t);float fp=max(length(dFdx(wn)),length(dFdy(wn)));
+float fp=max(length(dFdx(wn)),length(dFdy(wn)));
+float sourceShore=shoreDistance(t);
+vec2 coastUV=mode==0?naturalShoreUV(wn,t,fp,sourceShore):t;
+Material mat=material(coastUV);
 float elev=clamp((mat.height-20.)/80.,0.,1.);
-float shore=shoreUnits(t);
+float shore=shoreUnits(coastUV);
 float landMask=mat.land;
-float coastWidth=clamp(fwidth(landMask)*.8,.02,.24),coverage=smoothstep(.5-coastWidth,.5+coastWidth,landMask);
+float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coastWidth,.5+coastWidth,landMask);
 // Normalize lake membership among WATER samples. Prevents a dark ocean-colored
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
@@ -46,20 +49,21 @@ if(mode==0&&coverage>0.){
  Ground ground=groundAt(wn,t,elev,fp);
  vec3 east=normalize(vec3(wn.z+1e-6,0.,-wn.x)),north=normalize(cross(wn,east));
  vec3 direction=normalize(-east+north);
- float stepSize=max(.000075,fp*1.8);
+ float stepSize=max(.000095,fp*1.8);
  float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
  float slope=dot(ground.slope,vec2(-.707,.707))+hs/(2.*stepSize);
- float shade=clamp(1.-slope*(.0024+.0057*ground.rugged),.54,1.43);
+ float strength=smoothstep(.10,.80,ground.rugged);
+ float shade=clamp(1.-slope*(.0011+.0041*strength),.66,1.34);
  // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.
- float inland=smoothstep(.30,3.5,max(0.,shore));
+ float inland=smoothstep(.20,2.4,max(0.,shore));
  landColor=ground.color*mix(1.,shade,inland);
- float beach=(1.-smoothstep(.15,1.35,max(0.,shore)))*(1.-smoothstep(.035,.18,ground.height))*(1.-ground.wet*.84);
+ float beach=(1.-smoothstep(.09,.75,max(0.,shore)))*(1.-smoothstep(.035,.18,ground.height))*(1.-ground.wet*.84);
  vec3 shoreTint=mix(vec3(.50,.46,.34),vec3(.63,.54,.37),ground.dry);
- landColor=mix(landColor,shoreTint,beach*.21);
+ landColor=mix(landColor,shoreTint,beach*.28);
 }else if(mode==1){landColor=mix(vec3(.20,.42,.29),vec3(.73,.61,.38),smoothstep(0.,.5,elev));landColor=mix(landColor,vec3(.91,.91,.87),smoothstep(.45,1.,elev));}
 vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
 if(mode==0&&sunlight==1&&coverage<.999){vec3 reflected=reflect(-light,n);float spec=pow(max(dot(reflected,-ray),0.),140.);sea+=vec3(.45,.46,.43)*spec*.19;}
-if(rivers==1){float visibility=mode==0?mix(.26,.49,smoothstep(.009,.045,distance-1.)):.80;landColor=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);}
+if(rivers==1){float visibility=mode==0?mix(.12,.45,smoothstep(.002,.045,distance-1.)):.80;landColor=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);}
 col=mix(sea,landColor,coverage);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 if(clouds==1&&mode==0){vec3 cp=wn+vec3(clock*.0009,0.,0.);vec4 cw=band(cp,7.,fp);vec3 flow=cp+(cw.rgb-.5)*.16;float c=band(flow,23.,fp).r*.52+band(flow,61.,fp).g*.29+band(flow,173.,fp).b*.13+band(flow,449.,fp).a*.06;float bands=.045*sin(wn.y*19.+cw.r*6.);float density=smoothstep(.53,.72,c+bands)*.86*smoothstep(.018,.12,distance-1.);col*=1.-density*.11;col=mix(col,vec3(.88,.92,.95),density);}

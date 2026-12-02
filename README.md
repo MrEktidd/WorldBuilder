@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.4
+# WorldBuilder — Alpha 0.1.41
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -32,3 +32,8 @@ A worker aggregates the 4K source to compact 1024×512 land-weighted color and r
 
 ## 0.1.4 — Coastlines and local materials
 The worker bakes a signed, capped distance-to-opposite-class field at source resolution. The transform is Euclidean in cylindrical raster coordinates, wraps at the dateline, and is not physical bathymetry. Ocean and lake gradients use that field; freshwater identity is normalized over water samples, and terrain shading fades out at the actual shore. No coast-mask echoes or displaced copies are used. Land classification and source pixels are unchanged. A land-weighted biome material field drives forest, arid, wetland and ice coverage; a deterministic 64³ procedural feature atlas supplies peak profiles, valleys and canopy clusters. All detailed bands stay fixed in world coordinates and fade when smaller than a screen pixel. The source cache is compatible, and the existing Adaptive/High/Performance presets remain. Additional full-source coast texture is 8 MiB at 4K, climate mipmaps about 2.7 MiB and feature volume 1 MiB. No external downloads during navigation. Deeper zoom is illustrative, not a physical terrain mesh, hydraulic erosion or individual measured trees. Full browser performance and visual QA remain required.
+
+## 0.1.41 — Natural ridges and shore refinement
+Mountain elevation no longer samples the cellular feature atlas; it uses broad, directionally warped continuous crests, nested spurs and drainage-like incision. Lowlands use softly rounded relief with restrained lighting. Forest crowns retain their own feature atlas. Satellite shore detail uses bounded, multiscale world-space offsets (under ~2.12 source texels per axis) only near the detailed coastline. Land coverage, lake classification and signed distance share the same sampling coordinates. No coastline echoes, additional texture objects, downloads or changes to the source/analytical map. The finest detail is synthetic, not a vector coastline or physically eroded terrain. At extreme magnification, the original source resolution remains a limitation. Existing cache and quality settings remain compatible.
+
+The 64³ noise texture is now RGBA16F rather than RGBA8 (+1 MiB GPU memory) to prevent quantized interpolation from becoming a diagonal grid in slope lighting. Cellular crown lookup remains RGBA8. Existing caches are unchanged.
