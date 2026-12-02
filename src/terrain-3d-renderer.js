@@ -1,4 +1,5 @@
-import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment} from './terrain-3d-shader.js';
+import {ringGrid,lodPlan,localGain} from './terrain-lod.js';
+import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex} from './terrain-3d-shader.js';
 import {terrainFrame,meshGrid,estimateTarget,terrainPatch,cameraInPatch} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
@@ -15,20 +16,21 @@ uniform float opacity;
 out vec4 frag;
 void main(){frag=vec4(texelFetch(orbitColor,ivec2(gl_FragCoord.xy),0).rgb,opacity);}`;
 const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,riverGrid:7,riverRecords:8,lakeLevels:9,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT,reliefDetail:RELIEF_UNIT,weatherMap:WEATHER_UNIT};
-function program(gl,vs,fs){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
+function program(gl,vs,fs,varyings=null){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);if(varyings)gl.transformFeedbackVaryings(p,varyings,gl.INTERLEAVED_ATTRIBS);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
 const cameraVectors={terrainCenter:'center',terrainEast:'east',terrainNorth:'north',camForward:'forward',camRight:'right',camUp:'up',camEye:'eye'};
-const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect','reliefAmplitude','reliefPower','physicalRelief','canopyAmplitude'];
+const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect','reliefAmplitude','reliefPower','physicalRelief','canopyAmplitude','planetRadiusM','worldDetailSeed','localDetailGain','ringMode','ringScale','ringResolution'];
 function uniformLocations(gl,program,names){
  return Object.fromEntries(names.map(name=>[name,gl.getUniformLocation(program,name)]));
 }
 function bindCamera(gl,u,cam,aspect){
  for(const [name,key] of Object.entries(cameraVectors))gl.uniform3fv(u[name],cam[key]);
- for(const [name,value] of [['patchSpan',cam.span],['nearClip',cam.near],['farClip',cam.far],['meshAspect',aspect],['reliefAmplitude',cam.profile.relief],['reliefPower',cam.profile.power],['physicalRelief',Number(cam.profile.physical)],['canopyAmplitude',cam.profile.canopy]])gl.uniform1f(u[name],value);
+ for(const [name,value] of [['patchSpan',cam.span],['nearClip',cam.near],['farClip',cam.far],['meshAspect',aspect],['reliefAmplitude',cam.profile.relief],['reliefPower',cam.profile.power],['physicalRelief',Number(cam.profile.physical)],['canopyAmplitude',cam.profile.canopy],['planetRadiusM',cam.profile.radiusM??6371000],['worldDetailSeed',(cam.profile.seed??0)%65521],['localDetailGain',cam.gain??0]])gl.uniform1f(u[name],value);
 }
 function bindSamplers(gl,uniforms){
  for(const [name,unit] of Object.entries(samplers))gl.uniform1i(uniforms[name],unit);
 }
 
+function globeSafe(gl,program){gl.disable(gl.RASTERIZER_DISCARD);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.bindVertexArray(null);gl.useProgram(program);}
 export class TerrainRenderer{
  constructor(globe){
   this.globe=globe;
@@ -41,7 +43,7 @@ export class TerrainRenderer{
   this.shadow=new TerrainShadow(gl);
   this.shadow.resize(1);
   this.skyVAO=gl.createVertexArray();
-  this.grids=new Map();
+  this.grids=new Map();this.localUnavailable=false;this.lastOptions=null;this.probeCache=new Map();
   this.lakeTex=gl.createTexture();
   const effects=['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
    'shadowProjection','shadowReady','cloudSteps',...environmentUniforms];
@@ -54,17 +56,60 @@ export class TerrainRenderer{
   }
   gl.useProgram(globe.program);
  }
- setSurface(s,fields){this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
- grid(n){if(this.grids.has(n))return this.grids.get(n);const gl=this.gl,{vertices,indices}=meshGrid(n),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(n,g);return g;}
- camera(view,tilt,bearing,blend){
-  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief,this.profile);
-  // Crossfade with both cameras overhead, then tilt the terrain camera.
-  const t=clamp((blend-ORBIT_FADE_END)/(1-ORBIT_FADE_END),0,1);
-  const angle=t*t*(3-2*t);
-  const cam=terrainFrame(view,tilt*angle,bearing*angle,height,
-   (yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true,this.globe.relief,this.profile),this.profile);
+ setSurface(s,fields){this.probeCache.clear();this.lastCamera=null;this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
+ grid(n,kind='legacy'){const key=n+':'+kind;if(this.grids.has(key))return this.grids.get(key);const gl=this.gl,{vertices,indices}=kind==='legacy'?meshGrid(n):ringGrid(n,kind==='core'),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(key,g);return g;}
+ initProbe(){
+  if(this.probe)return;
+  const gl=this.gl,shader=program(gl,heightProbeVertex,shadowFragment,['probeHeight']);
+  const uniforms=uniformLocations(gl,shader,[...cameraUniforms,...Object.keys(samplers),...environmentUniforms,'probeDirection','probeFootprint']);
+  const buffer=gl.createBuffer(),vao=gl.createVertexArray(),feedback=gl.createTransformFeedback();
+  gl.useProgram(shader);bindSamplers(gl,uniforms);
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,buffer);gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,4,gl.DYNAMIC_READ);gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,null);
+  this.probe={shader,uniforms,buffer,vao,feedback,value:new Float32Array(1)};
+  gl.useProgram(this.globe.program);
+ }
+ heightAt(yaw,pitch,view,options,gain,footprint,profile){
+  const gl=this.gl;
+  const key=[yaw.toFixed(9),pitch.toFixed(9),gain.toFixed(5),footprint.toPrecision(4),profile.relief,profile.power,profile.physical,profile.canopy,profile.radiusM,profile.seed,options.vegetation,options.landforms,Boolean(this.globe.relief.data)].join(',');
+  if(this.probeCache.has(key))return this.probeCache.get(key);
+  this.initProbe();
+  const {shader,uniforms:u,buffer,vao,feedback,value}=this.probe;
+  gl.useProgram(shader);bindEnvironment(gl,u,options,worldSun(view,options));
+  for(const [k,v] of [['reliefAmplitude',profile.relief],['reliefPower',profile.power],['physicalRelief',Number(profile.physical)],['canopyAmplitude',profile.canopy],['planetRadiusM',profile.radiusM??6371000],['worldDetailSeed',(profile.seed??0)%65521],['localDetailGain',gain],['probeFootprint',footprint]])gl.uniform1f(u[k],v);
+  gl.uniform3f(u.probeDirection,Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  gl.bindVertexArray(vao);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,feedback);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,buffer);
+  gl.enable(gl.RASTERIZER_DISCARD);gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,1);gl.endTransformFeedback();gl.disable(gl.RASTERIZER_DISCARD);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,buffer);gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,value);gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,null);
+  gl.bindVertexArray(null);gl.useProgram(this.globe.program);
+  const h=value[0];if(!Number.isFinite(h)||h<0||h>profile.relief+profile.canopy+.1)throw Error('Invalid terrain height probe');
+  if(this.probeCache.size>=512)this.probeCache.clear();this.probeCache.set(key,h);return h;
+ }
+ camera(view,tilt,bearing,blend,options=this.lastOptions??{}){
+  const profile=this.profile??{relief:.013,power:1.65,physical:false,canopy:.00011,radiusM:6371000,seed:0};
+  const requested=view.distance-1;
+  const t=clamp((blend-ORBIT_FADE_END)/(1-ORBIT_FADE_END),0,1),angle=t*t*(3-2*t);
+  let gain=localGain(requested),local=gain>0&&blend>=.999&&!this.localUnavailable;
+  if(local){
+   try{
+    const fp=Math.max(6/(profile.radiusM??6371000),requested/45);
+    const sample=(yaw,pitch)=>this.heightAt(yaw,pitch,view,options,gain,fp,profile);
+    const height=sample(view.yaw,view.pitch);
+    const cam=terrainFrame(view,tilt*angle,bearing*angle,height,sample,profile,true);
+    const p=cam.center.map((v,i)=>v*(1+cam.eye[2])+cam.east[i]*cam.eye[0]+cam.north[i]*cam.eye[1]);
+    cam.groundAtEye=sample(Math.atan2(p[0],p[2]),Math.atan2(p[1],Math.hypot(p[0],p[2])));cam.gain=gain;return cam;
+   }catch(error){this.localUnavailable=true;console.warn('Local terrain probe unavailable; retaining regional terrain',error);globeSafe(this.gl,this.globe.program);}
+  }
+  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief,profile);
+  const cam=terrainFrame(view,tilt*angle,bearing*angle,height,(yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true,this.globe.relief,profile),profile);
   const p=cam.center.map((v,i)=>v*(1+cam.eye[2])+cam.east[i]*cam.eye[0]+cam.north[i]*cam.eye[1]);
-  cam.groundAtEye=estimateTarget(this.surface,this.fields,Math.atan2(p[0],p[2]),Math.atan2(p[1],Math.hypot(p[0],p[2])),false,this.globe.relief,this.profile);return cam;
+  cam.groundAtEye=estimateTarget(this.surface,this.fields,Math.atan2(p[0],p[2]),Math.atan2(p[1],Math.hypot(p[0],p[2])),false,this.globe.relief,profile);cam.gain=0;return cam;
+ }
+ drawMesh(u,plan,grid){
+  const gl=this.gl;
+  gl.uniform1i(u.ringMode,plan?1:0);gl.uniform1f(u.ringResolution,plan?.n??1);
+  if(!plan){gl.bindVertexArray(grid.vao);gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);return;}
+  for(const level of plan.levels){const g=this.grid(plan.n,level.core?'core':'ring');gl.uniform1f(u.ringScale,level.span);gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);}
  }
  prepareOrbitLayer(w,h){
   const gl=this.gl;
@@ -101,7 +146,8 @@ export class TerrainRenderer{
  render(v,o,time,scale,tilt,bearing,quality,_moving,blend=1){
   const gl=this.gl,c=this.canvas,{w,h}=renderDimensions(c.clientWidth,c.clientHeight,devicePixelRatio,scale);
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}gl.viewport(0,0,w,h);
-  const camera=this.lastCamera=this.camera(v,tilt,bearing,blend);
+  this.lastOptions=o;
+  const camera=this.lastCamera=this.camera(v,tilt,bearing,blend,o);
   this.patch=terrainPatch(camera,v,this.patch);
   const cam=cameraInPatch(camera,this.patch);
   const layer=blend<ORBIT_FADE_END?this.prepareOrbitLayer(w,h):null;
@@ -114,9 +160,11 @@ export class TerrainRenderer{
   const inDaylight=sun.reduce((sum,x,i)=>sum+x*cam.center[i],0)>.085;
   const projection=shadowFrame(cam,sun);
   const n=quality==='performance'?112:quality==='high'?248:208;
-  const grid=this.grid(n);
+  const plan=cam.local?lodPlan(cam.span,cam.range,quality,cam.profile.radiusM??6371000):null;
+  const grid=plan?null:this.grid(n);
+  this.diagnostics={local:Boolean(plan),fallback:this.localUnavailable,levels:plan?.levels.length??1,spacingM:plan?.spacingM??2*cam.span/n*(cam.profile.radiusM??6371000),triangles:plan?plan.levels.reduce((sum,l)=>sum+this.grid(plan.n,l.core?'core':'ring').count/3,0):grid.count/3,seed:cam.profile.seed??0};
   const shadowSize=quality==='performance'?512:quality==='high'?1536:1152;
-  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data),cam.profile.relief,cam.profile.power,cam.profile.physical,cam.profile.canopy].join(',');
+  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data),cam.profile.relief,cam.profile.power,cam.profile.physical,cam.profile.canopy,cam.gain,plan?.levels.length,plan?.n].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
@@ -125,8 +173,7 @@ export class TerrainRenderer{
     bindEnvironment(gl,u,o,sun);
     bindCamera(gl,u,cam,aspect);
     gl.uniformMatrix3fv(u.shadowProjection,false,projection);
-    gl.bindVertexArray(grid.vao);
-    gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);
+    this.drawMesh(u,plan,grid);
    });
   gl.viewport(0,0,w,h);
   gl.clearDepth(1);
@@ -141,8 +188,7 @@ export class TerrainRenderer{
   gl.uniform1i(u.photoMask,this.globe.photos.activeMask);
   gl.uniformMatrix3fv(u.shadowProjection,false,projection);
   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
-  gl.bindVertexArray(grid.vao);
-  gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);
+  this.drawMesh(u,plan,grid);
   // Background fragments behind the terrain fail the depth test.
   gl.depthMask(false);
   gl.bindVertexArray(this.skyVAO);

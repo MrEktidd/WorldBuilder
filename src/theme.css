@@ -31,3 +31,5 @@
 #scale-ruler-note{top:calc(50% + 7px);font-size:9px;color:inherit}
 #scale-ruler.unavailable .ruler-line{opacity:.5}
 @media(max-width:760px){#scale-ruler{right:12px;width:min(118px,34%)}#scale-ruler-note{font-size:8px}#planet-hud{max-width:55%}}
+
+#terrain-diagnostics{position:absolute;top:100px;right:16px;z-index:3;padding:12px;background:#111721db;border:1px solid var(--line);border-radius:var(--radius);pointer-events:none;max-width:calc(100% - 32px)}#terrain-diagnostics pre{margin:8px 0 0;color:var(--text);font:11px/1.65 var(--mono);white-space:pre-wrap}#terrain-diagnostics[hidden]{display:none}

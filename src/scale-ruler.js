@@ -12,7 +12,7 @@ export function terrainRulerPoint(x,y,w,h,cam,elevation){
  const sx=(2*x-w)/h*.48,sy=(h-2*y)/h*.48;
  const ray=cam.forward.map((v,i)=>v+sx*cam.right[i]+sy*cam.up[i]),len=Math.hypot(...ray),dir=ray.map(v=>v/len);
  const origin=[cam.eye[0],cam.eye[1],1+cam.eye[2]];
- let radius=1,point=null;
+ let radius=1+(cam.local?cam.targetHeight??0:0),point=null;
  for(let i=0;i<5;i++){
   const p=sphereHit(origin,dir,radius);if(!p)return null;
   const world=cam.center.map((v,j)=>v*p[2]+cam.east[j]*p[0]+cam.north[j]*p[1]);

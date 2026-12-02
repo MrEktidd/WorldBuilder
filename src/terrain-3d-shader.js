@@ -1,6 +1,7 @@
 import {fragment} from './shader.js';
 import {terrainHeightGLSL,MAX_CANOPY} from './terrain-camera.js';
 import {terrainNoiseGLSL} from './terrain-shader.js';
+import {localDetailGLSL} from './local-detail.js';
 import {cloudGLSL} from './environment-shader.js';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
 const common=fragment.slice(0,fragment.lastIndexOf('void main(){'));
@@ -10,6 +11,9 @@ uniform vec3 terrainCenter,terrainEast,terrainNorth,camForward,camRight,camUp,ca
 uniform float patchSpan,nearClip,farClip,meshAspect;
 uniform sampler2D lakeLevels;
 ${terrainHeightGLSL}
+${localDetailGLSL}
+uniform float ringScale,ringResolution;
+uniform int ringMode;
 vec3 fromLocal(vec3 p){return terrainCenter*p.z+terrainEast*p.x+terrainNorth*p.y;}
 vec3 toLocal(vec3 p){return vec3(dot(p,terrainEast),dot(p,terrainNorth),dot(p,terrainCenter));}
 vec4 cameraProject(vec3 p){
@@ -38,17 +42,20 @@ float displacement(vec3 p,vec2 t,float footprint){
   float density=textureLod(visualClimate,t,0.).r/max(textureLod(visualColor,t,0.).a,.008);
   float cover=forestCoverage(p,level,density,length(e.gb-.5)*.864,footprint);
   float swell=.69+.31*band(p,973.,footprint).b;
-  canopy=canopyAmplitude*cover*swell*smoothstep(.15,.64,shore);
+  canopy=mix(canopyAmplitude,2./max(planetRadiusM,1.),localDetailGain)*cover*swell*smoothstep(.15,.64,shore);
  }
  // Lakes use a flat shared datum. Worn high banks rise steeply from it.
- return mix(waterHeight,max(waterHeight,reliefHeight(level))+canopy,highBank);
+ float micro=localHeight(p,footprint,mountainStrength(base))*smoothstep(.12,1.2,shore);
+ return mix(waterHeight,max(waterHeight,reliefHeight(level)+micro)+canopy,highBank);
 }
 `;
 const vertexShared=common.replace('out vec4 frag;','')+cameraGLSL+`
 float terrainFootprint(vec2 q){
  // Widen the elevation filter as the mesh spacing grows. This keeps distant
  // ridges free of isolated spikes without erasing relief at the camera.
- return max(.000055,.007*patchSpan*pow(max(abs(q.x),abs(q.y))/patchSpan,.55));
+ float legacy=max(.000055,.007*patchSpan*pow(max(abs(q.x),abs(q.y))/patchSpan,.55));
+ float local=max(6./max(planetRadiusM,1.),max(abs(q.x),abs(q.y))*1.5/max(ringResolution,1.));
+ return mix(legacy,local,localDetailGain);
 }
 vec3 positionAt(vec2 q,float footprint){
  vec3 unit=normalize(fromLocal(vec3(q,1.)));
@@ -59,7 +66,7 @@ vec3 positionAt(vec2 q,float footprint){
 `;
 const meshPosition=`
 layout(location=0) in vec2 meshXY;
-vec2 patchCoordinate(){return sign(meshXY)*pow(abs(meshXY),vec2(2.12))*patchSpan;}
+vec2 patchCoordinate(){if(ringMode==1)return meshXY*ringScale;return sign(meshXY)*pow(abs(meshXY),vec2(2.12))*patchSpan;}
 `;
 export const meshVertex=vertexShared+meshPosition+`
 out vec3 vPosition;
@@ -69,7 +76,7 @@ void main(){
  vec2 q=patchCoordinate();
  float footprint=terrainFootprint(q);
  vPosition=positionAt(q,footprint);
- float stepSize=max(.000145,footprint*.50);
+ float stepSize=max(mix(.000145,8./max(planetRadiusM,1.),localDetailGain),footprint*.50);
  vec3 dx=positionAt(q+vec2(stepSize,0.),footprint)-vPosition;
  vec3 dy=positionAt(q+vec2(0.,stepSize),footprint)-vPosition;
  vNormal=normalize(cross(dx,dy));
@@ -79,6 +86,12 @@ void main(){
   cloudShade(worldPosition,worldLight,.00078,clock):1.;
  gl_Position=cameraProject(vPosition);
 }
+`;
+export const heightProbeVertex=vertexShared+`
+uniform vec3 probeDirection;
+uniform float probeFootprint;
+out float probeHeight;
+void main(){vec3 p=normalize(probeDirection);probeHeight=displacement(p,uv(p),probeFootprint);gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}
 `;
 export const shadowVertex=vertexShared+meshPosition+`
 uniform mat3 shadowProjection;
@@ -185,6 +198,7 @@ void main(){
   vec3 ambient=mix(vec3(.065,.102,.19),vec3(.53,.59,.665),day)*skyExposure;
   vec3 shade=ambient+vec3(1.11,.99,.79)*diffuse*.99*mix(.18,1.,shadow)*shadeCloud*day;
   float photo=materialDetail(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
+  photo*=closeSurfaceMaterial(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
   land=g.color*photo;
   float beach=(1.-smoothstep(.09,.98,max(0.,shore)))*(1.-smoothstep(.035,.19,g.height))*(1.-g.wet*.84);
   land=mix(land,mix(vec3(.50,.46,.34),vec3(.66,.54,.34),g.dry)*photo,beach*.39);
@@ -198,6 +212,7 @@ void main(){
  if(coverage<1.){
   water=waterAt(unit,max(0.,-shore),lake,fp,localTime);
   vec3 wave=waterWave(unit,fp,lake,localTime);
+  if(localDetailGain>.001){vec4 rip=localBand(unit+vec3(.0000002,0.,.00000013)*localTime,22.,fp);vec3 tiny=(rip.rgb-.5)*.05;wave+=localDetailGain*(tiny-unit*dot(unit,tiny));}
   vec3 waveNormal=normalize(radial+vec3(dot(wave,terrainEast),dot(wave,terrainNorth),dot(wave,terrainCenter)));
   float reflectance=pow(1.-max(dot(waveNormal,-ray),0.),4.4);
   if(sunlight==1)water*=mix(.23,1.,day)*mix(.67,1.,shadow)*shadeCloud;

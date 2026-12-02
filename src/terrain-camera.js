@@ -1,4 +1,5 @@
 // Local tangent-space camera. All positions are in planet radii.
+import {minimumRange} from './terrain-lod.js';
 import {clamp} from './geo.js';
 
 export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.013;
@@ -8,7 +9,7 @@ export const BASE_WEIGHT=.88,BROAD_WEIGHT=.65,MAX_CANOPY=.00011;
 export const MOUNTAIN_START=.12,MOUNTAIN_END=.60;
 export const HILL_GAIN=.048,ALPINE_GAIN=.208;
 const HEIGHT_POWER=1.65;
-const legacyProfile={relief:MAX_RELIEF,power:HEIGHT_POWER,physical:false,canopy:MAX_CANOPY};
+const legacyProfile={relief:MAX_RELIEF,power:HEIGHT_POWER,physical:false,canopy:MAX_CANOPY,radiusM:6371000,seed:0};
 export function profileHeight(level,p=legacyProfile){const x=clamp(level,0,1);return p.relief*(p.physical?(Math.pow((2+80*x)/82,p.power)-Math.pow(2/82,p.power))/(1-Math.pow(2/82,p.power)):Math.pow(x,p.power));}
 const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export const terrainHeightGLSL=`
@@ -21,27 +22,29 @@ export function terrainBlend(range){
  return t*t*(3-2*t);
 }
 
-export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF,profile=legacyProfile){
+export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF,profile=legacyProfile,local=false){
  const sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
  const center=[sy*cp,sp,cy*cp],east=[cy,0,-sy],north=[-sy*sp,cp,-cy*sp];
  const t=clamp(tilt,0,68)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
  const forward=[sb*s,cb*s,-c],right=[cb,-sb,0],up=[sb*c,cb*c,s];
- const clearance=.00022;
- let range=Math.max(view.distance-1,MIN_TERRAIN_RANGE);
+ const radiusM=profile.radiusM??6371000;
+ const clearance=local?Math.max(25/radiusM,(view.distance-1)*.045):.00022;
+ let range=Math.max(view.distance-1,local?minimumRange(radiusM):MIN_TERRAIN_RANGE);
  const eyeAt=r=>[-forward[0]*r,-forward[1]*r,targetHeight+c*r];
  let eye=eyeAt(range);
  // Check the ground beneath the actual eye, which lies behind the focus when tilted.
  // The global ceiling bounds the fallback if the eye moves over rising terrain.
- for(let i=0;i<4;i++){
+ const attempts=local?6:4;
+ for(let i=0;i<attempts;i++){
   const position=center.map((v,j)=>v*(1+eye[2])+east[j]*eye[0]+north[j]*eye[1]);
   const radius=Math.hypot(...position);
   const floor=groundCeiling(Math.atan2(position[0],position[2]),Math.asin(position[1]/radius));
   if(radius>=1+floor+clearance)break;
-  range=i===3?(profile.relief+profile.canopy+clearance-targetHeight)/c:range+(1+floor+clearance-radius)/c;
+  range=i===attempts-1?Math.max(range,(profile.relief+profile.canopy+clearance+(local?350/radiusM:0)-targetHeight)/c):range+(1+floor+clearance-radius)/c;
   eye=eyeAt(range);
  }
  const span=Math.min(.82,Math.max(.085,Math.sqrt(2*(range+profile.relief))*1.55));
- return {center,east,north,forward,right,up,eye,range,span,near:.000045,far:2,profile};
+ return {center,east,north,forward,right,up,eye,range,span,near:local?Math.max(2e-7,Math.min(.000045,range*.025)):.000045,far:2,profile,local,targetHeight};
 }
 
 const dot=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
@@ -50,11 +53,11 @@ const dot=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
 // transform until the anchor is too far away or the requested zoom changes.
 export function terrainPatch(camera,view,previous){
  const range=view.distance-1;
- const radius=previous?Math.min(.12*previous.span,.012+previous.range*.68):0;
- if(previous&&range>=previous.zoom*.74&&range<=previous.zoom*1.36&&
+ const radius=previous?(camera.local?Math.max(range*.28,1e-6):Math.min(.12*previous.span,.012+previous.range*.68)):0;
+ if(previous&&previous.local===camera.local&&range>=previous.zoom*.74&&range<=previous.zoom*1.36&&
     dot(camera.center,previous.center)>Math.cos(radius))return previous;
  const {center,east,north,span}=camera;
- return {center,east,north,span,range:camera.range,zoom:range,yaw:view.yaw,pitch:view.pitch};
+ return {center,east,north,span,range:camera.range,zoom:range,yaw:view.yaw,pitch:view.pitch,local:camera.local};
 }
 export function cameraInPatch(camera,patch){
  const local=(v,offset=0)=>{

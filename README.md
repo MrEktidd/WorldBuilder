@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.64.1
+# WorldBuilder — Alpha 0.1.65
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -106,3 +106,6 @@ Full JSON imports retain distance scale, geographic extent, height exponent and 
 
 ## 0.1.64.1 — Draggable scale ruler
 A fixed-screen-span ruler docks in the lower right and recalibrates as the camera zooms. Click/touch and drag it over the planet to measure the great-circle span between the endpoints. Release or cancel to return to its dock. Scroll while holding the ruler (or use left/right arrow keys) to rotate it. While docked, the scale is calibrated at the viewport centre; while dragged, the actual endpoint rays are used. The 3D ruler estimates intersections with the rendered relief using the CPU height sampler, not exact GPU depth, and displays an approximation. It reports spherical surface distance, not a terrain-following walking route. Both endpoints must intersect the visible surface; sky/off-globe endpoints show no distance. Metric/imperial settings and radius overrides are respected.
+
+## 0.1.65 — Local landscape LOD
+Regional and orbital rendering remain unchanged. Below the local transition, nested tangent-space mesh rings concentrate geometry around the geographic focus. Adjacent rings share stitched edges and the same displacement function; grid buffers are reused across the world. Core spacing and quality are bounded; no network streaming or full-planet high-resolution allocation. Full JSON imports retain the Azgaar seed; existing caches use their world identity, and the Damia overview has its original seed. Physically scaled procedural hills, gullies, rock grain, close photographic materials and water ripples fade in locally. A GPU height probe evaluates the same displacement for camera clearance, with a regional fallback if unavailable. Detailed imports permit a requested minimum camera range of about 150 m (subject to safety and planet size), not guaranteed ground-level altitude. Local ruler readings are approximate. Toggle Terrain diagnostics under Rendering for mesh level count, core spacing, triangles, seed and frame interval. Existing material credits apply; no new external assets or downloads are required. Generated local geography is illustrative; no canonical terrain edits or persisted regional tiles yet. Browser GPU visual QA remains required.
