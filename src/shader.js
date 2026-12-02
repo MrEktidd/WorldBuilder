@@ -1,11 +1,15 @@
 import {terrainGLSL} from './terrain-shader.js';
+import {riverGLSL} from './river-shader.js';
 export const vertex=`#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 export const fragment=`#version 300 es
 precision highp float;
+precision highp int;
 uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
 uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast;
-uniform highp sampler3D detailVolume,featureVolume;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
+uniform highp sampler3D detailVolume,featureVolume;
+uniform highp usampler2D riverGrid;
+uniform highp sampler2D riverRecords;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
 out vec4 frag;
 const float PI=3.14159265359;
 float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -30,6 +34,7 @@ Material material(vec2 t){
  m.color/=max(m.land,.0001);m.height/=max(m.land,.0001);return m;
 }
 ${terrainGLSL}
+${riverGLSL}
 void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(-.65,.55,1.));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){if(atmosphere==1&&halo>0.)col+=vec3(.075,.22,.43)*pow(clamp(halo/.025,0.,1.),2.);frag=vec4(col,1);return;}
 vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
@@ -45,8 +50,9 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
 vec3 landColor=mat.color;
+float groundRugged=0.,groundWet=0.;
 if(mode==0&&coverage>0.){
- Ground ground=groundAt(wn,t,elev,fp);
+ Ground ground=groundAt(wn,t,elev,fp);groundRugged=ground.rugged;groundWet=ground.wet;
  vec3 east=normalize(vec3(wn.z+1e-6,0.,-wn.x)),north=normalize(cross(wn,east));
  vec3 direction=normalize(-east+north);
  float stepSize=max(.000095,fp*1.8);
@@ -63,7 +69,11 @@ if(mode==0&&coverage>0.){
 }else if(mode==1){landColor=mix(vec3(.20,.42,.29),vec3(.73,.61,.38),smoothstep(0.,.5,elev));landColor=mix(landColor,vec3(.91,.91,.87),smoothstep(.45,1.,elev));}
 vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
 if(mode==0&&sunlight==1&&coverage<.999){vec3 reflected=reflect(-light,n);float spec=pow(max(dot(reflected,-ray),0.),140.);sea+=vec3(.45,.46,.43)*spec*.19;}
-if(rivers==1){float visibility=mode==0?mix(.12,.45,smoothstep(.002,.045,distance-1.)):.80;landColor=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);}
+if(rivers==1&&coverage>0.){
+ float visibility=mode==0?mix(.12,.45,smoothstep(.002,.045,distance-1.)):.80;
+ vec3 legacy=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);
+ if(mode==0&&distance<1.23){RiverSample stream=sampleRiver(t);float blend=(1.-smoothstep(1.09,1.23,distance))*stream.valid;vec3 detailColor=stream.edge<.8?shadeRiver(landColor,wn,stream,fp,groundRugged,groundWet):landColor;landColor=mix(legacy,detailColor,blend);}else landColor=legacy;
+}
 col=mix(sea,landColor,coverage);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 if(clouds==1&&mode==0){vec3 cp=wn+vec3(clock*.0009,0.,0.);vec4 cw=band(cp,7.,fp);vec3 flow=cp+(cw.rgb-.5)*.16;float c=band(flow,23.,fp).r*.52+band(flow,61.,fp).g*.29+band(flow,173.,fp).b*.13+band(flow,449.,fp).a*.06;float bands=.045*sin(wn.y*19.+cw.r*6.);float density=smoothstep(.53,.72,c+bands)*.86*smoothstep(.018,.12,distance-1.);col*=1.-density*.11;col=mix(col,vec3(.88,.92,.95),density);}

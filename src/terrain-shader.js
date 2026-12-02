@@ -102,6 +102,30 @@ Ground groundAt(vec3 p,vec2 t,float fallback,float fp){
  float snowLine=.82-abs(p.y)*.37+(continent.g-.5)*.075;
  float snow=smoothstep(snowLine-.040,snowLine+.055,h+shape.crest*.048+(a.b-.5)*.030-shape.valley*.085);
  base=mix(base,vec3(.85,.89,.91)*(.92+.12*d.b),max(snow,ice*.93));
+ // Local material refinement inherits the regional base and relief. It adds
+ // bounded contrast only, never an independent height map or new cell pattern.
+ float local=1.-smoothstep(.000010,.000050,fp);
+ if(local>.001){
+  vec4 textureA=band(p+vec3(.12,.03,.07),9533.,fp);
+  vec4 textureB=band(p+vec3(.05,.17,.02),31211.,fp);
+  vec4 textureC=band(p,97319.,fp);
+  float meadow=smoothstep(.30,.74,.52*textureA.g+.34*textureB.r+.14*textureC.g);
+  float canopyGap=smoothstep(.53,.78,.52*textureA.b+.48*textureB.g);
+  float forestTexture=(.66+.65*textureB.b+.20*(textureC.r-.5))*(1.-.23*canopyGap);
+  float grassTexture=.90+.21*meadow+.12*(textureC.b-.5);
+  float rockTexture=.94+.13*(textureA.r-.5)+.10*(textureB.g-.5)+.07*(textureC.a-.5);
+  float reeds=smoothstep(.29,.72,.57*textureA.a+.30*textureB.b+.13*textureC.g);
+  float marshTexture=.76+.40*reeds+.14*(textureC.r-.5);
+  float contrast=mix(grassTexture,forestTexture,density);
+  contrast=mix(contrast,marshTexture,wet*.82);
+  contrast=mix(contrast,rockTexture,smoothstep(.25,.70,exposed)*mountain);
+  contrast=mix(contrast,.97+.06*textureB.r,max(snow,ice));
+  base*=mix(1.,contrast,local*.88);
+  base=mix(base,base*vec3(.81,.92,.78),wet*local*smoothstep(.42,.74,textureA.g)*.22);
+  // Fine mineral and vegetation tones, not geometric embossing.
+  vec3 warmth=vec3(.028,.012,-.018)*(textureA.r-.5);
+  base+=warmth*local*(1.-max(snow,ice))*(.4+.6*dry);
+ }
  return Ground(base,h,mountain,wet,forest,dry,(e.gb-.5)*32.);
 }
 vec3 waterAt(vec3 p,float distanceToLand,float lake,float fp){

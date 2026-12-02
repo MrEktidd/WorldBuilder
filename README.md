@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.41
+# WorldBuilder — Alpha 0.1.42
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -37,3 +37,8 @@ The worker bakes a signed, capped distance-to-opposite-class field at source res
 Mountain elevation no longer samples the cellular feature atlas; it uses broad, directionally warped continuous crests, nested spurs and drainage-like incision. Lowlands use softly rounded relief with restrained lighting. Forest crowns retain their own feature atlas. Satellite shore detail uses bounded, multiscale world-space offsets (under ~2.12 source texels per axis) only near the detailed coastline. Land coverage, lake classification and signed distance share the same sampling coordinates. No coastline echoes, additional texture objects, downloads or changes to the source/analytical map. The finest detail is synthetic, not a vector coastline or physically eroded terrain. At extreme magnification, the original source resolution remains a limitation. Existing cache and quality settings remain compatible.
 
 The 64³ noise texture is now RGBA16F rather than RGBA8 (+1 MiB GPU memory) to prevent quantized interpolation from becoming a diagonal grid in slope lighting. Cellular crown lookup remains RGBA8. Existing caches are unchanged.
+
+## 0.1.42 — Regional-to-local continuity and vector rivers
+The 0.1.41 mountain relief and coastline reconstruction are retained. Local surface materials add bounded, footprint-filtered forest, meadow, marsh and rock variation over the same regional terrain. River imports now preserve geographic centerlines and discharge metadata in compact segment form; interpolation preserves original vertices and limits deviation to 0.34 source texels. A worker builds a sparse geographic bin index, with at most 128 records sampled per fragment; dense bins fall back to the old raster. Analytic segment distances render tapered channels, riverbank and lowland vegetation corridors, antialiased at zoom and blended with the orbital raster. Widths and bank materials are visual estimates, not physical hydraulic simulation. Existing caches still work, but import **only Rivers GeoJSON** once to add vectors to an existing detailed world. No additional network requests while navigating. The vector atlas memory depends on river density; the grid is 1 MiB, plus 32 bytes per indexed record. Existing source land/coasts and adaptive rendering are unchanged. No new tributaries are invented.
+
+The river shader uses high-precision integer indexing, plus geographically stable variable bank widths and subtle shoal/sediment coloration. Tested against the supplied Damia river export: 2,726 rivers, 63,566 segments, 33 maximum records per occupied bin, zero overflowing bins, ~5.8 MiB combined river textures. Software OpenGL ES renders verified; real browser performance remains unmeasured.
