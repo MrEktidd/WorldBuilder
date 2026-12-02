@@ -119,7 +119,7 @@ export class TerrainRenderer{
   try{
    if(!this.trees){
     const shader=program(gl,localTreeVertex,localTreeFragment);
-    const u=uniformLocations(gl,shader,['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask','shadowProjection','shadowReady','cloudSteps',...cameraUniforms,...Object.keys(samplers),...environmentUniforms]);
+    const u=uniformLocations(gl,shader,['treeRadiusM','resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask','shadowProjection','shadowReady','cloudSteps',...cameraUniforms,...Object.keys(samplers),...environmentUniforms]);
     const vao=gl.createVertexArray(),buffer=gl.createBuffer();gl.useProgram(shader);bindSamplers(gl,u);
     gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);gl.vertexAttribDivisor(0,1);gl.bindVertexArray(null);
     this.trees={shader,u,vao,buffer,count:0};
@@ -131,7 +131,7 @@ export class TerrainRenderer{
     const data=treeCandidates(view.yaw,view.pitch,radius,cam.profile.seed??0,budget);
     gl.bindBuffer(gl.ARRAY_BUFFER,t.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);t.count=data.length/4;this.treeKey=key;
    }
-   gl.useProgram(t.shader);this.bindScene(t.u,cam,options,sun,width,height,time,0);
+   gl.useProgram(t.shader);this.bindScene(t.u,cam,options,sun,width,height,time,0);gl.uniform1f(t.u.treeRadiusM,Math.sqrt(budget/Math.PI)*26);
    gl.bindVertexArray(t.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,12,t.count);this.treeCount=t.count;
   }catch(error){this.treeUnavailable=true;console.warn('Local tree pass unavailable; using surface materials',error);}
   finally{gl.bindVertexArray(null);}

@@ -48,7 +48,13 @@ try{
  if(!drifted.some((value,index)=>Math.abs(value-clouds[index])>=12))throw Error('Clouds did not move at a fixed camera');
  terrain.render(view,{...options,clouds:true},45,.6,64,54,'performance',false);
  check('3D cloud layer');
+ terrain.render({...view,distance:1.00007},options,0,.55,52,20,'auto',false);check('nested local terrain');
+ if(!terrain.diagnostics.local||terrain.diagnostics.levels<2)throw Error('Local LOD fell back instead of rendering');
+ if(!terrain.lastCamera||terrain.lastCamera.range>.0035)throw Error('Local terrain camera could not approach terrain');
+ terrain.render({...view,distance:1.00007,yaw:.00004},options,0,.55,52,20,'auto',true);check('local pan');
+ terrain.render({...forestView,distance:1.00004},options,0,.55,54,0,'auto',false);check('local forest');
+ if(terrain.treeUnavailable)throw Error('Local vegetation shader unavailable');
  globe.render(view,options,0,.6);check('atlas after');
- result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume and return to atlas.';document.documentElement.dataset.result='pass';
+ result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, local pan, local forest and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}
 </script></body></html>

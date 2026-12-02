@@ -102,7 +102,7 @@ function inspect(p){if(!p||!surface)return;const cell=sample(surface,p.lon,p.lat
 function zoom(factor){
  const range=(zoomTarget??view.distance)-1;
  const previewMin=options.mode===0?.0075:.045;
- const min=options.mode===0&&!measure.active&&!editor?.active&&surface?.width>=4096&&!terrain?.localUnavailable?minimumRange(planet.radius*1000):surface?.width>=4096?MIN_TERRAIN_RANGE:previewMin;
+ const min=options.mode===0&&!measure.active&&!editor?.active&&!terrain?.localUnavailable?Math.max(minimumRange(planet.radius*1000),surface?.width>=4096?0:500/(planet.radius*1000)):surface?.width>=4096?MIN_TERRAIN_RANGE:previewMin;
  zoomTarget=1+clamp(range*factor,Math.min(range,min),5);
  if(factor<1&&options.mode===0&&!editor?.active&&!$('import').disabled)terrainSuppressed=false;
  motion();
@@ -259,7 +259,7 @@ function frame(ms){
   if(terrainActive&&terrain?.lastCamera){const cam=terrain.lastCamera;altitude=(Math.hypot(cam.eye[0],cam.eye[1],1+cam.eye[2])-1)*planet.radius;clearance=Math.max(0,(altitude/planet.radius-(cam.groundAtEye??0))*planet.radius);}
   $('planet-altitude').textContent='Altitude above datum: '+planet.length(altitude)+(clearance!==null?' · Estimated rendered clearance: '+planet.length(clearance):'');
   ruler.refresh();
-  if(!$('terrain-diagnostics').hidden){const d=terrainActive?terrain?.diagnostics:null;$('terrain-diagnostics-data').textContent=d?['Mode: '+(d.fallback?'Regional fallback':d.local?'Nested local LOD':'Regional mesh'),'Mesh levels: '+d.levels,'Core sample spacing: '+Math.round(d.spacingM).toLocaleString()+' m','Terrain triangles: '+Math.round(d.triangles).toLocaleString(),'Vegetation candidates: '+(d.treeCandidates??0).toLocaleString(),'World seed hash: '+d.seed,'Frame interval: '+Math.round(elapsed)+' ms','Rendered canvas: '+canvas.width+' × '+canvas.height].join('\\n'):'Orbit · '+canvas.width+' × '+canvas.height;}
+  if(!$('terrain-diagnostics').hidden){const d=terrainActive?terrain?.diagnostics:null;$('terrain-diagnostics-data').textContent=d?['Mode: '+(d.fallback?'Regional fallback':d.local?'Nested local LOD':'Regional mesh'),'Mesh levels: '+d.levels,'Core sample spacing: '+Math.round(d.spacingM).toLocaleString()+' m','Terrain triangles: '+Math.round(d.triangles).toLocaleString(),'Vegetation candidates: '+(d.treeCandidates??0).toLocaleString(),'World seed hash: '+d.seed,'Frame interval: '+Math.round(elapsed)+' ms','Rendered canvas: '+canvas.width+' × '+canvas.height].join('\n'):'Orbit · '+canvas.width+' × '+canvas.height;}
   lastDraw=ms;dirty=false;
   $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }

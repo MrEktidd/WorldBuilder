@@ -95,6 +95,7 @@ void main(){vec3 p=normalize(probeDirection);probeHeight=displacement(p,uv(p),pr
 `;
 export const localTreeVertex=vertexShared+`
 layout(location=0) in vec4 treeAnchor;
+uniform float treeRadiusM;
 out vec2 vTreeUV;
 out vec3 vTreeTint;
 out float vTreeKind;
@@ -111,7 +112,8 @@ void main(){
  float h=displacement(p,t,6./max(planetRadiusM,1.));
  vec3 base=loc*(1.+h)-vec3(0.,0.,1.);
  float distanceM=length(base-camEye)*planetRadiusM;
- float fade=(1.-smoothstep(1800.,3200.,distanceM))*smoothstep(.55,.95,localDetailGain);
+ float patchDistance=length(p-terrainCenter)*planetRadiusM;
+ float fade=(1.-smoothstep(1800.,3200.,distanceM))*(1.-smoothstep(treeRadiusM*.58,treeRadiusM*.95,patchDistance))*smoothstep(.55,.95,localDetailGain);
  // Sparse individual crowns replace the distant canopy only in forested land.
  if(land<.94||shore<.12||density<.15||rnd>cover*fade){gl_Position=vec4(2.,2.,2.,1.);vTreeUV=vec2(0.);vTreeTint=vec3(0.);vTreeKind=0.;vTreeSeed=rnd;return;}
  if(rivers==1&&textureLod(surface,t,0.).a>.04){RiverSample r=sampleRiver(t);if(r.valid>.5&&r.edge<.05){gl_Position=vec4(2.,2.,2.,1.);vTreeUV=vec2(0.);vTreeTint=vec3(0.);vTreeKind=0.;vTreeSeed=rnd;return;}}

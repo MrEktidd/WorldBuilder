@@ -25,5 +25,5 @@ export class PlanetSettings {
  length(km){const n=km*(this.units==='mi'?1/1.609344:1);if(Math.abs(n)<1)return this.units==='mi'?Math.round(km*3280.84).toLocaleString()+' ft':Math.round(km*1000).toLocaleString()+' m';return n.toLocaleString(undefined,{maximumFractionDigits:2})+' '+this.units;}
  area(km2){return (km2*(this.units==='mi'?1/1.609344**2:1)).toLocaleString(undefined,{maximumFractionDigits:2})+' '+this.units+'²';}
  elevation(cell){const m=elevationM(cell.height,this.meta);return cell.type===1&&m!==null?this.length(m/1000):null;}
- profile(){return {...terrainProfile(this.meta,this.radius,this.mode,this.exaggeration),radiusM:this.radius*1000,seed:worldSeed(this.meta?.seed||this.meta?.id||this.key)};}
+ profile(){return {...terrainProfile(this.meta,this.radius,this.mode,this.exaggeration),radiusM:this.radius*1000,seed:worldSeed(this.meta?.seed||(this.meta?.id===DAMIA_PLANET.id?DAMIA_PLANET.seed:null)||this.meta?.id||this.key)};}
 }
