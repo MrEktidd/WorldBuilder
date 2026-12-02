@@ -17,9 +17,9 @@ export function foliageMask(kind,size=512){
    const y=.10+j*.078,spread=.36*(1-j/14);
    for(const sign of [-1,1]){
     for(let k=0;k<10;k++){
-     const t=(k+.3)/10,x=.5+sign*spread*t,cy=y+.10*t,needle=.065*(1-t*.45);
-     ellipse(x,cy,needle,.006,sign*(.73+.18*Math.sin(k*2+j)));
-     ellipse(x,cy,needle*.81,.005,sign*(-.80+.15*Math.cos(k*3+j)));
+     const t=(k+.3)/10,x=.5+sign*spread*t,cy=y+.10*t,needle=.085*(1-t*.32);
+     ellipse(x,cy,needle,.011,sign*(.73+.18*Math.sin(k*2+j)));
+     ellipse(x,cy,needle*.91,.010,sign*(-.80+.15*Math.cos(k*3+j)));
     }
    }
   }
@@ -29,8 +29,9 @@ export function foliageMask(kind,size=512){
    const y=.14+j*.096,spread=.28*(.70+.30*Math.sin(j*.6+.5));
    for(const sign of [-1,1]){
     ellipse(.5+sign*spread*.49,y+.025,spread*.55,.009,sign*.25);
-    ellipse(.5+sign*spread*.90,y+.057,.105,.058,sign*(.47+j%3*.19));
-    ellipse(.5+sign*spread*.39,y+.083,.073,.042,sign*.80);
+    ellipse(.5+sign*spread*.90,y+.057,.133,.083,sign*(.47+j%3*.19));
+    ellipse(.5+sign*spread*.39,y+.083,.104,.065,sign*.80);
+    ellipse(.5+sign*spread*.66,y-.008,.078,.050,sign*-.48);
    }
   }
   ellipse(.5,.91,.07,.10,0);

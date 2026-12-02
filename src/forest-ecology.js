@@ -26,6 +26,6 @@ export function tileCandidates(tile,radius,seed,surface){
   out.push({p:direction(lon,lat),rnd:h(79),species:speciesFor(biome,h(113)),scale:.64+h(197)*.82,angle:h(223)*TAU,rank:h(257),tile:tile.key});
  }return out;
 }
-export const SPECIES=[{name:'Pine',height:22,tint:[.15,.25,.095]},{name:'Spruce',height:25,tint:[.085,.205,.115]},{name:'Oak',height:19,tint:[.23,.34,.11]},{name:'Birch',height:17,tint:[.29,.38,.15]},{name:'Tropical hardwood',height:29,tint:[.115,.29,.105]},{name:'Acacia',height:10,tint:[.30,.34,.13]}];
+export const SPECIES=[{name:'Pine',height:22,tint:[.16,.29,.11]},{name:'Spruce',height:25,tint:[.10,.24,.125]},{name:'Oak',height:19,tint:[.26,.38,.135]},{name:'Birch',height:17,tint:[.29,.38,.15]},{name:'Tropical hardwood',height:29,tint:[.115,.29,.105]},{name:'Acacia',height:10,tint:[.30,.34,.13]}];
 export function forestBudget(quality,setting){const q=setting==='low'?0:setting==='ultra'?2:setting==='high'?1:quality==='performance'?0:quality==='high'?2:1;return {reach:[650,1150,1650][q],max:[1400,4000,7500][q],near:[85,135,190][q],mid:[270,450,680][q],batch:[4,8,12][q],q};}
 export function classifyLOD(distance,height,screenHeight,b,rank){const projected=height*screenHeight/(.96*Math.max(distance,1)),jitter=.85+.3*rank;return distance<b.near*jitter&&projected>24?0:distance<b.mid*jitter&&projected>7?1:2;}

@@ -51,12 +51,12 @@ void main(){
  float tex=mix(1.,mix(.80+.34*grain,.74+.49*grain,foliage),fine);
  if(foliage>.5&&(photoMask&32)!=0){float p=texture(photographs,vec3(vModel.xy*4.+vModel.z*2.,5.)).r;tex*=.75+.5*p;}
  if(foliage<.5&&(photoMask&2)!=0){float p=texture(photographs,vec3(vModel.xy*8.+vModel.z*1.5,1.)).r;tex*=.76+.48*p;}
- if(card>.5){float alpha=texture(photographs,vec3(vLeafUV,vMaterial.x<5.5?7.:8.)).r;if(alpha<.24)discard;tex*=mix(.86,1.10,alpha);}
+ if(card>.5){float alpha=texture(photographs,vec3(vLeafUV,vMaterial.x<5.5?7.:8.)).r;if(alpha<.19)discard;tex*=mix(.86,1.10,alpha);}
  if(spray>.5&&fine>.5&&grain<.19)discard;
  if(max(spray,card)>.5&&!gl_FrontFacing)normal=-normal;
  float direct=max(0.,dot(normal,light)),back=max(0.,dot(-normal,light)),visible=1.;
  if(shadowReady==1){vec3 p=shadowProjection*(vPosition-shadowOrigin)*.5+.5;if(all(greaterThan(p,vec3(.003)))&&all(lessThan(p,vec3(.997))))visible=texture(terrainShadow,vec3(p.xy,p.z-shadowBias*1.6));}
- float shade=.50+.16*max(dot(normal,vRadial),0.)+.56*direct*visible+float(translucencyEnabled)*foliage*back*.24*visible;
+ float shade=.59+.16*max(dot(normal,vRadial),0.)+.60*direct*visible+float(translucencyEnabled)*foliage*back*.24*visible;
  if(sunlight==0)shade=1.;
  vec3 color=base*tex*shade*(.73+.27*smoothstep(.05,.65,vModel.z))*mix(1.,1.08,spray);float range=length(vPosition-camEye)*planetRadiusM;
  if(atmosphere==1)color=mix(color,vec3(.42,.58,.69),1.-exp(-range/22000.));
@@ -67,4 +67,4 @@ export const forestDepthFragment=`#version 300 es
 precision highp float;
 in vec2 vMaterial,vLeafUV;
 uniform highp sampler2DArray photographs;
-void main(){if(vMaterial.x>4.5&&texture(photographs,vec3(vLeafUV,vMaterial.x<5.5?7.:8.)).r<.24)discard;}`;
+void main(){if(vMaterial.x>4.5&&texture(photographs,vec3(vLeafUV,vMaterial.x<5.5?7.:8.)).r<.19)discard;}`;

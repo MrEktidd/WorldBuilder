@@ -4,7 +4,7 @@ import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {gzipSync} from 'node:zlib';
 const specs=['Pine Medium','Pine Small','Oak Medium','Aspen Medium','Ash Large','Ash Small'];
 const output=[],recordCount=Buffer.alloc(4);recordCount.writeUInt32LE(specs.length*2*3);output.push(recordCount);
-const details=[{sectionStride:2,segmentFactor:.68,leafStride:1,billboard:'single'},{sectionStride:3,segmentFactor:.5,leafStride:3,leafScale:1.55,billboard:'single'},{sectionStride:8,segmentFactor:.34,leafStride:9,leafScale:2.4,billboard:'single'}];
+const details=[{sectionStride:2,segmentFactor:.68,leafStride:1,billboard:'single'},{sectionStride:3,segmentFactor:.5,leafStride:2,leafScale:1.40,billboard:'single'},{sectionStride:8,segmentFactor:.34,leafStride:5,leafScale:1.95,billboard:'single'}];
 for(let species=0;species<specs.length;species++)for(let variant=0;variant<2;variant++){
  const tree=new Tree();
  if(!TreePreset?.[specs[species]]||typeof tree.createGeometry!=='function')throw Error('Expected pinned EZ-Tree geometry API and presets');
@@ -14,7 +14,7 @@ for(let species=0;species<specs.length;species++)for(let variant=0;variant<2;var
  o.branch.children[0]=Math.min(o.branch.children[0],species<2?27:12);
  o.branch.children[1]=Math.min(o.branch.children[1],3);
  for(let i=0;i<=o.branch.levels;i++){o.branch.sections[i]=Math.min(o.branch.sections[i],i===0?10:5);o.branch.segments[i]=Math.min(o.branch.segments[i],i===0?7:5);}
- o.leaves.count=Math.min(o.leaves.count,species<2?14:10);o.leaves.billboard='single';
+ o.leaves.count=Math.min(o.leaves.count,species<2?22:18);o.leaves.size*=species<2?1.70:2.05;o.leaves.billboard='single';
  if(species===1){o.branch.length[1]*=.72;o.branch.start[1]=Math.max(.10,o.branch.start[1]-.10);}
  if(species===5){o.branch.length[0]*=.66;o.branch.length[1]*=1.2;}
  const levels=details.map(d=>tree.createGeometry(d));

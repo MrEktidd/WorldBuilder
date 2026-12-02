@@ -31,7 +31,7 @@ export class ForestRenderer{
   const placed=[];
   for(let i=0;i<candidates.length;i++){const c=candidates[i],h=output[i*4],cover=output[i*4+1],valid=output[i*4+3];
    if(valid<.5||!Number.isFinite(h))continue;
-   if(c.rnd<Math.min(.95,cover*1.25))placed.push({...c,h,cover,type:c.species});
+   if(c.rnd<Math.min(.95,cover*1.50))placed.push({...c,h,cover,type:c.species});
    if(c.rank<.16&&cover>.15)placed.push({...c,h,cover,type:6,scale:.7+c.scale*1.15,rank:c.rank+.1});
    if(c.rank>.94&&cover>.12)placed.push({...c,h,cover,type:c.rnd>.6?8:7,scale:.9+c.scale*1.5});
   }return placed;
