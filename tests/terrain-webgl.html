@@ -16,6 +16,8 @@ try{
  const terrain=new TerrainRenderer(globe);terrain.setSurface(source,fields);const gl=globe.gl,options={mode:0,clouds:false,atmosphere:true,sunlight:true,grid:false,rivers:true},view={yaw:0,pitch:0,distance:1.009};
  const check=name=>{const error=gl.getError();if(error!==gl.NO_ERROR)throw Error(name+' GL error '+error);const pixels=new Uint8Array(4*gl.drawingBufferWidth*gl.drawingBufferHeight);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const colors=new Set();for(let i=0;i<pixels.length;i+=4*19)colors.add((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]);if(colors.size<12)throw Error(name+' rendered a nearly uniform image');return pixels;};
  globe.render(view,options,0,.6);check('atlas before');
+ const space=document.createElement('canvas');space.width=8;space.height=4;const paint=space.getContext('2d');paint.fillStyle='#913126';paint.fillRect(0,0,8,4);const bitmap=await createImageBitmap(space);globe.background.setBitmap(bitmap);bitmap.close();
+ const backdropView={...view,distance:3};globe.render(backdropView,{...options,clouds:false,atmosphere:false},0,.6);const bg=check('orbital image');if(bg[0]<120||bg[1]>90||bg[2]>90)throw Error('Custom background was not drawn');globe.background.enabled=false;globe.render(backdropView,{...options,clouds:false,atmosphere:false},0,.6);const stars=check('procedural stars');if(Math.abs(bg[0]-stars[0])<50)throw Error('Background toggle did not restore stars');globe.background.setBitmap(null);globe.background.enabled=true;
  terrain.render({...view,distance:1.027},options,0,.6,54,25,'performance',false,.28);check('orbital terrain blend');
  terrain.render({...view,distance:1.027},options,0,.5,54,25,'performance',false,.28);check('resized orbital terrain blend');
  terrain.render(view,options,0,.6,0,0,'performance',false);check('nadir terrain');
@@ -55,6 +57,6 @@ try{
  terrain.render({...forestView,distance:1.00004},options,0,.55,54,0,'auto',false);check('local forest');
  if(terrain.treeUnavailable)throw Error('Local vegetation shader unavailable');
  globe.render(view,options,0,.6);check('atlas after');
- result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, local pan, local forest and return to atlas.';document.documentElement.dataset.result='pass';
+ result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, local pan, local forest and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}
 </script></body></html>

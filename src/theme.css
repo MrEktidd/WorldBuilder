@@ -33,3 +33,5 @@
 @media(max-width:760px){#scale-ruler{right:12px;width:min(118px,34%)}#scale-ruler-note{font-size:8px}#planet-hud{max-width:55%}}
 
 #terrain-diagnostics{position:absolute;top:100px;right:16px;z-index:3;padding:12px;background:#111721db;border:1px solid var(--line);border-radius:var(--radius);pointer-events:none;max-width:calc(100% - 32px)}#terrain-diagnostics pre{margin:8px 0 0;color:var(--text);font:11px/1.65 var(--mono);white-space:pre-wrap}#terrain-diagnostics[hidden]{display:none}
+
+.orbit-background-controls{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.orbit-background-controls .river-buttons{display:flex;gap:6px;margin-top:6px}.orbit-background-controls button{flex:1;padding:6px 4px;border:1px solid var(--line);border-radius:5px;font-size:11px}.orbit-background-controls .quality-note{overflow-wrap:anywhere}

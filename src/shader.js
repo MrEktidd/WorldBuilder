@@ -11,6 +11,9 @@ uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast,vis
 uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
+uniform sampler2D orbitBackground;
+uniform int orbitBackgroundEnabled;
+uniform float orbitBackgroundAspect;
 uniform highp usampler2D riverGrid;
 uniform highp sampler2D riverRecords;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
 out vec4 frag;
@@ -45,7 +48,7 @@ vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
  vec3 tangent=solar-normal*dot(normal,solar);
  return length(tangent)>.001?normalize(tangent):normalize(-east+north);
 }
-void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
+void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);if(orbitBackgroundEnabled==1){vec2 imageUV=gl_FragCoord.xy/resolution;imageUV.y=1.-imageUV.y;float viewportAspect=resolution.x/resolution.y;vec2 fit=vec2(min(1.,viewportAspect/orbitBackgroundAspect),min(1.,orbitBackgroundAspect/viewportAspect));imageUV=(imageUV-.5)*fit+.5;col=texture(orbitBackground,imageUV).rgb;}float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){
  if(atmosphere==1&&halo>0.){
   vec3 limb=normalize(world(origin-ray*b));
