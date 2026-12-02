@@ -224,6 +224,7 @@ in vec3 vNormal;
 in float vCloudShade;
 in float vChannelDrop;
 uniform int forestFloor;
+uniform float riverClock;
 vec3 waterfallDetail(vec3 color,vec3 p,RiverSample river,vec3 normal,float fp,float time){
  vec3 east=normalize(vec3(p.z+1e-6,0.,-p.x)),north=cross(p,east);
  vec3 flow=east*river.direction.x-north*river.direction.y;
@@ -260,6 +261,7 @@ void main(){
  vec3 light=normalize(toLocal(sunWorld));
  float day=sunlight==1?daylightAt(unit):1.;
  float localTime=waterMotion==1?clock:0.;
+ float flowTime=waterMotion==1?riverClock:0.;
  vec3 worldPosition=fromLocal(vec3(vPosition.xy,1.+vPosition.z));
  vec3 surfaceDx=dFdx(worldPosition),surfaceDy=dFdy(worldPosition);
  float shadeCloud=vCloudShade;
@@ -313,13 +315,14 @@ void main(){
     float lod=riverMaterialLOD(r,fp,shore);
     if(lod<.999){
      land=shadeRiver(land,unit,r,fp,g.rugged,g.wet);
-     if(landforms==1)land=waterfallDetail(land,unit,r,normal,fp,localTime);
+     if(landforms==1)land=waterfallDetail(land,unit,r,normal,fp,flowTime);
     }
     land*=terrainLight;
     if(lod>.001&&r.edge<r.halfWidth*.88){
-     vec3 channel=shadeChannel(unlit,unit,r,normal,radial,ray,light,terrainLight,fp,g.wet,localTime,day,shadow*shadeCloud);
+     vec3 channel=shadeChannel(unlit,unit,r,normal,radial,ray,light,terrainLight,fp,g.wet,flowTime,day,shadow*shadeCloud);
      land=mix(land,channel,lod);
     }
+    land+=riverCurrent(r,fp,flowTime,day);
    }else{
     if(r.valid<.5)land=mix(land,vec3(.10,.24,.26),mat.river*.30);
     land*=terrainLight;

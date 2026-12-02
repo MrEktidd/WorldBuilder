@@ -95,13 +95,19 @@ try{
  }
  if(Math.abs(probe(.0003,true)-probe(.0003,false))*riverRadius>.04)throw Error('Channel carving reached beyond its banks');
  if(Math.abs(probe(0,true,1800)-probe(0,false,1800))*riverRadius>.04)throw Error('Sub-grid channels should fade out of terrain geometry');
- terrain.render(riverView,riverOptions,4,.55,63,14,'performance',false);
+ // Performance mode freezes the weather clock while the river clock advances.
+ terrain.render(riverView,riverOptions,0,.55,63,14,'performance',false,1,4);
  const downstream=check('moving river');
  if(delta(riverStart,downstream)<9)throw Error('Live current did not move');
  window.riverPreview=document.querySelector('canvas').toDataURL('image/jpeg',.85);
- terrain.render(riverView,{...riverOptions,waterMotion:false},4,.55,63,14,'performance',false);
+ terrain.render(riverView,{...riverOptions,waterMotion:false},0,.55,63,14,'performance',false,1,4);
  const stopped=check('paused river');
  if(delta(riverStart,stopped)>1)throw Error('Water motion switch did not pause the current');
+ const widerRiver={...riverView,distance:1.00065};
+ terrain.render(widerRiver,riverOptions,0,.55,43,14,'performance',false,1,0);
+ const widerStart=check('wider river');
+ terrain.render(widerRiver,riverOptions,0,.55,43,14,'performance',false,1,2);
+ if(delta(widerStart,check('wider current'))<7)throw Error('Wider river current was filtered out');
  const edited={...valley,riverSegments:new Float32Array()};
  globe.updateRiverLayer(edited,buildRiverAtlas(edited.riverSegments));terrain.updateRiverLayer(edited);
  if(Math.abs(probe(0,false)-probe(0,true))*riverRadius>.04)throw Error('Removed river left a stale channel height');

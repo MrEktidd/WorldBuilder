@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.67
+# WorldBuilder — Alpha 0.1.68
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -133,3 +133,7 @@ Final visual pass: fuller leaf masks and a denser shared-skeleton bake, individu
 Local terrain blends detailed foreground trees into simpler crowns and distant stands. The forest retains a bounded triangle budget while extending across the visible landscape.
 
 Zoom into Satellite terrain on a world with imported vector rivers to see shaped banks, gravel shallows, and current flowing along the source-to-mouth path. Channel geometry fades with terrain resolution, and distant views use the existing atlas river layer. **Animated water** controls the current and reduced-motion mode freezes it. Channel depth, stage, and flow speed are rendering estimates derived from the imported centerlines and terrain.
+
+## 0.1.68 — River animation
+
+**Animated water** keeps the current moving in Performance mode at a reduced frame rate. Broader downstream detail carries motion into wider 3D views. Reduced-motion preferences still pause the effect.

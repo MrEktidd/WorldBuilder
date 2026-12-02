@@ -58,7 +58,7 @@ export class TerrainRenderer{
   this.skyVAO=gl.createVertexArray();
   this.grids=new Map();this.localUnavailable=false;this.lastOptions=null;this.probeCache=new Map();
   this.lakeTex=gl.createTexture();
-  const effects=['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
+  const effects=['resolution','rotation','distance','clock','riverClock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
    'shadowProjection','shadowOrigin','shadowBias','shadowReady','forestFloor','cloudSteps',...environmentUniforms];
   this.uniforms=uniformLocations(gl,this.mesh,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.skyUniforms=uniformLocations(gl,this.sky,[...effects,...cameraUniforms,...Object.keys(samplers)]);
@@ -182,7 +182,7 @@ export class TerrainRenderer{
   bindEnvironment(gl,u,options,sun);
   bindCamera(gl,u,cam,width/height);
  }
- render(v,o,time,scale,tilt,bearing,quality,_moving,blend=1){
+ render(v,o,time,scale,tilt,bearing,quality,_moving,blend=1,riverTime=time){
   const gl=this.gl,c=this.canvas,{w,h}=renderDimensions(c.clientWidth,c.clientHeight,devicePixelRatio,scale);
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}gl.viewport(0,0,w,h);
   this.lastOptions=o;
@@ -201,7 +201,7 @@ export class TerrainRenderer{
   const n=quality==='performance'?112:quality==='high'?248:208;
   const plan=cam.local?lodPlan(cam.span,cam.range,quality,cam.profile.radiusM??6371000):null;
   const grid=plan?null:this.grid(n);
-  this.diagnostics={local:Boolean(plan),fallback:this.localUnavailable,levels:plan?.levels.length??1,spacingM:plan?.spacingM??2*cam.span/n*(cam.profile.radiusM??6371000),triangles:plan?plan.levels.reduce((sum,l)=>sum+this.grid(plan.n,l.core?'core':'ring').count/3,0):grid.count/3,seed:cam.profile.seed??0,riverMotion:Boolean(plan&&cam.gain>.35&&o.rivers&&o.waterMotion!==false&&nearbyRiver(this.surface,v,cam.range))};
+  this.diagnostics={local:Boolean(plan),fallback:this.localUnavailable,levels:plan?.levels.length??1,spacingM:plan?.spacingM??2*cam.span/n*(cam.profile.radiusM??6371000),triangles:plan?plan.levels.reduce((sum,l)=>sum+this.grid(plan.n,l.core?'core':'ring').count/3,0):grid.count/3,seed:cam.profile.seed??0,riverMotion:Boolean(blend>=ORBIT_FADE_END&&o.rivers&&o.waterMotion!==false&&nearbyRiver(this.surface,v,cam.range))};
   let forest=null;
   if(cam.local&&o.vegetation!==false&&o.forest3d!==false&&!this.forestUnavailable){
    try{
@@ -234,6 +234,7 @@ export class TerrainRenderer{
   gl.useProgram(this.mesh);
   const u=this.uniforms;
   this.bindScene(u,cam,o,sun,w,h,time,cloudSamples);
+  gl.uniform1f(u.riverClock,riverTime);
   gl.uniform2f(u.rotation,v.yaw,v.pitch);
   gl.uniform1f(u.distance,v.distance);
   gl.uniform1i(u.photoMask,this.globe.photos.activeMask);gl.uniform1i(u.forestFloor,Number(Boolean(forest?.stats.near||forest?.stats.mid)));

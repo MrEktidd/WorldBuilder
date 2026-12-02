@@ -44,6 +44,21 @@ float channelHeight(vec3 p,vec2 t,float fp,float height,float shore,float datum)
 // The near material uses continuous downstream coordinates. The octave
 // frequencies share the same period as the atlas, including at the dateline.
 export const riverWaterGLSL=`
+vec3 riverCurrent(RiverSample r,float fp,float time,float day){
+ float footprint=fp*RIVER_TEXELS_PER_RADIAN;
+ float water=(1.-smoothstep(-footprint*.75,footprint*.75,r.edge))
+             *smoothstep(.42,1.55,r.halfWidth/max(footprint,.00015));
+ if(water<.001)return vec3(0.);
+ // A broad pattern survives farther zoom levels than the close ripple normals.
+ float metres=riverMetresPerTexel();
+ float desired=max(48.,max(r.halfWidth*metres*.68,fp*planetRadiusM*3.));
+ float frequency=exp2(round(log2(max(8.,metres/desired))));
+ float across=dot(r.toCenter,vec2(-r.direction.y,r.direction.x))/r.halfWidth;
+ float along=mod(r.along,RIVER_PHASE_PERIOD)*frequency-time*.29;
+ vec2 pattern=noiseVolumeAt(vec3(along+across*.24,across*2.7,11.37)).rg;
+ float streak=smoothstep(.39,.79,pattern.r*.79+pattern.g*.21);
+ return vec3(.18,.28,.25)*(streak-.21)*water*mix(.20,1.,day);
+}
 vec3 riverBankNormal(vec3 p,RiverSample r,vec3 groundNormal,float drop){
  if(r.valid<.5||abs(drop)*planetRadiusM<.08||r.edge>=r.halfWidth*1.4)return groundNormal;
  float x=1.+r.edge/r.halfWidth;
@@ -84,13 +99,13 @@ vec3 shadeChannel(vec3 land,vec3 p,RiverSample r,vec3 normal,vec3 radial,vec3 ra
  float crossMetres=dot(r.toCenter,vec2(-r.direction.y,r.direction.x))*metres;
  float frequency=exp2(round(log2(max(16.,metres/21.))));
  float wavelength=metres/frequency;
- float speed=mix(.95,4.8,rapid)*clamp(.74+width*.005,.78,1.62);
+ float speed=mix(1.9,5.8,rapid)*clamp(.74+width*.005,.78,1.62);
  float stream=(mod(r.along,RIVER_PHASE_PERIOD)*metres-time*speed)/wavelength;
  // Longitudinal streaks and shorter ripples advect at different speeds.
  float drift=sin(crossMetres/max(1.6,wavelength*.73))*.36;
  vec4 current=noiseVolumeAt(vec3(stream*.5+drift,crossMetres/max(1.,wavelength*.30),7.2));
  float coarse=1.-smoothstep(.26,1.10,fpM/max(.1,wavelength));
- vec4 ripples=noiseVolumeAt(vec3(stream*2.+time*.21,crossMetres/max(.7,wavelength*.82),19.7));
+ vec4 ripples=noiseVolumeAt(vec3(stream*2.-time*.06,crossMetres/max(.7,wavelength*.82),19.7));
  float fine=1.-smoothstep(.12,.51,fpM/max(.1,wavelength));
  float eddy=1.-smoothstep(.28,.87,abs(outline-.57));
  vec3 surfaceNormal=normalize(radial+flow*(grade*.62+(ripples.r-.5)*fine*.24+(current.r-.5)*coarse*.10)
