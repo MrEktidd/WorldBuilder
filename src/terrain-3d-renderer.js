@@ -1,6 +1,7 @@
+import {ForestRenderer} from './forest-renderer.js';
 import {treeCandidates} from './local-vegetation.js';
 import {ringGrid,lodPlan,localGain} from './terrain-lod.js';
-import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex,localTreeVertex,localTreeFragment} from './terrain-3d-shader.js';
+import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex,localTreeVertex,localTreeFragment,forestPlacementVertex} from './terrain-3d-shader.js';
 import {terrainFrame,meshGrid,estimateTarget,terrainPatch,cameraInPatch} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
@@ -47,7 +48,7 @@ export class TerrainRenderer{
   this.grids=new Map();this.localUnavailable=false;this.lastOptions=null;this.probeCache=new Map();
   this.lakeTex=gl.createTexture();
   const effects=['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
-   'shadowProjection','shadowReady','cloudSteps',...environmentUniforms];
+   'shadowProjection','shadowOrigin','shadowBias','shadowReady','cloudSteps',...environmentUniforms];
   this.uniforms=uniformLocations(gl,this.mesh,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.skyUniforms=uniformLocations(gl,this.sky,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.depthUniforms=uniformLocations(gl,this.depthProgram,[...effects,...cameraUniforms,...Object.keys(samplers)]);
@@ -57,7 +58,7 @@ export class TerrainRenderer{
   }
   gl.useProgram(globe.program);
  }
- setSurface(s,fields){this.treeKey=null;this.probeCache.clear();this.lastCamera=null;this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
+ setSurface(s,fields){this.forest?.invalidate();this.treeKey=null;this.probeCache.clear();this.lastCamera=null;this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n,kind='legacy'){const key=n+':'+kind;if(this.grids.has(key))return this.grids.get(key);const gl=this.gl,{vertices,indices}=kind==='legacy'?meshGrid(n):ringGrid(n,kind==='core'),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(key,g);return g;}
  initProbe(){
   if(this.probe)return;
@@ -183,13 +184,22 @@ export class TerrainRenderer{
   const sun=worldSun(this.patch,o),aspect=w/h;
   const cloudSamples=quality==='performance'?6:quality==='high'?23:14;
   const inDaylight=sun.reduce((sum,x,i)=>sum+x*cam.center[i],0)>.085;
-  const projection=shadowFrame(cam,sun);
+  const radius=cam.profile.radiusM??6371000;
   const n=quality==='performance'?112:quality==='high'?248:208;
   const plan=cam.local?lodPlan(cam.span,cam.range,quality,cam.profile.radiusM??6371000):null;
   const grid=plan?null:this.grid(n);
   this.diagnostics={local:Boolean(plan),fallback:this.localUnavailable,levels:plan?.levels.length??1,spacingM:plan?.spacingM??2*cam.span/n*(cam.profile.radiusM??6371000),triangles:plan?plan.levels.reduce((sum,l)=>sum+this.grid(plan.n,l.core?'core':'ring').count/3,0):grid.count/3,seed:cam.profile.seed??0};
+  let forest=null;
+  if(cam.local&&o.vegetation!==false&&o.forest3d!==false&&!this.forestUnavailable){
+   try{
+    if(!this.forest)this.forest=new ForestRenderer(gl,program,forestPlacementVertex,shadowFragment,[...cameraUniforms,...Object.keys(samplers),...environmentUniforms],(u,c,opts,light,width,height,time)=>{bindSamplers(gl,u);this.bindScene(u,{...c,gain:1},opts,light,width,height,time,0);});
+    this.forest.prepare(cam,v,{...o,reliefReady:Boolean(this.globe.relief.data)},sun,quality,w,h,time,this.surface);forest=this.forest;
+   }catch(error){this.forestUnavailable=true;console.warn('Forest mesh renderer unavailable; retaining foliage cards',error);globeSafe(gl,this.globe.program);}
+  }
+  const localShadow=Boolean(forest?.stats.trees&&cam.range*radius<1500&&o.forestShadows!==false);
+  const projection=shadowFrame(cam,sun,localShadow),shadowOrigin=localShadow?[0,0,cam.targetHeight??0]:[0,0,0],shadowBias=localShadow?.00036:.00009;
   const shadowSize=quality==='performance'?512:quality==='high'?1536:1152;
-  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data),cam.profile.relief,cam.profile.power,cam.profile.physical,cam.profile.canopy,cam.gain,plan?.levels.length,plan?.n].join(',');
+  const shadowKey=[this.patch.yaw,this.patch.pitch,cam.span,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data),cam.profile.relief,cam.profile.power,cam.profile.physical,cam.profile.canopy,cam.gain,plan?.levels.length,plan?.n,localShadow,...shadowOrigin,localShadow?forest.revision:0,localShadow?forest.stats.trees:0,localShadow?cam.eye.map(x=>x.toFixed(6)).join(','):''].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
@@ -197,8 +207,9 @@ export class TerrainRenderer{
     gl.useProgram(this.depthProgram);
     bindEnvironment(gl,u,o,sun);
     bindCamera(gl,u,cam,aspect);
-    gl.uniformMatrix3fv(u.shadowProjection,false,projection);
+    gl.uniformMatrix3fv(u.shadowProjection,false,projection);gl.uniform3fv(u.shadowOrigin,shadowOrigin);
     this.drawMesh(u,plan,grid);
+    if(localShadow)forest.draw(cam,o,sun,w,h,time,projection,shadowOrigin,shadowBias,false,true);
    });
   gl.viewport(0,0,w,h);
   gl.clearDepth(1);
@@ -211,10 +222,11 @@ export class TerrainRenderer{
   gl.uniform2f(u.rotation,v.yaw,v.pitch);
   gl.uniform1f(u.distance,v.distance);
   gl.uniform1i(u.photoMask,this.globe.photos.activeMask);
-  gl.uniformMatrix3fv(u.shadowProjection,false,projection);
+  gl.uniformMatrix3fv(u.shadowProjection,false,projection);gl.uniform3fv(u.shadowOrigin,shadowOrigin);gl.uniform1f(u.shadowBias,shadowBias);
   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
   this.drawMesh(u,plan,grid);
-  this.drawTrees(cam,v,o,sun,quality,w,h,time);this.diagnostics.treeCandidates=this.treeCount??0;
+  if(forest){forest.draw(cam,{...o,photoMask:this.globe.photos.activeMask},sun,w,h,time,projection,shadowOrigin,shadowBias,shadowReady,false);this.diagnostics.forest=forest.stats;this.diagnostics.treeCandidates=forest.stats.trees;}
+  else if(o.forest3d!==false){this.drawTrees(cam,v,o,sun,quality,w,h,time);this.diagnostics.treeCandidates=this.treeCount??0;}
   // Background fragments behind the terrain fail the depth test.
   gl.depthMask(false);
   gl.bindVertexArray(this.skyVAO);

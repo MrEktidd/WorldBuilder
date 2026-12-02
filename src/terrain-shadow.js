@@ -4,15 +4,17 @@ export const SHADOW_UNIT=12;
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=v=>{const length=Math.hypot(...v);return v.map(x=>x/length);};
 
-export function shadowFrame(cam,sun){
+export function shadowFrame(cam,sun,local=false){
  const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
  const light=unit([dot(sun,cam.east),dot(sun,cam.north),dot(sun,cam.center)]);
  const right=unit(cross(Math.abs(light[2])>.98?[0,1,0]:[0,0,1],light));
  const up=cross(light,right);
- const extent=Math.min(.165,.023+cam.range*3.5);
+ const radius=cam.profile?.radiusM??6371000;
+ const extent=local?Math.max(380/radius,Math.min(2200/radius,cam.range*2.4)):Math.min(.165,.023+cam.range*3.5);
+ const depth=local?Math.max(900/radius,extent*3):.26;
  return new Float32Array(Array.from({length:9},(_,index)=>{
   const axis=index%3,coordinate=Math.floor(index/3);
-  return [right[coordinate]/extent,up[coordinate]/extent,-light[coordinate]/.26][axis];
+  return [right[coordinate]/extent,up[coordinate]/extent,-light[coordinate]/depth][axis];
  }));
 }
 

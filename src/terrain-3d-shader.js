@@ -93,6 +93,23 @@ uniform float probeFootprint;
 out float probeHeight;
 void main(){vec3 p=normalize(probeDirection);probeHeight=displacement(p,uv(p),probeFootprint);gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}
 `;
+export const forestPlacementVertex=vertexShared+`
+layout(location=0) in vec4 anchor;
+out vec4 placementResult;
+void main(){
+ vec3 p=normalize(anchor.xyz);vec2 t=uv(p),q=naturalShoreUV(p,t,.000018,shoreDistance(t));
+ float shore=shoreUnits(q),land=landAt(q),fp=6./max(planetRadiusM,1.);
+ float h=displacement(p,t,fp),base=landscapeBase(t,0.);
+ vec4 color=textureLod(visualColor,t,0.),climate=textureLod(visualClimate,t,0.)/max(color.a,.008);
+ float grade=length(textureLod(visualHeight,t,0.).gb-.5)*.864;
+ float cover=forestCoverage(p,base,climate.r,grade,fp);
+ vec4 stands=localBand(p,380.,fp);
+ cover=max(cover,climate.r*.45)*mix(.13,1.,smoothstep(.24,.55,stands.r))*(1.-smoothstep(.48,.79,base));
+ float valid=land>.94&&shore>.08?1.:0.;
+ if(textureLod(surface,t,0.).a>.015){RiverSample river=sampleRiver(t);if(river.valid>.5&&river.edge<.035)valid=0.;}
+ placementResult=vec4(h,cover,climate.g,valid);gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;
+}
+`;
 export const localTreeVertex=vertexShared+`
 layout(location=0) in vec4 treeAnchor;
 uniform float treeRadiusM;
@@ -155,9 +172,10 @@ void main(){
 `;
 export const shadowVertex=vertexShared+meshPosition+`
 uniform mat3 shadowProjection;
+uniform vec3 shadowOrigin;
 void main(){
  vec2 q=patchCoordinate();
- gl_Position=vec4(shadowProjection*positionAt(q,terrainFootprint(q)),1.);
+ gl_Position=vec4(shadowProjection*(positionAt(q,terrainFootprint(q))-shadowOrigin),1.);
 }
 `;
 export const shadowFragment=`#version 300 es
@@ -168,11 +186,13 @@ const shadowGLSL=`
 uniform highp sampler2DShadow terrainShadow;
 uniform mat3 shadowProjection;
 uniform int shadowReady;
+uniform vec3 shadowOrigin;
+uniform float shadowBias;
 float solarVisibility(vec3 p,float diffuse){
  if(shadowReady==0)return 1.;
- vec3 view=shadowProjection*p*.5+.5;
+ vec3 view=shadowProjection*(p-shadowOrigin)*.5+.5;
  if(any(lessThan(view,vec3(.003)))||any(greaterThan(view,vec3(.997))))return 1.;
- float bias=.00009+.00018*(1.-diffuse);
+ float bias=shadowBias*(1.+2.*(1.-diffuse));
  float visibility=texture(terrainShadow,vec3(view.xy,view.z-bias));
  vec2 edge=min(view.xy,1.-view.xy);
  return mix(1.,visibility,smoothstep(.007,.075,min(edge.x,edge.y)));
