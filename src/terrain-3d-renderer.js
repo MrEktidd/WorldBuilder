@@ -3,6 +3,8 @@ import {terrainFrame,meshGrid,estimateTarget} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
 import {PHOTO_UNIT} from './photo-materials.js';
+import {RELIEF_UNIT} from './relief-detail.js';
+import {WEATHER_UNIT} from './weather-map.js';
 import {bindEnvironment,environmentUniforms,worldSun,TEMPERATURE_UNIT} from './environment.js';
 import {SHADOW_UNIT,TerrainShadow,shadowFrame} from './terrain-shadow.js';
 const ORBIT_FADE_END=.42;
@@ -12,7 +14,7 @@ uniform sampler2D orbitColor;
 uniform float opacity;
 out vec4 frag;
 void main(){frag=vec4(texelFetch(orbitColor,ivec2(gl_FragCoord.xy),0).rgb,opacity);}`;
-const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,featureVolume:6,riverGrid:7,riverRecords:8,lakeLevels:9,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT};
+const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,riverGrid:7,riverRecords:8,lakeLevels:9,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT,reliefDetail:RELIEF_UNIT,weatherMap:WEATHER_UNIT};
 function program(gl,vs,fs){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
 const cameraVectors={terrainCenter:'center',terrainEast:'east',terrainNorth:'north',camForward:'forward',camRight:'right',camUp:'up',camEye:'eye'};
 const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect'];
@@ -42,7 +44,7 @@ export class TerrainRenderer{
   this.grids=new Map();
   this.lakeTex=gl.createTexture();
   const effects=['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask',
-   'shadowProjection','shadowReady',...environmentUniforms];
+   'shadowProjection','shadowReady','cloudSteps',...environmentUniforms];
   this.uniforms=uniformLocations(gl,this.mesh,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.skyUniforms=uniformLocations(gl,this.sky,[...effects,...cameraUniforms,...Object.keys(samplers)]);
   this.depthUniforms=uniformLocations(gl,this.depthProgram,[...effects,...cameraUniforms,...Object.keys(samplers)]);
@@ -55,12 +57,12 @@ export class TerrainRenderer{
  setSurface(s,fields){this.shadow.key=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n){if(this.grids.has(n))return this.grids.get(n);const gl=this.gl,{vertices,indices}=meshGrid(n),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(n,g);return g;}
  camera(view,tilt,bearing,blend){
-  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch);
+  const height=estimateTarget(this.surface,this.fields,view.yaw,view.pitch,false,this.globe.relief);
   // Crossfade with both cameras overhead, then tilt the terrain camera.
   const t=clamp((blend-ORBIT_FADE_END)/(1-ORBIT_FADE_END),0,1);
   const angle=t*t*(3-2*t);
   return terrainFrame(view,tilt*angle,bearing*angle,height,
-   (yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true));
+   (yaw,pitch)=>estimateTarget(this.surface,this.fields,yaw,pitch,true,this.globe.relief));
  }
  prepareOrbitLayer(w,h){
   const gl=this.gl;
@@ -85,10 +87,11 @@ export class TerrainRenderer{
   layer.w=w;layer.h=h;
   return layer;
  }
- bindScene(u,cam,options,sun,width,height,time){
+ bindScene(u,cam,options,sun,width,height,time,cloudSamples){
   const gl=this.gl;
   gl.uniform2f(u.resolution,width,height);
   gl.uniform1f(u.clock,time);
+  gl.uniform1i(u.cloudSteps,cloudSamples);
   for(const key of ['mode','clouds','atmosphere','sunlight','grid','rivers'])gl.uniform1i(u[key],Number(options[key]));
   bindEnvironment(gl,u,options,sun);
   bindCamera(gl,u,cam,width/height);
@@ -103,12 +106,13 @@ export class TerrainRenderer{
    try{this.globe.render(v,o,time,scale);}finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
   }
   const sun=worldSun(v,o),aspect=w/h;
+  const cloudSamples=quality==='performance'?6:moving?8:quality==='high'?23:16;
   const inDaylight=sun.reduce((sum,x,i)=>sum+x*cam.center[i],0)>.085;
   const projection=shadowFrame(cam,sun);
   const n=quality==='performance'?112:quality==='high'?248:moving?144:248;
   const grid=this.grid(n);
   const shadowSize=quality==='performance'?512:moving?768:1536;
-  const shadowKey=[v.yaw,v.pitch,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation].join(',');
+  const shadowKey=[v.yaw,v.pitch,cam.range,n,shadowSize,...sun,o.landforms,o.vegetation,Boolean(this.globe.relief.data)].join(',');
   gl.disable(gl.CULL_FACE);
   const shadowReady=o.sunlight&&o.shadows!==false&&inDaylight&&blend>=ORBIT_FADE_END&&
    this.shadow.draw(shadowSize,shadowKey,()=>{
@@ -127,7 +131,7 @@ export class TerrainRenderer{
   gl.depthFunc(gl.LEQUAL);
   gl.useProgram(this.mesh);
   const u=this.uniforms;
-  this.bindScene(u,cam,o,sun,w,h,time);
+  this.bindScene(u,cam,o,sun,w,h,time,cloudSamples);
   gl.uniform2f(u.rotation,v.yaw,v.pitch);
   gl.uniform1f(u.distance,v.distance);
   gl.uniform1i(u.photoMask,this.globe.photos.activeMask);
@@ -139,7 +143,7 @@ export class TerrainRenderer{
   gl.depthMask(false);
   gl.bindVertexArray(this.skyVAO);
   gl.useProgram(this.sky);
-  this.bindScene(this.skyUniforms,cam,o,sun,w,h,time);
+  this.bindScene(this.skyUniforms,cam,o,sun,w,h,time,cloudSamples);
   gl.drawArrays(gl.TRIANGLES,0,3);
   gl.depthMask(true);
   gl.disable(gl.DEPTH_TEST);

@@ -8,7 +8,7 @@ precision highp float;
 precision highp int;
 uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
 uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast,visualTemperature;
-uniform highp sampler3D detailVolume,featureVolume;
+uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
 uniform highp usampler2D riverGrid;
@@ -40,6 +40,11 @@ ${environmentGLSL}
 ${terrainGLSL}
 ${cloudGLSL}
 ${riverGLSL}
+vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
+ vec3 solar=normalize(sunWorld);
+ vec3 tangent=solar-normal*dot(normal,solar);
+ return length(tangent)>.001?normalize(tangent):normalize(-east+north);
+}
 void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){
  if(atmosphere==1&&halo>0.){
@@ -49,6 +54,11 @@ if(d<0.){
   vec3 air=mix(vec3(.035,.105,.28),vec3(.14,.39,.68),smoothstep(-.22,.85,facing));
   if(celestial==1&&sunlight==1)air=mix(vec3(.044,.028,.072),air,phase);
   col+=air*pow(clamp(halo/.025,0.,1.),2.4);
+ }
+ if(clouds==1&&mode==0&&halo>0.){
+  vec4 layer=orbitalCloud(world(origin),world(ray),distance+1.,normalize(sunWorld),clock,.0015,
+   sunlight==1?daylightAt(normalize(world(origin-ray*b))):1.);
+  col=col*(1.-layer.a)+layer.rgb;
  }
  frag=vec4(col,1);return;
 }
@@ -70,12 +80,12 @@ float groundRugged=0.,groundWet=0.;
 if(mode==0&&coverage>0.){
  Ground ground=groundAt(wn,t,elev,fp);groundRugged=ground.rugged;groundWet=ground.wet;
  vec3 east=normalize(vec3(wn.z+1e-6,0.,-wn.x)),north=normalize(cross(wn,east));
- vec3 direction=normalize(-east+north);
- float stepSize=max(.000095,fp*1.8);
+ vec3 direction=worldLightTangent(wn,east,north);
+ float stepSize=max(.00059,fp*1.9);
  float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
- float slope=dot(ground.slope,vec2(-.707,.707))+hs/(2.*stepSize);
+ float upSlope=dot(ground.slope,vec2(dot(direction,east),dot(direction,north)))+hs/(2.*stepSize);
  float strength=smoothstep(.10,.80,ground.rugged);
- float shade=clamp(1.-slope*(.0017+.0064*strength)-ground.shelter*.24,.57,1.42);
+ float shade=1.-(.19+.12*strength)*upSlope/(25.+abs(upSlope))-ground.shelter*.085;
  // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.
  float inland=smoothstep(.20,2.4,max(0.,shore));
  float textureDetail=materialDetail(wn,wn,ground,clamp(length(ground.slope)*.044,0.,1.),dx,dy,fp);
@@ -102,17 +112,8 @@ if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smo
 vec3 worldLight=normalize(sunWorld);
 float daylight=daylightAt(wn);
 float incidence=dot(wn,worldLight);
-if(clouds==1&&mode==0){
- vec3 eye=world(origin),worldRay=world(ray);
- float height=cloudHit(eye,worldRay);
- float groundDistance=-b-sqrt(d);
- if(sunlight==1&&distance<1.40)col*=cloudShade(wn,worldLight,fp,clock);
- if(height>0.&&height<groundDistance){
-  float density=cloudField(normalize(eye+worldRay*height),fp,clock);
-  col=mix(col,vec3(.85,.91,.95),density*.79);
- }
-}
-float lit=sunlight==1?.29+.86*smoothstep(-.30,.82,celestial==1?incidence:dot(n,light)):1.;
+if(clouds==1&&mode==0&&sunlight==1&&distance<1.40)col*=cloudShade(wn,worldLight,fp,clock);
+float lit=sunlight==1?.46+.68*smoothstep(-.35,.94,celestial==1?incidence:dot(n,light)):1.;
 col*=lit;
 if(sunlight==1&&celestial==1)col*=mix(vec3(.13,.19,.32),vec3(1.),daylight);
 float rim=pow(1.-max(dot(n,-ray),0.),3.5);
@@ -120,6 +121,10 @@ if(atmosphere==1){
  vec3 scatter=mix(vec3(.09,.31,.63),vec3(.23,.59,.86),max(0.,incidence));
  if(celestial==1&&sunlight==1)scatter*=.12+.88*daylight;
  col=mix(col,scatter,rim*.59);
+}
+if(clouds==1&&mode==0){
+ vec4 cloud=orbitalCloud(world(origin),world(ray),-b-sqrt(d),worldLight,clock,fp,sunlight==1?daylight:1.);
+ col=col*(1.-cloud.a)+cloud.rgb;
 }
 frag=vec4(col,1.);}
 `;

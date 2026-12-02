@@ -4,8 +4,9 @@ import {clamp} from './geo.js';
 export const MIN_TERRAIN_RANGE=.0012,MAX_RELIEF=.013;
 export const TERRAIN_START_RANGE=.036;
 const FULL_TERRAIN_RANGE=.018,rad=Math.PI/180;
-export const BASE_WEIGHT=.88,BROAD_WEIGHT=.65,MAX_CANOPY=.00026;
-export const MOUNTAIN_START=.105,MOUNTAIN_END=.59;
+export const BASE_WEIGHT=.88,BROAD_WEIGHT=.65,MAX_CANOPY=.00011;
+export const MOUNTAIN_START=.12,MOUNTAIN_END=.60;
+export const HILL_GAIN=.048,ALPINE_GAIN=.208;
 const HEIGHT_POWER=1.65;
 const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export const terrainHeightGLSL=`
@@ -71,7 +72,7 @@ function bilinear(u,v,w,h,read){
  return out;
 }
 
-export function estimateTarget(surface,fields,yaw,pitch,ceiling=false){
+export function estimateTarget(surface,fields,yaw,pitch,ceiling=false,detail=null){
  const u=((yaw/(2*Math.PI)+.5)%1+1)%1,v=clamp(.5-pitch/Math.PI,0,.999999);
  const {width,height,data}=surface;
  const land=bilinear(u,v,width,height,i=>data[i*4+2]===1?1:0);
@@ -97,8 +98,12 @@ export function estimateTarget(surface,fields,yaw,pitch,ceiling=false){
   }
  }
  const base=BASE_WEIGHT*(fine*(1-BROAD_WEIGHT)+(ceiling?Math.max(peak,broad/Math.max(1,coverage)):broad/Math.max(1,coverage))*BROAD_WEIGHT);
- const allowance=ceiling?.07+.20*smoothstep(MOUNTAIN_START,MOUNTAIN_END,base):0;
- const level=lake+(Math.max(lake,base+allowance)-lake)*(ceiling?Number(land>0):land);
+ const direction=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+ const [alpine,hills]=detail?.sample(direction)??[0,0];
+ const mountain=smoothstep(MOUNTAIN_START,MOUNTAIN_END,base);
+ const subcell=HILL_GAIN*hills*(1-mountain)+ALPINE_GAIN*alpine*mountain;
+ const allowance=ceiling?.012+.028*mountain:0;
+ const level=lake+(Math.max(lake,base+subcell+allowance)-lake)*(ceiling?Number(land>0):land);
  const extra=ceiling&&land>0?MAX_CANOPY:0;
  return Math.min(MAX_RELIEF+MAX_CANOPY,MAX_RELIEF*Math.pow(clamp(level,0,1),HEIGHT_POWER)+extra);
 }

@@ -1,11 +1,13 @@
-import {BASE_WEIGHT,BROAD_WEIGHT,MOUNTAIN_START,MOUNTAIN_END} from './terrain-camera.js';
+import {BASE_WEIGHT,BROAD_WEIGHT,MOUNTAIN_START,MOUNTAIN_END,HILL_GAIN,ALPINE_GAIN} from './terrain-camera.js';
+import {detailReliefGLSL} from './relief-detail.js';
 
-export const terrainGLSL=`// All detail bands are anchored in planetary space; no zoom-dependent reseeding.
+export const terrainNoiseGLSL=`// All detail bands are anchored in planetary space; no zoom-dependent reseeding.
 vec3 terrainFrame(vec3 p){return mat3(.36,.80,-.48,-.80,.52,.30,.48,.30,.82)*p;}
 vec4 noiseVolumeAt(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return textureLod(detailVolume,(i+f+.5)/64.,0.);}
 vec4 band(vec3 p,float frequency,float fp){float fade=smoothstep(.22,.82,frequency*fp);if(fade>=.999)return vec4(.5);return mix(noiseVolumeAt(terrainFrame(p)*frequency),vec4(.5),fade);}
-vec4 featureBand(vec3 p,float frequency,float fp){float fade=smoothstep(.12,.48,frequency*fp);if(fade>=.999)return vec4(.23,.55,.5,.44);return mix(textureLod(featureVolume,terrainFrame(p)*(frequency/8.),0.),vec4(.23,.55,.5,.44),fade);}
-float ridge(float v){return 1.-abs(2.*v-1.);}
+`;
+
+export const terrainGLSL=`${terrainNoiseGLSL}
 float shoreDistance(vec2 t){return (textureLod(visualCoast,t,0.).r*2.-1.)*32.;}
 float shoreUnits(vec2 t){return shoreDistance(t)*4096./float(textureSize(surface,0).x);}
 // Perturb the source sampling coordinates once. The same coordinates determine
@@ -27,13 +29,7 @@ vec2 naturalShoreUV(vec3 p,vec2 t,float fp,float sourceShore){
  return t+offset*influence*amplitude/sz;
 }
 struct ReliefShape{float height;float crest;float valley;};
-float crestProfile(float value){
- float centered=(value-.5)*2.;
- return exp(-6.9*centered*centered);
-}
-float ridgeBand(float value,float freq,float fp){
- return mix(crestProfile(value),.42,smoothstep(.22,.82,freq*fp));
-}
+${detailReliefGLSL}
 float landscapeBase(vec2 t,float fallback){
  vec4 fine=textureLod(visualHeight,t,0.),broad=textureLod(visualHeight,t,1.35);
  float local=fine.a>.008?fine.r/fine.a:fallback;
@@ -42,44 +38,24 @@ float landscapeBase(vec2 t,float fallback){
 float mountainStrength(float elevation){return smoothstep(${MOUNTAIN_START},${MOUNTAIN_END},elevation);}
 
 ReliefShape shapeAt(vec3 p,float fp,float mountain){
- // Large folds organize slopes into chains. Their finer ridges follow the
- // same warped axes, with opposing drainages between the spurs.
- vec4 warp=band(p,22.,fp);
- vec3 q=p+(warp.rgb-.5)*.027;
- vec3 axis=normalize(vec3(.46,.32,.81)+(warp.gbr-.5)*.82);
- vec3 aligned=q-axis*dot(q,axis)*.63;
- vec4 fold=band(aligned,63.,fp);
- vec3 branch=aligned+(fold.bga-.5)*.012;
- vec4 spur=band(branch,191.,fp);
- vec3 detail=branch+(spur.gbr-.5)*.0035;
- vec4 ravines=band(detail,487.,fp),ribs=band(detail+vec3(.03,.06,.09),1237.,fp);
- vec4 fine=band(q+vec3(.11,.03,.07),2963.,fp);
-
- float divide=ridgeBand(fold.r,63.,fp),buttress=ridgeBand(spur.g,191.,fp);
- float spurCrest=ridgeBand(ravines.r,487.,fp);
- float tier=smoothstep(.21,.85,divide);
- float basin=(1.-divide)*(.37+.63*(1.-buttress));
- float gully=ridgeBand(ravines.g,487.,fp)*(1.-.74*spurCrest)*(.26+.74*buttress);
- float incision=clamp(basin*.73+gully*.47,0.,1.);
- float alpine=.195*(divide-.49)+.104*(buttress-.48)*(.37+.63*tier)
-    +.039*(spurCrest-.48)*(.39+.61*buttress)-.112*incision
-    +.015*(ridgeBand(ribs.r,1237.,fp)-.48)*(.44+.56*spurCrest)
-    +.006*(fine.a-.5);
- // A lower-frequency succession of rounded hills extends past the range.
- float rolling=(warp.r-.5)*.032+(fold.b-.5)*.064+(spur.a-.5)*.031+(ravines.b-.5)*.009;
- float relief=mix(rolling,alpine,mountain);
- return ReliefShape(clamp(relief,-.25,.27),.56*divide+.30*buttress+.14*spurCrest,incision);
+ // The source landscape sets where mountains occur. The shared elevation
+ // atlas supplies ridge profiles and valleys within that broad shape.
+ vec2 detail=reliefFromAtlas(p,fp);
+ float crest=smoothstep(.02,.77,detail.r);
+ float valley=smoothstep(-.03,.71,-detail.r);
+ float height=mix(detail.g*${HILL_GAIN},detail.r*${ALPINE_GAIN},mountain);
+ return ReliefShape(height,crest,valley);
 }
 
 float forestCoverage(vec3 p,float height,float climateForest,float grade,float fp){
- if(vegetation==0||climateForest<.07)return 0.;
- vec4 region=band(p,91.,fp);
- vec3 warp=p+(region.rgb-.5)*.0045;
- vec4 stand=band(warp,349.,fp),edge=band(warp,1133.,fp);
- float suit=1.08*climateForest+.97*(region.g-.5)+.86*(stand.b-.5)+.40*(edge.r-.5);
- float treeLine=.50-.16*abs(p.y)+.10*(region.r-.5);
- return smoothstep(.49,.86,suit)*(1.-smoothstep(treeLine-.13,treeLine+.067,height))
-  *(1.-smoothstep(.46,.56,height))*(1.-smoothstep(.28,.68,grade))*(1.-.86*smoothstep(.52,.73,.67*stand.r+.33*region.r));
+ if(vegetation==0||climateForest<.10)return 0.;
+ vec4 region=band(p,52.,fp);
+ vec3 warp=p+(region.rgb-.5)*.0038;
+ vec4 stand=band(warp,221.,fp),edge=band(warp,853.,fp);
+ float suit=.99*climateForest+.78*(region.g-.5)+1.05*(stand.b-.5)+.24*(edge.r-.5);
+ float treeLine=.55-.23*abs(p.y)+.06*(region.r-.5);
+ return smoothstep(.49,.78,suit)*(1.-smoothstep(treeLine-.16,treeLine+.025,height))
+  *(1.-smoothstep(.32,.70,grade))*(1.-.95*smoothstep(.495,.685,.76*stand.r+.24*region.r));
 }
 struct Ground{
  vec3 color;
@@ -89,6 +65,7 @@ struct Ground{
  float dry;
  float rock;
  float forest;
+ float coolForest;
  float snow;
  float shelter;
  vec2 slope;
@@ -110,26 +87,23 @@ Ground groundAt(vec3 p,vec2 t,float sourceHeight,float fp){
  vec4 district=band(warped,421.,fp),detailPatch=band(warped,1531.,fp),grain=band(p,5939.,fp);
  vec4 fine=band(p,21973.,fp);
 
- // Canopy carpets share the geometry's stand mask. Fine lobes shade the
- // canopy as a surface and fade into the same stand color from orbit.
- float forest=forestCoverage(p,h,climate.r,length(slope)*.028,fp);
- float meadow=smoothstep(.23,.76,.49*district.g+.30*detailPatch.g+.21*grain.b);
- vec3 grass=biome*mix(vec3(.94,1.04,.86),vec3(1.43,1.37,.88),meadow);
+ // Forest cover works at stand scale. Aerial photographs supply the
+ // close canopy texture without drawing or shading individual meshes.
+ float forest=forestCoverage(p,h,climate.r,length(slope)*.027,fp);
+ float meadow=smoothstep(.27,.73,.45*district.g+.35*detailPatch.g+.20*grain.b);
+ vec3 grass=biome*mix(vec3(1.06,1.04,.91),vec3(1.43,1.32,.95),meadow);
  grass=mix(grass,vec3(.49,.44,.245),climateNoise.b*dry*.45);
- grass*=.91+.19*grain.g+.087*(fine.r-.5);
+ grass*=.94+.13*grain.g+.07*(fine.r-.5);
+ float cool=clamp(abs(p.y)*.73+climate.r*.18-wet*.30,0.,1.);
+ float canopy=.56;
  vec3 ground=grass;
- float canopy=0.;
  if(forest>.001){
-  vec4 lobes=featureBand(warped,2640.,fp),crown=featureBand(p+vec3(.04,.09,.03),10570.,fp);
-  float lobeDetail=1.-smoothstep(.12,.48,2640.*fp),crownDetail=1.-smoothstep(.12,.48,10570.*fp);
-  canopy=mix(.54,lobes.g,lobeDetail);
-  float gaps=mix(.2,1.-smoothstep(.027,.19,lobes.a),lobeDetail);
-  vec3 low=mix(vec3(.056,.144,.073),vec3(.065,.141,.113),clamp(wet*.64+abs(p.y)*.54,0.,1.));
-  vec3 high=mix(vec3(.322,.391,.150),vec3(.167,.324,.205),clamp(wet*.67+abs(p.y)*.58,0.,1.));
-  vec3 woods=mix(low,high,smoothstep(.25,.81,.45*canopy+.31*district.g+.24*detailPatch.b));
-  woods*=.82+.38*canopy-.26*gaps;
-  woods*=mix(1.,.78+.50*crown.g+.24*(crown.b-.5),crownDetail*.93);
-  ground=mix(grass,woods,forest*.97);
+  canopy=.36+.37*detailPatch.r+.27*grain.b;
+  vec3 shaded=mix(vec3(.116,.190,.094),vec3(.081,.151,.112),cool);
+  vec3 sunlit=mix(vec3(.322,.381,.169),vec3(.22,.321,.198),cool);
+  vec3 woods=mix(shaded,sunlit,smoothstep(.26,.73,.66*district.g+.21*detailPatch.b+.13*canopy));
+  woods*=.88+.29*canopy;
+  ground=mix(grass,woods,forest*.96);
  }
 
  float marsh=smoothstep(.31,.68,.56*district.a+.27*detailPatch.a+.17*grain.g);
@@ -146,18 +120,14 @@ Ground groundAt(vec3 p,vec2 t,float sourceHeight,float fp){
  sand*=.97+.19*dune+.07*ripple+.13*(grain.g-.5);
  ground=mix(ground,sand,dry*.91);
 
- // High slopes expose bedrock, with angular strata and debris in gullies.
- float slopeExposure=length(slope)*.009;
- float exposed=smoothstep(.22,.67,h+shape.crest*.15+slopeExposure-.045*shape.valley);
- float rock=exposed*(.44+.56*mountain);
- float bedding=dot(p,vec3(.44,.80,.27))*1720.+h*43.+district.r*3.0+region.g*4.;
- float stratum=(sin(bedding)+.45*sin(bedding*2.71))*(1.-smoothstep(.20,.80,2580.*fp));
- float talus=smoothstep(.25,.70,.45*district.r+.38*detailPatch.g+.17*grain.r);
- vec3 stone=mix(vec3(.192,.208,.226),vec3(.57,.489,.393),talus);
- stone=mix(stone,biome*.73,.16);
- stone=geologyTint(p,stone);
- stone*=.96+.17*stratum+.24*(detailPatch.r-.5)+.22*(grain.b-.5)+.13*(fine.g-.5);
- stone*=1.-.20*smoothstep(.32,.78,shape.valley);
+ // Bedrock follows broad exposure and mineral variation. The surface
+ // luminance comes from photography and lighting instead of height bands.
+ float exposed=smoothstep(.27,.71,h+shape.crest*.075+length(slope)*.009);
+ float rock=exposed*(.40+.60*mountain);
+ float talus=smoothstep(.28,.68,.62*district.r+.38*detailPatch.g);
+ vec3 stone=mix(vec3(.238,.258,.283),vec3(.60,.543,.467),talus);
+ stone=geologyTint(p,mix(stone,biome*.76,.1));
+ stone*=.93+.16*detailPatch.r+.12*(grain.b-.5);
  ground=mix(ground,stone,rock);
  if(landforms==1){
   float salt=dry*(1.-smoothstep(.038,.105,h))*(1.-smoothstep(1.,6.,length(slope)));
@@ -168,20 +138,19 @@ Ground groundAt(vec3 p,vec2 t,float sourceHeight,float fp){
 
  vec2 temperature=textureLod(visualTemperature,t,0.).rg;
  float degrees=temperature.r/max(temperature.g,.001)*255.-81.;
- float climateLine=mix(.38,.81,smoothstep(-13.,25.,degrees));
- float snowLine=mix(.745-abs(p.y)*.32,climateLine,smoothstep(.16,.67,temperature.g))+(climateNoise.g-.5)*.085;
+ float climateLine=mix(.46,.85,smoothstep(-13.,25.,degrees));
+ float snowLine=mix(.81-abs(p.y)*.34,climateLine,smoothstep(.16,.67,temperature.g))+(climateNoise.g-.5)*.085;
  // Wind strips exposed crests and leaves snow in sheltered channels.
- float drift=(detailPatch.g-.5)*.043+(grain.a-.5)*.020;
- float snow=smoothstep(snowLine-.035,snowLine+.042,h+.13*shape.valley-.040*shape.crest+drift);
+ float drift=(district.g-.5)*.043+(detailPatch.a-.5)*.012;
+ float snow=smoothstep(snowLine-.046,snowLine+.059,mix(broad,h,.59)+.058*shape.valley-.026*shape.crest+drift);
  snow=max(snow,(1.-smoothstep(-24.,-11.,degrees))*smoothstep(.27,.83,temperature.g)*smoothstep(.15,.32,h));
  snow=max(snow,ice*.94);
- float snowWind=sin(dot(p,vec3(.63,.20,.75))*7900.+detailPatch.b*3.)*(1.-smoothstep(.22,.82,7900.*fp));
  vec3 snowColor=mix(vec3(.58,.69,.79),vec3(.96,.974,.955),.62+.36*talus);
- snowColor*=.94+.061*snowWind+.14*grain.b+.065*(fine.r-.5);
+ snowColor*=.91+.09*grain.b+.042*(fine.r-.5);
  ground=mix(ground,snowColor,snow);
 
  float shelter=clamp(shape.valley*mountain*.63+forest*(1.-canopy)*.25,0.,1.);
- return Ground(ground,h,mountain,wet,dry,rock,forest,snow,shelter,slope);
+ return Ground(ground,h,mountain,wet,dry,rock,forest,cool,snow,shelter,slope);
 }
 
 // Two footprints sample the same locally bundled photos, with a rotated detail
@@ -212,6 +181,12 @@ float materialDetail(vec3 p,vec3 normal,Ground g,float slope,vec3 dpdx,vec3 dpdy
  float dry=g.dry*(1.-mineral)*(1.-g.snow);
  float turf=(1.-g.dry)*(1.-mineral)*(1.-g.snow)*(1.-g.wet*.55)*(1.-g.forest*.94);
  float value=0.;
+ float woodland=g.forest*(1.-g.snow)*(1.-mineral);
+ float evergreen=smoothstep(.16,.54,g.coolForest);
+ if((photoMask&32)!=0&&woodland*(1.-evergreen)>.025)
+  value+=photoSample(q,dx,dy,axis,5.,610.)*woodland*(1.-evergreen)*1.42;
+ if((photoMask&64)!=0&&woodland*evergreen>.025)
+  value+=photoSample(q,dx,dy,axis,6.,710.)*woodland*evergreen*1.34;
  if((photoMask&1)!=0&&turf>.025)value+=photoSample(q,dx,dy,axis,0.,153.)*turf*.66;
  if((photoMask&2)!=0&&mineral*(1.-face)>.025)value+=photoSample(q,dx,dy,axis,1.,124.)*mineral*(1.-face)*1.08;
  if((photoMask&4)!=0&&dry>.025)value+=photoSample(q,dx,dy,axis,2.,173.)*dry*.92;

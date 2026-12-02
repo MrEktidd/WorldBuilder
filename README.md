@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.61
+# WorldBuilder — Alpha 0.1.62
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -86,3 +86,11 @@ Adaptive and Performance modes reduce the mesh or tree budget during navigation.
 Forests render as connected stands with clearings and a treeline. Canopy thickness is part of the surface mesh and close views show crown texture across each stand. The **Forest canopy** switch is in **Environment**.
 
 The 3D heightfield follows smoothed source elevations, with procedural folds, spurs, gullies and low hills. Steeper coastal slopes form rock faces. Two new CC0 photographic layers add detail to cliff faces and alpine snow. Rock texture follows the orientation of the slope, and snow reaches farther into sheltered channels. The rendered landscape can differ from the source cells. The Elevation and Biomes views, inspector, and river editor still use the imported geography.
+
+## 0.1.62 — Terrain from measured relief
+
+Satellite and 3D now share an elevation detail atlas derived from USGS digital elevation models. Source elevations place broad mountain belts and lowlands. The atlas adds ridges, foothills and drainage shapes within them. The mesh filters fine elevation at distance, and the orbital view shades broad slopes without contour color bands. The atlas is visual detail for fictional worlds, with the source elevations still available through the map inspector.
+
+Aerial conifer and broadleaf canopy photographs add close detail to procedural forest stands. The forest mask follows biomes, slopes and elevation. Clearings and treelines change across a region. Observed weather fronts from NASA’s Blue Marble form the cloud coverage. From orbit the cloud map shows coherent fronts and bands. In 3D it drives a drifting cloud volume with depth, sunlight filtering, and ground shadows. The number of volume samples drops during navigation and in Performance mode.
+
+The [material credits](docs/materials.md) list data sources and the recipe for regenerating the elevation atlas.

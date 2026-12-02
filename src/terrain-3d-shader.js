@@ -1,6 +1,6 @@
 import {fragment} from './shader.js';
 import {terrainHeightGLSL,MAX_CANOPY} from './terrain-camera.js';
-import {terrainGLSL} from './terrain-shader.js';
+import {terrainNoiseGLSL} from './terrain-shader.js';
 import {cloudGLSL} from './environment-shader.js';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
 const common=fragment.slice(0,fragment.lastIndexOf('void main(){'));
@@ -18,7 +18,7 @@ vec4 cameraProject(vec3 p){
  return vec4(dot(relative,camRight)/(.48*meshAspect),dot(relative,camUp)/.48,
  ((farClip+nearClip)/(farClip-nearClip))*z-2.*farClip*nearClip/(farClip-nearClip),z);
 }
-float displacement(vec3 p,vec2 t){
+float displacement(vec3 p,vec2 t,float footprint){
  float source=shoreDistance(t);
  vec2 q=naturalShoreUV(p,t,.000018,source);
  float lake=textureLod(lakeLevels,q,0.).r;
@@ -28,7 +28,7 @@ float displacement(vec3 p,vec2 t){
  float land=smoothstep(.45,.94,landAt(q));
  if(land<=0.)return waterHeight;
  float base=landscapeBase(t,0.);
- ReliefShape relief=shapeAt(p,.000042,mountainStrength(base));
+ ReliefShape relief=shapeAt(p,footprint,mountainStrength(base));
  float level=clamp(base+relief.height,0.,1.);
  float cliff=landforms==1?smoothstep(.10,.44,base)*(.48+.52*relief.crest):0.;
  float highBank=smoothstep(.06,mix(2.75,.79,cliff),shore)*land;
@@ -36,8 +36,8 @@ float displacement(vec3 p,vec2 t){
  if(vegetation==1&&shore>.15&&level<.56){
   vec4 e=textureLod(visualHeight,t,0.);
   float density=textureLod(visualClimate,t,0.).r/max(textureLod(visualColor,t,0.).a,.008);
-  float cover=forestCoverage(p,level,density,length(e.gb-.5)*.896,.000042);
-  float swell=.51+.49*band(p,1327.,.000042).b;
+  float cover=forestCoverage(p,level,density,length(e.gb-.5)*.864,footprint);
+  float swell=.69+.31*band(p,973.,footprint).b;
   canopy=${MAX_CANOPY}*cover*swell*smoothstep(.15,.64,shore);
  }
  // Lakes use a flat shared datum. Worn high banks rise steeply from it.
@@ -45,9 +45,14 @@ float displacement(vec3 p,vec2 t){
 }
 `;
 const vertexShared=common.replace('out vec4 frag;','')+cameraGLSL+`
-vec3 positionAt(vec2 q){
+float terrainFootprint(vec2 q){
+ // Widen the elevation filter as the mesh spacing grows. This keeps distant
+ // ridges free of isolated spikes without erasing relief at the camera.
+ return max(.000055,.007*patchSpan*pow(max(abs(q.x),abs(q.y))/patchSpan,.55));
+}
+vec3 positionAt(vec2 q,float footprint){
  vec3 unit=normalize(fromLocal(vec3(q,1.)));
- float h=displacement(unit,uv(unit));
+ float h=displacement(unit,uv(unit),footprint);
  float r=(1.+h)*inversesqrt(1.+dot(q,q));
  return vec3(q*r,r-1.);
 }
@@ -62,10 +67,11 @@ out vec3 vNormal;
 out float vCloudShade;
 void main(){
  vec2 q=patchCoordinate();
- vPosition=positionAt(q);
- float stepSize=.00017;
- vec3 dx=positionAt(q+vec2(stepSize,0.))-vPosition;
- vec3 dy=positionAt(q+vec2(0.,stepSize))-vPosition;
+ float footprint=terrainFootprint(q);
+ vPosition=positionAt(q,footprint);
+ float stepSize=max(.000145,footprint*.50);
+ vec3 dx=positionAt(q+vec2(stepSize,0.),footprint)-vPosition;
+ vec3 dy=positionAt(q+vec2(0.,stepSize),footprint)-vPosition;
  vNormal=normalize(cross(dx,dy));
  vec3 worldPosition=fromLocal(vPosition+vec3(0.,0.,1.));
  vec3 worldLight=normalize(sunWorld);
@@ -76,7 +82,10 @@ void main(){
 `;
 export const shadowVertex=vertexShared+meshPosition+`
 uniform mat3 shadowProjection;
-void main(){gl_Position=vec4(shadowProjection*positionAt(patchCoordinate()),1.);}
+void main(){
+ vec2 q=patchCoordinate();
+ gl_Position=vec4(shadowProjection*positionAt(q,terrainFootprint(q)),1.);
+}
 `;
 export const shadowFragment=`#version 300 es
 precision highp float;
@@ -102,7 +111,7 @@ vec3 skyColor(vec3 direction,vec3 light,float day){
  float horizon=pow(1.-clamp(direction.z,0.,1.),3.2);
  float sun=max(0.,dot(direction,light));
  float twilight=1.-smoothstep(.03,.37,abs(light.z));
- vec3 scatter=mix(vec3(.104,.316,.60),vec3(.66,.79,.864),horizon);
+ vec3 scatter=mix(vec3(.095,.295,.59),vec3(.64,.762,.849),horizon);
  scatter+=vec3(.30,.158,.058)*pow(sun,8.)+vec3(.36,.25,.13)*pow(sun,110.);
  scatter+=vec3(.24,.083,.026)*pow(sun,2.)*horizon*twilight;
  return mix(vec3(.013,.023,.062)+horizon*vec3(.052,.071,.105),min(scatter,1.),day);
@@ -162,19 +171,18 @@ void main(){
   float inland=smoothstep(.15,2.3,max(0.,shore));
   shelter=g.shelter;
   float cliff=smoothstep(.065,.37,slope)*inland+float(landforms)*smoothstep(.038,.20,g.height)*(1.-smoothstep(.3,2.,shore))*.65;
-  float exposure=clamp(cliff,0.,1.)*(1.-g.snow*.91);
-  vec4 strata=band(unit,971.,fp);
-  float seams=sin(dot(unit,vec3(.40,.85,.29))*3460.+strata.g*5.0);
-  seams*=1.-smoothstep(.19,.79,3460.*fp);
-  vec3 cliffTint=geologyTint(unit,mix(vec3(.20,.24,.265),vec3(.55,.47,.36),strata.r));
-  cliffTint*=.96+.22*seams+.19*(strata.b-.5);
+  // Steep exposed faces retain less snow than the surrounding catchments.
+  g.snow*=1.-.87*smoothstep(.14,.53,slope)*inland;
+  float exposure=clamp(cliff,0.,1.)*(1.-g.snow*.77);
+  vec4 mineral=band(unit,618.,fp);
+  vec3 cliffTint=geologyTint(unit,mix(vec3(.23,.25,.29),vec3(.55,.485,.40),mineral.r));
   g.rock=max(g.rock,exposure);
   g.forest*=1.-exposure;
   g.color=mix(g.color,cliffTint,exposure*.83);
   float diffuse=max(0.,dot(normal,light));
   float canopyOcclusion=vegetation==1?g.forest*.16:0.;
   float skyExposure=clamp(.72+.28*dot(normal,radial)-float(occlusion)*(g.shelter*.57+canopyOcclusion+cavity*.28*inland),.30,1.);
-  vec3 ambient=mix(vec3(.065,.102,.19),vec3(.52,.60,.70),day)*skyExposure;
+  vec3 ambient=mix(vec3(.065,.102,.19),vec3(.53,.59,.665),day)*skyExposure;
   vec3 shade=ambient+vec3(1.11,.99,.79)*diffuse*.99*mix(.18,1.,shadow)*shadeCloud*day;
   float photo=materialDetail(worldPosition,normalize(fromLocal(normal)),g,slope,surfaceDx,surfaceDy,fp);
   land=g.color*photo;
@@ -204,14 +212,10 @@ void main(){
  float range=length(vPosition-camEye);
  float altitude=max(0.,length(vec3(vPosition.xy,1.+vPosition.z))-1.);
  if(atmosphere==1)color=mix(color,aerialColor(ray,light,day),aerialAmount(range,altitude,shelter));
- if(clouds==1&&max(length(worldPosition),length(camEye+vec3(0.,0.,1.)))>CLOUD_RADIUS){
-  vec3 origin=fromLocal(camEye+vec3(0.,0.,1.));
-  vec3 direction=fromLocal(ray);
-  float hit=cloudHit(origin,direction);
-  if(hit>0.&&hit<range){
-   float mist=cloudField(normalize(origin+direction*hit),max(fp,.0003),clock);
-   color=mix(color,vec3(.88,.925,.97)*mix(.18,1.,day),mist*.75);
-  }
+ if(clouds==1&&max(length(worldPosition),length(camEye+vec3(0.,0.,1.)))>CLOUD_BASE){
+  vec4 cloud=cloudVolume(fromLocal(camEye+vec3(0.,0.,1.)),fromLocal(ray),range,
+   normalize(sunWorld),clock,max(fp,.00011),day,cloudJitter(gl_FragCoord.xy));
+  color=color*(1.-cloud.a)+cloud.rgb;
  }
  frag=vec4(clamp(color,0.,1.),1.);
 }
@@ -225,9 +229,9 @@ uniform vec3 camForward,camRight,camUp,camEye;
 uniform vec3 terrainCenter,terrainEast,terrainNorth,sunWorld;
 uniform int atmosphere,clouds,fog,celestial,sunlight;
 uniform float clock;
-uniform highp sampler3D detailVolume,featureVolume;
+uniform highp sampler3D detailVolume;
 out vec4 frag;
-${terrainGLSL.slice(0,terrainGLSL.indexOf('float ridge('))}
+${terrainNoiseGLSL}
 ${cloudGLSL}
 ${skyGLSL}
 vec3 fromLocal(vec3 p){return p.x*terrainEast+p.y*terrainNorth+p.z*terrainCenter;}
@@ -238,15 +242,9 @@ void main(){
  float day=celestial==1&&sunlight==1?smoothstep(-.13,.19,light.z):1.;
  vec3 color=atmosphere==1?skyColor(ray,light,day):vec3(.018,.027,.046);
  if(clouds==1){
-  vec3 origin=fromLocal(camEye+vec3(0.,0.,1.)),direction=fromLocal(ray);
-  float hit=cloudHit(origin,direction);
-  if(hit>0.&&hit<.75){
-   vec3 position=normalize(origin+direction*hit);
-   float cover=cloudField(position,.00048+hit*.006,clock);
-   float edge=cloudField(normalize(position+normalize(sunWorld)*.003),.0007+hit*.006,clock);
-   vec3 cloud=mix(vec3(.49,.61,.73),vec3(.97,.93,.855),clamp(.70+(cover-edge)*2.,0.,1.));
-   color=mix(color,cloud*mix(.16,1.,day),cover*.90*(1.-smoothstep(.14,.72,hit)));
-  }
+  vec4 cloud=cloudVolume(fromLocal(camEye+vec3(0.,0.,1.)),fromLocal(ray),.75,
+   normalize(sunWorld),clock,.00021,day,cloudJitter(gl_FragCoord.xy));
+  color=color*(1.-cloud.a)+cloud.rgb;
  }
  frag=vec4(color,1.);
 }`;

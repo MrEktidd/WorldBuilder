@@ -23,27 +23,118 @@ vec3 geologyTint(vec3 p,vec3 rock){
 }
 `;
 
-// Depends on the shared, footprint-filtered spherical noise band.
+// A bounded volume between two spherical shells. The density, light and
+// shadow functions share the same weather field in orbit and on the ground.
 export const cloudGLSL=`
-const float CLOUD_RADIUS=1.016;
-vec3 cloudDrift(float time){return vec3(time*.00011,0.,time*.000078);}
-float cloudField(vec3 p,float fp,float time){
- vec3 q=p+cloudDrift(time);
- vec4 a=band(q,19.,fp);
- q+=(a.rgb-.5)*.017;
- float body=band(q,42.,fp).g*.52+band(q,121.,fp).r*.32+band(q,319.,fp).b*.16;
- return smoothstep(.52,.69,body+.075*(a.b-.5));
+uniform int cloudSteps;
+uniform sampler2D weatherMap;
+const float CLOUD_BASE=1.0076;
+const float CLOUD_TOP=1.0178;
+
+float cloudJitter(vec2 pixel){
+ vec3 p=fract(vec3(pixel.xyx)*vec3(.1031,.1039,.0973));
+ p+=dot(p,p.yzx+19.19);
+ return fract((p.x+p.y)*p.z)-.5;
 }
-float cloudHit(vec3 origin,vec3 ray){
- float b=dot(origin,ray);
- float d=b*b-dot(origin,origin)+CLOUD_RADIUS*CLOUD_RADIUS;
- if(d<0.)return -1.;
- float nearHit=-b-sqrt(d);
- return nearHit>0.?nearHit:-b+sqrt(d);
+vec3 cloudDrift(float time){return vec3(time*.000074,0.,time*.000041);}
+
+float cloudWeather(vec3 direction,float footprint,float time){
+ float y=acos(clamp(direction.y,-1.,1.))/3.14159265;
+ float u=atan(direction.x,direction.z)/6.2831853+.5;
+ // Latitude-dependent drift gently shears the fronts without re-seeding them.
+ float wind=.000012+.000008*cos((y-.5)*12.);
+ vec2 st=vec2(u+.153-time*wind,y);
+ float lod=clamp(log2(max(1.,footprint*410.)),0.,9.);
+ return textureLod(weatherMap,st,lod).r;
 }
+vec2 sphereInterval(vec3 eye,vec3 ray,float radius){
+ float b=dot(eye,ray),d=b*b-dot(eye,eye)+radius*radius;
+ if(d<0.)return vec2(1.,-1.);
+ return vec2(-b-sqrt(d),-b+sqrt(d));
+}
+
+float cloudDensity(vec3 position,float height,float coverage,float footprint,float time){
+ vec3 p=position+cloudDrift(time);
+ vec4 coarse=band(p*1.07,175.,footprint);
+ float body=smoothstep(.075,.84,coverage);
+ float base=.11*coarse.a;
+ float cap=mix(.35,.97,body)*(.91+.13*coarse.b);
+ float profile=smoothstep(base,base+.19,height)*(1.-smoothstep(cap-.27,cap,height));
+ float grain=band(p+(coarse.rgb-.5)*.0015,590.,footprint).r;
+ return body*profile*(.67+.56*coarse.r+.13*grain);
+}
+
+vec4 orbitalCloud(vec3 eye,vec3 ray,float limit,vec3 light,float time,float footprint,float day){
+ vec2 layer=sphereInterval(eye,ray,mix(CLOUD_BASE,CLOUD_TOP,.52));
+ float hit=layer.x>0.?layer.x:layer.y;
+ if(hit<=0.||hit>=limit)return vec4(0.);
+ vec3 direction=normalize(eye+ray*hit);
+ float cover=cloudWeather(direction,footprint,time);
+ float nearLight=cloudWeather(normalize(direction+light*.007),footprint,time);
+ float thickness=smoothstep(.025,.91,cover);
+ float shading=clamp(.62+.22*cover+1.4*(cover-nearLight),.41,1.);
+ float edge=sqrt(max(.07,abs(dot(direction,ray))));
+ float opacity=1.-exp(-thickness*1.46/edge);
+ vec3 cloud=mix(vec3(.112,.155,.225),vec3(.94,.971,1.)*shading,day);
+ return vec4(cloud*opacity,opacity);
+}
+
+// RGB is accumulated light. Alpha is the optical opacity along the ray.
+vec4 cloudVolume(vec3 eye,vec3 ray,float limit,vec3 light,float time,float footprint,float day,float jitter){
+ vec2 outer=sphereInterval(eye,ray,CLOUD_TOP);
+ float entry=max(0.,outer.x);
+ // Use the same sample intervals for sky and terrain. A nearer surface
+ // truncates the last interval without moving the cloud samples in front.
+ float exit=min(.145,outer.y);
+ float visibleEnd=min(limit,exit);
+ if(visibleEnd<=entry||entry>.90)return vec4(0.);
+ vec2 hollow=sphereInterval(eye,ray,CLOUD_BASE);
+ vec2 inner=vec2(max(entry,hollow.x),min(exit,hollow.y));
+ float gap=max(0.,inner.y-inner.x);
+ float air=exit-entry-gap;
+ float visibleAir=visibleEnd-entry-clamp(visibleEnd-inner.x,0.,gap);
+ if(visibleAir<=.00001)return vec4(0.);
+
+ int count=clamp(cloudSteps,5,24);
+ float stepSize=air/float(count),remaining=1.;
+ float forward=max(0.,dot(ray,light));
+ float silver=pow(forward,9.)*.28+pow(forward,35.)*.16;
+ vec3 total=vec3(0.);
+ for(int i=0;i<24;i++){
+  float start=float(i)*stepSize;
+  if(i>=count||start>=visibleAir||remaining<.018)break;
+  float march=min(stepSize,visibleAir-start);
+  float t=entry+start+(.5+jitter*.14)*march;
+  if(gap>0.&&t>inner.x)t+=gap;
+  vec3 p=eye+ray*t;
+  float r=length(p);
+  float height=clamp((r-CLOUD_BASE)/(CLOUD_TOP-CLOUD_BASE),0.,1.);
+  float fp=max(max(footprint,.00012+t*.004),stepSize*.49);
+  float coverage=cloudWeather(p/r,fp,time);
+  if(coverage<.078)continue;
+  float density=cloudDensity(p,height,coverage,fp,time);
+  if(density<.005)continue;
+  float litHeight=clamp(height+dot(p/r,light)*.16,0.,1.);
+  float lightDensity=cloudDensity(p+light*.0021,litHeight,coverage,fp,time);
+  float aerialFade=1.-smoothstep(.034,.126,t);
+  float opacity=1.-exp(-density*smoothstep(.001,.008,t)*march*330.*aerialFade);
+  float sunlight=clamp(.22+height*.48+(density-lightDensity)*2.,0.,1.);
+  vec3 blue=vec3(.43,.54,.68),white=vec3(.985,.971,.947);
+  vec3 cloud=mix(blue,white,sunlight);
+  cloud+=vec3(.46,.37,.28)*silver*(1.-lightDensity);
+  cloud=mix(vec3(.092,.118,.177),cloud,day);
+  total+=remaining*opacity*cloud;
+  remaining*=1.-opacity;
+ }
+ return vec4(total,1.-remaining);
+}
+
 float cloudShade(vec3 position,vec3 light,float fp,float time){
- float reach=cloudHit(position,light);
- if(reach<=0.||reach>.18)return 1.;
- return 1.-.58*cloudField(normalize(position+light*reach),max(fp,.00058),time);
+ vec2 nearLayer=sphereInterval(position,light,mix(CLOUD_BASE,CLOUD_TOP,.36));
+ float reach=nearLayer.x>0.?nearLayer.x:nearLayer.y;
+ if(reach<=0.||reach>.14||dot(normalize(position),light)<.045)return 1.;
+ vec3 p=position+light*reach;
+ float coverage=cloudWeather(normalize(p),max(fp,.00052),time);
+ return 1.-.52*smoothstep(.075,.82,coverage);
 }
 `;
