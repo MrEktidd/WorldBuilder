@@ -1,5 +1,9 @@
 // Offline only. Bake bounded EZ-Tree geometry into our WebGL instance format.
-import {Tree,TreePreset} from '@dgreenheck/ez-tree';
+import {TextureLoader,Texture} from 'three';
+// Published generator initializes browser textures at import time. Geometry baking
+// needs no images, so provide inert texture objects in this isolated Node tool.
+TextureLoader.prototype.load=function(){return new Texture();};
+const {Tree,TreePreset}=await import('@dgreenheck/ez-tree');
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {gzipSync} from 'node:zlib';
 const specs=['Pine Medium','Pine Small','Oak Medium','Aspen Medium','Ash Large','Ash Small'];
