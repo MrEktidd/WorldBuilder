@@ -39,15 +39,19 @@ try{
  terrain.render(forestView,{...options,vegetation:false},0,.6,53,0,'performance',false);
  const bare=check('canopy disabled');
  if(!forest.some((value,index)=>Math.abs(value-bare[index])>=12))throw Error('Forest canopy switch did not affect the rendered surface');
- const weatherView={yaw:-.82,pitch:.11,distance:1.64};
- globe.render(weatherView,options,45,.6);
- const clear=check('clear orbit');
- globe.render(weatherView,{...options,clouds:true},45,.6);
- const clouds=check('volumetric weather');
- if(!clouds.some((value,index)=>Math.abs(value-clear[index])>=12))throw Error('Cloud volume did not affect the rendered view');
- globe.render(weatherView,{...options,clouds:true},100,.6);
- const drifted=check('advected weather');
- if(!drifted.some((value,index)=>Math.abs(value-clouds[index])>=12))throw Error('Clouds did not move at a fixed camera');
+ // Check several fixed regions, since an actual weather map can have clear
+ // skies at one particular camera framing. Require both visible cover and motion.
+ let visibleClouds=false,movingClouds=false,largestDelta=0;
+ const delta=(a,b)=>{let max=0;for(let i=0;i<a.length;i++)max=Math.max(max,Math.abs(a[i]-b[i]));return max;};
+ for(const weatherView of [{yaw:-.82,pitch:.11,distance:1.64},{yaw:1.8,pitch:.35,distance:1.95},{yaw:.4,pitch:-.4,distance:2.35},{yaw:-2.6,pitch:.6,distance:2.35}]){
+  globe.render(weatherView,options,45,.6);const clear=check('clear orbit');
+  globe.render(weatherView,{...options,clouds:true},45,.6);const clouds=check('volumetric weather');
+  const difference=delta(clear,clouds);largestDelta=Math.max(largestDelta,difference);
+  if(difference>=12){visibleClouds=true;globe.render(weatherView,{...options,clouds:true},100,.6);const drifted=check('advected weather');movingClouds||=delta(clouds,drifted)>=12;}
+  if(visibleClouds&&movingClouds)break;
+ }
+ if(!visibleClouds)throw Error('Cloud volume did not affect any tested region; max channel difference '+largestDelta);
+ if(!movingClouds)throw Error('Clouds did not move at any fixed camera');
  terrain.render(view,{...options,clouds:true},45,.6,64,54,'performance',false);
  check('3D cloud layer');
  terrain.render({...view,distance:1.00007},options,0,.55,52,20,'auto',false);check('nested local terrain');

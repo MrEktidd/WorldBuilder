@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
- const page=await browser.newPage({viewport:{width:900,height:650}});
+ const page=await browser.newPage({viewport:{width:780,height:493}});
  page.on('console',msg=>console.log('[browser]',msg.type(),msg.text()));
  page.on('pageerror',err=>console.error('[pageerror]',err));
  await page.goto('http://localhost:8080/tests/terrain-webgl.html',{waitUntil:'load',timeout:60000});
