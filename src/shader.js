@@ -8,6 +8,8 @@ precision highp int;
 uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
 uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast;
 uniform highp sampler3D detailVolume,featureVolume;
+uniform highp sampler2DArray photographs;
+uniform int photoMask;
 uniform highp usampler2D riverGrid;
 uniform highp sampler2D riverRecords;uniform int mode,clouds,atmosphere,sunlight,grid,rivers;
 out vec4 frag;
@@ -35,10 +37,11 @@ Material material(vec2 t){
 }
 ${terrainGLSL}
 ${riverGLSL}
-void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(-.65,.55,1.));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
+void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(-.72,.48,.70));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){if(atmosphere==1&&halo>0.)col+=vec3(.075,.22,.43)*pow(clamp(halo/.025,0.,1.),2.);frag=vec4(col,1);return;}
 vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
-float fp=max(length(dFdx(wn)),length(dFdy(wn)));
+vec3 dx=dFdx(wn),dy=dFdy(wn);
+float fp=max(length(dx),length(dy));
 float sourceShore=shoreDistance(t);
 vec2 coastUV=mode==0?naturalShoreUV(wn,t,fp,sourceShore):t;
 Material mat=material(coastUV);
@@ -59,16 +62,23 @@ if(mode==0&&coverage>0.){
  float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
  float slope=dot(ground.slope,vec2(-.707,.707))+hs/(2.*stepSize);
  float strength=smoothstep(.10,.80,ground.rugged);
- float shade=clamp(1.-slope*(.0011+.0041*strength),.66,1.34);
+ float shade=clamp(1.-slope*(.0017+.0064*strength)-ground.shelter*.24,.57,1.42);
  // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.
  float inland=smoothstep(.20,2.4,max(0.,shore));
- landColor=ground.color*mix(1.,shade,inland);
+ float textureDetail=materialDetail(wn,ground,clamp(length(ground.slope)*.044,0.,1.),dx,dy,fp);
+ landColor=ground.color*textureDetail*mix(1.,shade,inland*float(sunlight));
  float beach=(1.-smoothstep(.09,.75,max(0.,shore)))*(1.-smoothstep(.035,.18,ground.height))*(1.-ground.wet*.84);
  vec3 shoreTint=mix(vec3(.50,.46,.34),vec3(.63,.54,.37),ground.dry);
- landColor=mix(landColor,shoreTint,beach*.28);
+ landColor=mix(landColor,shoreTint*textureDetail,beach*.39);
 }else if(mode==1){landColor=mix(vec3(.20,.42,.29),vec3(.73,.61,.38),smoothstep(0.,.5,elev));landColor=mix(landColor,vec3(.91,.91,.87),smoothstep(.45,1.,elev));}
 vec3 sea=mode==0?waterAt(wn,max(0.,-shore),lake,fp):mix(vec3(.028,.105,.19),vec3(.062,.19,.24),lake);
-if(mode==0&&sunlight==1&&coverage<.999){vec3 reflected=reflect(-light,n);float spec=pow(max(dot(reflected,-ray),0.),140.);sea+=vec3(.45,.46,.43)*spec*.19;}
+if(mode==0&&sunlight==1&&coverage<.999){
+ vec3 wave=waterWave(wn,fp,lake);
+ vec3 east=world(vec3(1.,0.,0.)),north=world(vec3(0.,1.,0.)),center=world(vec3(0.,0.,1.));
+ vec3 normal=normalize(n+vec3(dot(wave,east),dot(wave,north),dot(wave,center)));
+ float highlight=pow(max(dot(reflect(-light,normal),-ray),0.),mix(67.,127.,lake));
+ sea+=vec3(.25,.29,.27)*highlight;
+}
 if(rivers==1&&coverage>0.){
  float visibility=mode==0?mix(.12,.45,smoothstep(.002,.045,distance-1.)):.80;
  vec3 legacy=mix(landColor,vec3(.10,.24,.26),mat.river*visibility);
@@ -77,5 +87,5 @@ if(rivers==1&&coverage>0.){
 col=mix(sea,landColor,coverage);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 if(clouds==1&&mode==0){vec3 cp=wn+vec3(clock*.0009,0.,0.);vec4 cw=band(cp,7.,fp);vec3 flow=cp+(cw.rgb-.5)*.16;float c=band(flow,23.,fp).r*.52+band(flow,61.,fp).g*.29+band(flow,173.,fp).b*.13+band(flow,449.,fp).a*.06;float bands=.045*sin(wn.y*19.+cw.r*6.);float density=smoothstep(.53,.72,c+bands)*.86*smoothstep(.018,.12,distance-1.);col*=1.-density*.11;col=mix(col,vec3(.88,.92,.95),density);}
-float lit=sunlight==1?.30+.76*smoothstep(-.24,.85,dot(n,light)):1.;col*=lit;float rim=pow(1.-max(dot(n,-ray),0.),3.5);if(atmosphere==1)col=mix(col,vec3(.22,.48,.72),rim*.52);frag=vec4(col,1.);}
+float lit=sunlight==1?.29+.86*smoothstep(-.30,.82,dot(n,light)):1.;col*=lit;float rim=pow(1.-max(dot(n,-ray),0.),3.5);if(atmosphere==1)col=mix(col,vec3(.22,.48,.72),rim*.52);frag=vec4(col,1.);}
 `;

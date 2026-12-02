@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.51
+# WorldBuilder — Alpha 0.1.52
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -16,7 +16,7 @@ The bundled Damia overview is a low-resolution derived preview of the supplied F
 - `src/theme.css`: shared tokens, shell, panels, controls.
 - `src/main.js`: UI orchestration and camera interaction.
 
-The globe uses procedural texture detail. The terrain view also ships optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
+Satellite and 3D terrain share procedural textures and optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
 
 ## Checks
 `node --test tests/geo.test.js` checks coordinate conventions and camera picking. Run `npm test` for coordinate and visual-field checks. Browser visual QA remains required.
@@ -63,3 +63,10 @@ In Satellite view, scroll or use the zoom controls to descend into 3D terrain. T
 Drag the terrain to pan along the current camera heading. Pull down to move forward and drag right to move the camera left. Right-drag or Shift-drag adjusts tilt and heading. Elevation and Biomes views, source inspection, and river editing use the orbital atlas.
 
 The terrain mesh now blends source-resolution heights with the broad relief field, increases vertical relief for high elevations, and checks clearance near the camera. Source elevation values, lake levels, and saved imports are compatible with this release. Terrain heights remain illustrative.
+
+
+## 0.1.52 — Terrain materials and lighting
+
+The satellite atlas and 3D renderer share a new set of terrain materials. Forests break into stands, crowns and clearings. Dry regions show dune trains and ripples, exposed slopes show strata and scree, and snow collects in sheltered gullies. The coast has textured shallows, broken surf and finer water reflections. In 3D, warmer sunlight and cooler shadows make slope direction easier to read, while distance haze separates foreground terrain from the horizon.
+
+The same bundled photographs add detail from regional zoom through close 3D. The renderer blends coarse and fine samples into the biome palette and filters the detail as the camera moves. The **Photographic materials** switch is now in the sidebar under graphics quality. Photographs load on demand from the same site as the atlas, with procedural materials available throughout. Existing imported worlds remain compatible.

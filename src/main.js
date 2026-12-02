@@ -46,7 +46,7 @@ function suspendTerrain(){
  setTerrainActive(false);
 }
 function loadTerrainPhotos(){
- terrain.photos(message=>{$('terrain-material-status').textContent=message;dirty=true;});
+ renderer.photos.load(message=>{$('terrain-material-status').textContent=message;dirty=true;});
 }
 function terrainError(error){
  terrainFailed=true;
@@ -73,9 +73,7 @@ function updateTerrain(){
   try{
    if(!terrain){
     terrain=new TerrainRenderer(renderer);
-    terrain.photoEnabled=$('terrain-photos').checked;
     terrain.setSurface(surface,latestFields);
-    if(terrain.photoEnabled)loadTerrainPhotos();
    }
    setTerrainActive(true);
   }catch(error){terrainError(error);}
@@ -155,7 +153,11 @@ $('terrain-settings').onclick=()=>showTerrainSettings(!terrainSettingsOpen);
 $('terrain-close').onclick=()=>{showTerrainSettings(false);$('terrain-settings').focus();};
 $('terrain-angle').oninput=e=>{tiltTarget=+e.target.value;updateTerrainControls();motion();};
 $('terrain-heading').oninput=e=>{bearing=+e.target.value;updateTerrainControls();motion();};
-$('terrain-photos').onchange=e=>{if(terrain){terrain.photoEnabled=e.target.checked;if(terrain.photoEnabled)loadTerrainPhotos();}dirty=true;};
+$('terrain-photos').onchange=e=>{
+ if(!renderer)return;
+ renderer.photos.enabled=e.target.checked;
+ dirty=true;
+};
 
 const worker=new Worker(new URL('./import-worker.js',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
 $('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
@@ -173,6 +175,7 @@ function frame(ms){
   }else view.distance+=delta*(1-Math.exp(-dt*18));
   lastMotion=ms;dirty=true;
  }
+ if(renderer?.photos.enabled&&!renderer.photos.loading&&options.mode===0&&view.distance<1.28)loadTerrainPhotos();
  updateTerrain();
  if(spinning){view.yaw+=dt*.06;dirty=true;lastMotion=ms;}
  if(terrainActive&&Math.abs(tilt-tiltTarget)>.025){

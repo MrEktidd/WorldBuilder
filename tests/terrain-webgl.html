@@ -17,7 +17,7 @@ try{
  terrain.render({...view,distance:1.027},options,0,.5,54,25,'performance',false,.28);check('resized orbital terrain blend');
  terrain.render(view,options,0,.6,0,0,'performance',false);check('nadir terrain');
  terrain.render(view,options,0,.6,63,25,'performance',false);check('tilted terrain');
- await terrain.photos(s=>{result.textContent=s;});if(terrain.photoMask!==7)throw Error('One or more bundled material JPEGs could not load');
+ await globe.photos.load(s=>{result.textContent=s;});if(globe.photos.mask!==7)throw Error('One or more bundled material JPEGs could not load');
  terrain.render(view,options,0,.6,54,0,'performance',false);check('photographic terrain');
  globe.render(view,options,0,.6);check('atlas after');
  result.textContent='PASS: atlas, orbital blend, depth mesh, tilt, bundled photographs and return to atlas.';document.documentElement.dataset.result='pass';
