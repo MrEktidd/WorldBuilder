@@ -37,4 +37,27 @@ export function treeMesh(species,lod,variant=0){
  if(pine)crown(b,[0,0,.93],[.055,.055,.12],lod===0?7:4,lod===0?4:2,1,.6,99);
  return b.finish();
 }
-export function propMesh(type,lod=0){const b=builder();if(type===0){for(let i=0;i<5;i++){const a=i*2.4;crown(b,[Math.cos(a)*.26,Math.sin(a)*.26,.30+(i%2)*.1],[.35,.31,.42],lod?4:6,lod?2:3,1,.4+i*.08,441+i);}}else if(type===1)crown(b,[0,0,.22],[.55,.42,.45],lod?5:8,lod?3:5,3,.55,556);else{cylinder(b,[-.48,0,.08],[.48,.08,.15],.12,.075,lod?5:8,0,.4);cylinder(b,[.08,.05,.12],[.25,.34,.22],.055,.014,5,0,.3);}return b.finish();}
+export function propMesh(type,lod=0){
+ const b=builder();
+ if(type===0){for(let i=0;i<5;i++){const a=i*2.4;crown(b,[Math.cos(a)*.26,Math.sin(a)*.26,.30+(i%2)*.1],[.35,.31,.42],lod?4:6,lod?2:3,1,.4+i*.08,441+i);}}
+ else if(type===1)crown(b,[0,0,.22],[.55,.42,.45],lod?5:8,lod?3:5,3,.55,556);
+ else if(type===2){cylinder(b,[-.48,0,.08],[.48,.08,.15],.12,.075,lod?5:8,0,.4);cylinder(b,[.08,.05,.12],[.25,.34,.22],.055,.014,5,0,.3);}
+ else if(type===3){
+  // Radial arching fern fronds, with alternating paired pinnae.
+  for(let i=0;i<(lod?5:8);i++){
+   const a=i*2.399963,e=[Math.cos(a),Math.sin(a),0],side=[-e[1],e[0],0];
+   for(let j=0;j<(lod?4:7);j++){
+    const t=(j+.5)/(lod?4:7),center=add(mul(e,t*.60),[0,0,.60*Math.sin(t*2.25)]),width=.14*Math.sin(t*Math.PI);
+    for(const sign of [-1,1])spray(b,center,add(mul(side,sign),mul(e,.4)),width,.025,.5+i*.03);
+   }
+  }
+ }else{
+  // Thin, bent blade silhouettes, rather than a flat grass billboard.
+  for(let i=0;i<(lod?7:13);i++){
+   const a=i*2.399963,e=[Math.cos(a),Math.sin(a),0],s=[-e[1],e[0],0],base=mul(e,.035+i%3*.02),h=.27+(i%5)*.045;
+   const p=[add(base,mul(s,.018)),add(base,mul(s,-.018)),add(add(base,mul(e,.10)),[0,0,h*.56]),add(add(base,mul(e,.23)),[0,0,h])],start=b.v.length/8;
+   for(const v of p)b.vert(v,s,4,.35+i*.04);b.tri(start,start+1,start+2);b.tri(start,start+2,start+3);
+  }
+ }
+ return b.finish();
+}

@@ -33,7 +33,7 @@ export const forestFragment=`#version 300 es
 precision highp float;
 uniform vec3 terrainCenter,terrainEast,terrainNorth,sunWorld,camEye,shadowOrigin;
 uniform float planetRadiusM,shadowBias;
-uniform int sunlight,atmosphere,translucencyEnabled,shadowReady,photoMask;
+uniform int sunlight,celestial,atmosphere,translucencyEnabled,shadowReady,photoMask;
 uniform highp sampler2DArray photographs;
 uniform highp sampler2DShadow terrainShadow;
 uniform mat3 shadowProjection;
@@ -57,9 +57,11 @@ void main(){
  float direct=max(0.,dot(normal,light)),back=max(0.,dot(-normal,light)),visible=1.;
  if(shadowReady==1){vec3 p=shadowProjection*(vPosition-shadowOrigin)*.5+.5;if(all(greaterThan(p,vec3(.003)))&&all(lessThan(p,vec3(.997))))visible=texture(terrainShadow,vec3(p.xy,p.z-shadowBias*1.6));}
  float shade=.59+.16*max(dot(normal,vRadial),0.)+.60*direct*visible+float(translucencyEnabled)*foliage*back*.24*visible;
+ float day=celestial==1&&sunlight==1?smoothstep(-.13,.19,dot(vRadial,light)):1.;
  if(sunlight==0)shade=1.;
  vec3 color=base*tex*shade*(.73+.27*smoothstep(.05,.65,vModel.z))*mix(1.,1.08,spray);float range=length(vPosition-camEye)*planetRadiusM;
- if(atmosphere==1)color=mix(color,vec3(.42,.58,.69),1.-exp(-range/22000.));
+ color*=mix(vec3(.12,.18,.31),vec3(1.),day);
+ if(atmosphere==1)color=mix(color,vec3(.42,.58,.69)*mix(.15,1.,day),1.-exp(-range/22000.));
  frag=vec4(clamp(color,0.,1.),1.);
 }
 `;

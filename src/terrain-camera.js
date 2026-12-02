@@ -25,7 +25,7 @@ export function terrainBlend(range){
 export function terrainFrame(view,tilt=0,bearing=0,targetHeight=0,groundCeiling=()=>MAX_RELIEF,profile=legacyProfile,local=false){
  const sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
  const center=[sy*cp,sp,cy*cp],east=[cy,0,-sy],north=[-sy*sp,cp,-cy*sp];
- const t=clamp(tilt,0,145)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
+ const t=clamp(tilt,0,175)*rad,b=bearing*rad,s=Math.sin(t),c=Math.cos(t),sb=Math.sin(b),cb=Math.cos(b);
  const orbitTilt=Math.min(t,68*rad),orbitS=Math.sin(orbitTilt),orbitC=Math.cos(orbitTilt);
  const forward=[sb*s,cb*s,-c],right=[cb,-sb,0],up=[sb*c,cb*c,s];
  const radiusM=profile.radiusM??6371000;

@@ -72,6 +72,7 @@ try{
  if(delta(withTrees,withoutTrees)<8)throw Error('Forest meshes did not change the rendered scene');
  terrain.render({...forestView,distance:1.00004},options,0,.55,105,0,'auto',false);check('upward forest view');
  if(terrain.lastCamera.forward[2]<=0)throw Error('Camera cannot look above horizon');
+ terrain.render({...forestView,distance:1.00004},options,0,.55,175,0,'auto',false);check('near zenith');if(terrain.lastCamera.forward[2]<.95)throw Error('Camera cannot look almost straight up');
  globe.render(view,options,0,.6);check('atlas after');
  result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, local pan, local forest, upward camera and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}

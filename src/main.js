@@ -122,7 +122,7 @@ canvas.addEventListener('pointermove',e=>{
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(terrainActive){
    if(drag.tilting){
-    tiltTarget=clamp(tiltTarget-dy*.22,0,145);
+    tiltTarget=clamp(tiltTarget-dy*.22,0,175);
     bearing-=dx*.30;
     if(blend===1)bearing=wrap(bearing);
     updateTerrainControls();

@@ -3,8 +3,8 @@ import {loadForestAssets} from './forest-assets.js';
 import {treeMesh,propMesh} from './vegetation-mesh.js';
 import {forestVertex,forestFragment,forestDepthFragment} from './vegetation-shader.js';
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
-const TINTS=[...SPECIES.map(s=>s.tint),[.22,.34,.115],[.31,.30,.27],[.21,.15,.09]];
-const uniforms=['terrainCenter','terrainEast','terrainNorth','camForward','camRight','camUp','camEye','sunWorld','nearClip','farClip','meshAspect','planetRadiusM','clock','speciesTint','windEnabled','shadowPass','shadowProjection','shadowOrigin','shadowBias','sunlight','atmosphere','translucencyEnabled','shadowReady','terrainShadow','photographs','photoMask'];
+const TINTS=[...SPECIES.map(s=>s.tint),[.22,.34,.115],[.31,.30,.27],[.21,.15,.09],[.23,.40,.12],[.34,.43,.16]];
+const uniforms=['terrainCenter','terrainEast','terrainNorth','camForward','camRight','camUp','camEye','sunWorld','nearClip','farClip','meshAspect','planetRadiusM','clock','speciesTint','windEnabled','shadowPass','shadowProjection','shadowOrigin','shadowBias','sunlight','celestial','atmosphere','translucencyEnabled','shadowReady','terrainShadow','photographs','photoMask'];
 export class ForestRenderer{
  constructor(gl,compile,placementVertex,placementFragment,placementNames,bindPlacement){
   Object.assign(this,{gl,compile,bindPlacement});this.cache=new Map();this.meshes=new Map();this.groups=new Map();this.revision=0;this.stats={};this.signature='';
@@ -32,7 +32,8 @@ export class ForestRenderer{
   for(let i=0;i<candidates.length;i++){const c=candidates[i],h=output[i*4],cover=output[i*4+1],valid=output[i*4+3];
    if(valid<.5||!Number.isFinite(h))continue;
    if(c.rnd<Math.min(.95,cover*1.50))placed.push({...c,h,cover,type:c.species});
-   if(c.rank<.16&&cover>.15)placed.push({...c,h,cover,type:6,scale:.7+c.scale*1.15,rank:c.rank+.1});
+   if(c.rank<.16&&cover>.15)placed.push({...c,h,cover,type:c.rnd<.54?9:6,scale:.7+c.scale*1.15,rank:c.rank+.1});
+   if(c.rank>.40&&c.rank<.52&&cover>.10)placed.push({...c,h,cover,type:10,scale:.7+c.scale*.75});
    if(c.rank>.94&&cover>.12)placed.push({...c,h,cover,type:c.rnd>.6?8:7,scale:.9+c.scale*1.5});
   }return placed;
  }
@@ -61,10 +62,10 @@ export class ForestRenderer{
   for(const t of tiles){const data=this.cache.get(t.key);if(!data)continue;this.stats.tiles++;
    for(const c of data){const p=c.p,world=p.map(v=>v*(1+c.h)),delta=world.map((v,i)=>v-worldEye[i]),distance=Math.hypot(...delta)*radius,horizontal=Math.hypot(...p.map((v,i)=>v-focus[i]))*radius;
     if(horizontal>budget.reach||distance>Math.max(3700,rangeM+budget.reach))continue;
-    const size=c.type<6?SPECIES[c.type].height*c.scale:c.scale*1.9,depth=dot(delta,look)*radius,side=dot(delta,right)*radius;
+    const size=c.type<6?SPECIES[c.type].height*c.scale:c.scale*(c.type===10?.65:c.type===9?1.35:1.9),depth=dot(delta,look)*radius,side=dot(delta,right)*radius;
     if(depth<-size*2&&distance>100)continue;
     if(Math.abs(side)>Math.max(0,depth)*(.48*aspect+.65)+size+60&&distance>150)continue;
-    if(c.type>=6&&(options.forestProps===false||distance>260))continue;
+    if(c.type>=6&&(options.forestProps===false||distance>(c.type===10?100:c.type===9?165:260)))continue;
     const density=(options.forestDensity??100)/100;
     if(c.rank>Math.min(1,density)*(1-.82*Math.max(0,Math.min(1,(horizontal-budget.mid)/(budget.reach-budget.mid)))))continue;
     candidates.push({c,distance,size});
@@ -103,7 +104,7 @@ export class ForestRenderer{
   const gl=this.gl,u=depth?this.du:this.u;gl.useProgram(depth?this.depth:this.shader);
   for(const [k,v] of Object.entries({terrainCenter:cam.center,terrainEast:cam.east,terrainNorth:cam.north,camForward:cam.forward,camRight:cam.right,camUp:cam.up,camEye:cam.eye,sunWorld:sun,shadowOrigin:origin}))gl.uniform3fv(u[k],v);
   for(const [k,v] of Object.entries({nearClip:cam.near,farClip:cam.far,meshAspect:width/height,planetRadiusM:cam.profile.radiusM??6371000,clock:time,shadowBias:bias}))gl.uniform1f(u[k],v);
-  for(const [k,v] of Object.entries({windEnabled:Number(options.forestWind!==false),shadowPass:Number(depth),sunlight:Number(options.sunlight),atmosphere:Number(options.atmosphere),translucencyEnabled:Number(options.forestTranslucency!==false),shadowReady:Number(shadowReady),terrainShadow:12,photographs:10,photoMask:options.photoMask??0}))gl.uniform1i(u[k],v);
+  for(const [k,v] of Object.entries({windEnabled:Number(options.forestWind!==false),shadowPass:Number(depth),sunlight:Number(options.sunlight),celestial:Number(Boolean(options.celestial)),atmosphere:Number(options.atmosphere),translucencyEnabled:Number(options.forestTranslucency!==false),shadowReady:Number(shadowReady),terrainShadow:12,photographs:10,photoMask:options.photoMask??0}))gl.uniform1i(u[k],v);
   gl.uniformMatrix3fv(u.shadowProjection,false,projection);
   for(const group of this.groups.values()){if(depth&&group.lod===2)continue;gl.uniform3fv(u.speciesTint,TINTS[group.type]);gl.bindVertexArray(group.mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,group.mesh.count,gl.UNSIGNED_SHORT,0,group.count);}
   gl.bindVertexArray(null);
