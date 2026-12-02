@@ -20,8 +20,8 @@ float closeSurfaceMaterial(vec3 p,vec3 normal,Ground g,float slope,vec3 dpdx,vec
  float metres=fp*planetRadiusM;
  float strength=localDetailGain*(1.-smoothstep(12.,115.,metres));
  if(strength<.002)return 1.;
- vec4 patch=localBand(normalize(p),115.,fp),grain=localBand(normalize(p),16.,fp);
- float value=(patch.r-.5)*.26+(grain.g-.5)*.19;
+ vec4 surfaceVariation=localBand(normalize(p),115.,fp),grain=localBand(normalize(p),16.,fp);
+ float value=(surfaceVariation.r-.5)*.26+(grain.g-.5)*.19;
  if(photoMask!=0){
   vec3 q=terrainFrame(p),dx=terrainFrame(dpdx),dy=terrainFrame(dpdy);
   vec3 axis=pow(abs(normalize(terrainFrame(normal))),vec3(5.));axis/=max(axis.x+axis.y+axis.z,.001);
