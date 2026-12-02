@@ -93,6 +93,64 @@ uniform float probeFootprint;
 out float probeHeight;
 void main(){vec3 p=normalize(probeDirection);probeHeight=displacement(p,uv(p),probeFootprint);gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}
 `;
+export const localTreeVertex=vertexShared+`
+layout(location=0) in vec4 treeAnchor;
+out vec2 vTreeUV;
+out vec3 vTreeTint;
+out float vTreeKind;
+out float vTreeSeed;
+void main(){
+ vec3 p=normalize(treeAnchor.xyz);float rnd=treeAnchor.w;
+ vec2 t=uv(p);float shore=shoreUnits(t);
+ float land=landAt(t);vec4 sourceColor=textureLod(visualColor,t,0.);
+ float density=textureLod(visualClimate,t,0.).r/max(sourceColor.a,.008);
+ float level=landscapeBase(t,0.);
+ float grade=length(textureLod(visualHeight,t,0.).gb-.5)*.864;
+ float cover=forestCoverage(p,level,density,grade,6./max(planetRadiusM,1.));
+ vec3 loc=toLocal(p);
+ float h=displacement(p,t,6./max(planetRadiusM,1.));
+ vec3 base=loc*(1.+h)-vec3(0.,0.,1.);
+ float distanceM=length(base-camEye)*planetRadiusM;
+ float fade=(1.-smoothstep(1800.,3200.,distanceM))*smoothstep(.55,.95,localDetailGain);
+ // Sparse individual crowns replace the distant canopy only in forested land.
+ if(land<.94||shore<.12||density<.15||rnd>cover*fade){gl_Position=vec4(2.,2.,2.,1.);vTreeUV=vec2(0.);vTreeTint=vec3(0.);vTreeKind=0.;vTreeSeed=rnd;return;}
+ if(rivers==1&&textureLod(surface,t,0.).a>.04){RiverSample r=sampleRiver(t);if(r.valid>.5&&r.edge<.05){gl_Position=vec4(2.,2.,2.,1.);vTreeUV=vec2(0.);vTreeTint=vec3(0.);vTreeKind=0.;vTreeSeed=rnd;return;}}
+ vec3 e=normalize(vec3(p.z+1e-6,0.,-p.x)),n=cross(p,e);
+ float turn=rnd*6.2831853+float(gl_VertexID/6)*1.5707963;
+ vec3 axis=toLocal(e*cos(turn)+n*sin(turn));
+ int i=gl_VertexID%6;
+ vec2 q=i==0?vec2(-1.,0.):i==1?vec2(1.,0.):i==2||i==3?vec2(-1.,1.):i==4?vec2(1.,0.):vec2(1.,1.);
+ float cool=smoothstep(.18,.65,abs(p.y)+.35*level);
+ float conifer=step(rnd*.85,cool);
+ float height=mix(10.,29.,fract(rnd*13.71))*mix(1.,.86,conifer);
+ float width=height*mix(.38,.24,conifer);
+ vec3 pos=base+axis*q.x*width/planetRadiusM+loc*(q.y*height-2.5)/planetRadiusM;
+ vTreeUV=q;vTreeKind=conifer;vTreeSeed=rnd;
+ float day=sunlight==1?daylightAt(p):1.;
+ vTreeTint=mix(vec3(.16,.29,.105),vec3(.075,.205,.125),conifer)*mix(.77,1.33,fract(rnd*29.3))*mix(.25,1.,day);
+ gl_Position=cameraProject(pos);
+}
+`;
+export const localTreeFragment=`#version 300 es
+precision highp float;
+in vec2 vTreeUV;
+in vec3 vTreeTint;
+in float vTreeKind;
+in float vTreeSeed;
+out vec4 frag;
+void main(){
+ float x=vTreeUV.x,y=vTreeUV.y;
+ float jitter=fract(sin(dot(floor(vec2(x*22.,y*31.)),vec2(12.9898,78.233))+vTreeSeed*61.)*43758.5453);
+ float crown=1.-smoothstep(.67,1.,abs(x)*abs(x)+pow((y-.64)*2.45,2.));
+ float tier=.72+.28*cos(y*34.);
+ float pine=(1.-smoothstep(.14,.99,abs(x)/max(.05,(1.-y)*1.36*tier)))*smoothstep(.12,.26,y);
+ float foliage=mix(crown,pine,vTreeKind);
+ float trunk=(1.-smoothstep(.035,.10,abs(x)))*(1.-smoothstep(.24,.62,y));
+ if(max(foliage,trunk)<.22+jitter*.30)discard;
+ vec3 leaves=vTreeTint*(.66+.48*jitter+.29*y)*(1.-.17*abs(x));
+ frag=vec4(mix(vec3(.19,.12,.07),leaves,smoothstep(.13,.50,foliage)),1.);
+}
+`;
 export const shadowVertex=vertexShared+meshPosition+`
 uniform mat3 shadowProjection;
 void main(){

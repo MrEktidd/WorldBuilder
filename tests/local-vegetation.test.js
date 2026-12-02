@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {treeCandidates} from '../src/local-vegetation.js';
+test('stable bounded vegetation and dateline wrapping',()=>{const a=treeCandidates(.4,.3,8032000,7),b=treeCandidates(.4,.3,8032000,7);assert.equal(a.length,7200);assert.deepEqual(a,b);assert.notDeepEqual(a,treeCandidates(.4,.3,8032000,8));const c=treeCandidates(Math.PI,0,8032000,7),d=treeCandidates(-Math.PI,0,8032000,7);assert.ok(c.every((v,i)=>Math.abs(v-d[i])<1e-6));});

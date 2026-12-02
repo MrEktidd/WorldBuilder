@@ -1,5 +1,6 @@
+import {treeCandidates} from './local-vegetation.js';
 import {ringGrid,lodPlan,localGain} from './terrain-lod.js';
-import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex} from './terrain-3d-shader.js';
+import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex,localTreeVertex,localTreeFragment} from './terrain-3d-shader.js';
 import {terrainFrame,meshGrid,estimateTarget,terrainPatch,cameraInPatch} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';
@@ -56,7 +57,7 @@ export class TerrainRenderer{
   }
   gl.useProgram(globe.program);
  }
- setSurface(s,fields){this.probeCache.clear();this.lastCamera=null;this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
+ setSurface(s,fields){this.treeKey=null;this.probeCache.clear();this.lastCamera=null;this.shadow.key=null;this.patch=null;this.surface=s;this.fields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};const gl=this.gl,v=fields.lakes||{width:1,height:1,data:new Uint8Array(1)};gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,this.lakeTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,v.width,v.height,0,gl.RED,gl.UNSIGNED_BYTE,v.data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);}
  grid(n,kind='legacy'){const key=n+':'+kind;if(this.grids.has(key))return this.grids.get(key);const gl=this.gl,{vertices,indices}=kind==='legacy'?meshGrid(n):ringGrid(n,kind==='core'),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);gl.bindVertexArray(null);const g={vao,count:indices.length};this.grids.set(key,g);return g;}
  initProbe(){
   if(this.probe)return;
@@ -110,6 +111,30 @@ export class TerrainRenderer{
   gl.uniform1i(u.ringMode,plan?1:0);gl.uniform1f(u.ringResolution,plan?.n??1);
   if(!plan){gl.bindVertexArray(grid.vao);gl.drawElements(gl.TRIANGLES,grid.count,gl.UNSIGNED_SHORT,0);return;}
   for(const level of plan.levels){const g=this.grid(plan.n,level.core?'core':'ring');gl.uniform1f(u.ringScale,level.span);gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);}
+ }
+ drawTrees(cam,view,options,sun,quality,width,height,time){
+  this.treeCount=0;
+  if(!cam.local||cam.gain<.6||options.vegetation===false||cam.range*(cam.profile.radiusM??6371000)>3000||quality==='performance'||this.treeUnavailable)return;
+  const gl=this.gl;
+  try{
+   if(!this.trees){
+    const shader=program(gl,localTreeVertex,localTreeFragment);
+    const u=uniformLocations(gl,shader,['resolution','rotation','distance','clock','mode','clouds','atmosphere','sunlight','grid','rivers','photoMask','shadowProjection','shadowReady','cloudSteps',...cameraUniforms,...Object.keys(samplers),...environmentUniforms]);
+    const vao=gl.createVertexArray(),buffer=gl.createBuffer();gl.useProgram(shader);bindSamplers(gl,u);
+    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);gl.vertexAttribDivisor(0,1);gl.bindVertexArray(null);
+    this.trees={shader,u,vao,buffer,count:0};
+   }
+   const radius=cam.profile.radiusM??6371000,budget=quality==='high'?3200:1800;
+   const snap=100/radius,key=[Math.round(view.yaw/snap),Math.round(view.pitch/snap),radius,cam.profile.seed,budget].join(',');
+   const t=this.trees;
+   if(key!==this.treeKey){
+    const data=treeCandidates(view.yaw,view.pitch,radius,cam.profile.seed??0,budget);
+    gl.bindBuffer(gl.ARRAY_BUFFER,t.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);t.count=data.length/4;this.treeKey=key;
+   }
+   gl.useProgram(t.shader);this.bindScene(t.u,cam,options,sun,width,height,time,0);
+   gl.bindVertexArray(t.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,12,t.count);this.treeCount=t.count;
+  }catch(error){this.treeUnavailable=true;console.warn('Local tree pass unavailable; using surface materials',error);}
+  finally{gl.bindVertexArray(null);}
  }
  prepareOrbitLayer(w,h){
   const gl=this.gl;
@@ -189,6 +214,7 @@ export class TerrainRenderer{
   gl.uniformMatrix3fv(u.shadowProjection,false,projection);
   gl.uniform1i(u.shadowReady,Number(Boolean(shadowReady)));
   this.drawMesh(u,plan,grid);
+  this.drawTrees(cam,v,o,sun,quality,w,h,time);this.diagnostics.treeCandidates=this.treeCount??0;
   // Background fragments behind the terrain fail the depth test.
   gl.depthMask(false);
   gl.bindVertexArray(this.skyVAO);
