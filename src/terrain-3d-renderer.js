@@ -192,7 +192,7 @@ export class TerrainRenderer{
   let forest=null;
   if(cam.local&&o.vegetation!==false&&o.forest3d!==false&&!this.forestUnavailable){
    try{
-    if(!this.forest)this.forest=new ForestRenderer(gl,program,forestPlacementVertex,shadowFragment,[...cameraUniforms,...Object.keys(samplers),...environmentUniforms],(u,c,opts,light,width,height,time)=>{bindSamplers(gl,u);this.bindScene(u,{...c,gain:1},opts,light,width,height,time,0);});
+    if(!this.forest){this.forest=new ForestRenderer(gl,program,forestPlacementVertex,shadowFragment,[...cameraUniforms,...Object.keys(samplers),...environmentUniforms],(u,c,opts,light,width,height,time)=>{bindSamplers(gl,u);this.bindScene(u,{...c,gain:1},opts,light,width,height,time,0);});this.forest.onReady=()=>{this.shadow.key=null;this.onForestAssetsReady?.();};}
     this.forest.prepare(cam,v,{...o,reliefReady:Boolean(this.globe.relief.data)},sun,quality,w,h,time,this.surface);forest=this.forest;
    }catch(error){this.forestUnavailable=true;console.warn('Forest mesh renderer unavailable; retaining foliage cards',error);globeSafe(gl,this.globe.program);}
   }

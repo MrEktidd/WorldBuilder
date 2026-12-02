@@ -1,5 +1,6 @@
 // Photographic materials bundled locally; attribution in docs/materials.md.
 // Shared by the regional atlas and terrain mesh.
+import {foliageMask,NEEDLE_LAYER,LEAF_LAYER} from './forest-textures.js';
 export const MATERIALS=[
  {name:'Grass 004',url:new URL('../assets/materials/turf-color.jpg',import.meta.url).href},
  {name:'Aerial Rocks 02',url:new URL('../assets/materials/mountain-rock-color.jpg',import.meta.url).href},
@@ -26,7 +27,9 @@ export class PhotoMaterials{
   this.texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE0+PHOTO_UNIT);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(PHOTO_SIZE)+1,gl.R8,PHOTO_SIZE,PHOTO_SIZE,MATERIALS.length);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(PHOTO_SIZE)+1,gl.R8,PHOTO_SIZE,PHOTO_SIZE,MATERIALS.length+2);
+  for(const [kind,layer] of [[0,NEEDLE_LAYER],[1,LEAF_LAYER]])gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,layer,PHOTO_SIZE,PHOTO_SIZE,1,gl.RED,gl.UNSIGNED_BYTE,foliageMask(kind,PHOTO_SIZE));
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);

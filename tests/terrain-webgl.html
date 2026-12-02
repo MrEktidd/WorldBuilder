@@ -61,11 +61,12 @@ try{
  terrain.render({...forestView,distance:1.00004},options,0,.55,54,0,'auto',false);check('local forest');
  if(terrain.treeUnavailable||terrain.forestUnavailable)throw Error('Local vegetation shader unavailable');
  if(!terrain.forest||!terrain.diagnostics.forest?.tiles)throw Error('Forest tile placement did not run');
+ if(!await terrain.forest.assetsPromise)throw Error('Baked forest asset load failed');
  const closeForest={...forestView,distance:1.000014};
  for(let i=0;i<3;i++)terrain.render(closeForest,options,0,.70,76,0,'auto',false);
  const withTrees=check('detailed forest meshes');
  const stats=terrain.diagnostics.forest;console.log('FOREST_COUNTS '+JSON.stringify(stats));
- if(!stats||stats.trees<5||stats.triangles<100)throw Error('Expected visible forest instances, got '+JSON.stringify(stats));
+ if(!stats||!stats.baked||stats.trees<5||stats.triangles<100)throw Error('Expected visible forest instances, got '+JSON.stringify(stats));
  const preview=document.getElementById('canvas').toDataURL('image/jpeg',.75);window.forestPreview=preview;
  terrain.render(closeForest,{...options,forest3d:false},0,.70,76,0,'auto',false);const withoutTrees=check('forest meshes disabled');
  if(delta(withTrees,withoutTrees)<8)throw Error('Forest meshes did not change the rendered scene');

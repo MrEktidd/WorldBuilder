@@ -1,4 +1,5 @@
 import {visibleTiles,tileCandidates,SPECIES,forestBudget,classifyLOD,direction} from './forest-ecology.js';
+import {loadForestAssets} from './forest-assets.js';
 import {treeMesh,propMesh} from './vegetation-mesh.js';
 import {forestVertex,forestFragment,forestDepthFragment} from './vegetation-shader.js';
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
@@ -12,7 +13,9 @@ export class ForestRenderer{
   this.place=compile(gl,placementVertex,placementFragment,['placementResult']);this.pu=Object.fromEntries(placementNames.map(k=>[k,gl.getUniformLocation(this.place,k)]));
   this.inBuffer=gl.createBuffer();this.outBuffer=gl.createBuffer();this.feedback=gl.createTransformFeedback();this.vao=gl.createVertexArray();
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.inBuffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);gl.bindVertexArray(null);
+  this.assetsPromise=loadForestAssets().then(models=>{this.assets=models;this.clearMeshes();this.renderKey='';this.onReady?.();return true;}).catch(error=>{console.warn('Using original procedural forest assets',error);return false;});
  }
+ clearMeshes(){const gl=this.gl;for(const m of this.meshes.values()){gl.deleteVertexArray(m.vao);for(const b of m.buffers)gl.deleteBuffer(b);}this.meshes.clear();this.groups.clear();}
  invalidate(){this.cache.clear();this.signature='';this.renderKey='';this.revision++;}
  sample(candidates,cam,options,sun,width,height,time){
   if(!candidates.length)return [];
@@ -68,25 +71,31 @@ export class ForestRenderer{
    }
   }
   candidates.sort((a,b)=>a.distance-b.distance||a.c.rank-b.c.rank);
+  let triangles=0;const triangleLimit=[300000,800000,1500000][budget.q];
   for(const {c,distance,size} of candidates.slice(0,budget.max)){
-   const lod=c.type<6?classifyLOD(distance,size,height,budget,c.rank):distance<100?0:1;
-   const variant=c.type<6?Number(c.rank>.5):0,key=c.type+':'+lod+':'+variant;
+   let lod=c.type<6?classifyLOD(distance,size,height,budget,c.rank):distance<100?0:1;
+   const variant=c.type<6?Number(c.rank>.5):0;
+   let cost=this.mesh({type:c.type,lod,variant}).count/3;
+   while(c.type<6&&lod<2&&triangles+cost>triangleLimit){lod++;cost=this.mesh({type:c.type,lod,variant}).count/3;}
+   if(triangles+cost>triangleLimit)continue;triangles+=cost;
+   const key=c.type+':'+lod+':'+variant;
    if(!this.groups.has(key))this.groups.set(key,{type:c.type,lod,variant,data:[]});
    const root=c.h-(c.type<6?Math.min(3,size*.10):.15)/radius;
    this.groups.get(key).data.push(...c.p,root,size,c.angle,c.rnd,c.rank);
    if(c.type<6){this.stats.trees++;this.stats[['near','mid','far'][lod]]++;}else this.stats.props++;
   }
-  this.stats.pending=Math.max(0,missing.length-budget.batch);this.stats.cached=this.cache.size;
+  this.stats.pending=Math.max(0,missing.length-budget.batch);this.stats.cached=this.cache.size;this.stats.baked=Boolean(this.assets);
   this.uploadGroups();
  }
  mesh(group){
   const key=group.type+':'+group.lod+':'+group.variant;if(this.meshes.has(key))return this.meshes.get(key);
-  const gl=this.gl,model=group.type<6?treeMesh(group.type,group.lod,group.variant):propMesh(group.type-6,group.lod),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer(),instances=gl.createBuffer();
+  const gl=this.gl,model=group.type<6?(this.assets?.get(key)??treeMesh(group.type,group.lod,group.variant)):propMesh(group.type-6,group.lod),vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer(),instances=gl.createBuffer();
   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,model.vertices,gl.STATIC_DRAW);
   for(const [i,n,offset] of [[0,3,0],[1,3,12],[2,2,24]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,32,offset);}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,instances);for(const [i,offset] of [[3,0],[4,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,offset);gl.vertexAttribDivisor(i,1);}
-  gl.bindVertexArray(null);const m={vao,instances,count:model.indices.length};this.meshes.set(key,m);return m;
+  const buffers=[vbo,ibo,instances];if(model.uvs){const uv=gl.createBuffer();buffers.push(uv);gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferData(gl.ARRAY_BUFFER,model.uvs,gl.STATIC_DRAW);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,8,0);}
+  gl.bindVertexArray(null);const m={vao,instances,buffers,count:model.indices.length};this.meshes.set(key,m);return m;
  }
  uploadGroups(){const gl=this.gl;for(const group of this.groups.values()){const mesh=this.mesh(group);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.instances);gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(group.data),gl.DYNAMIC_DRAW);group.count=group.data.length/8;group.mesh=mesh;this.stats.triangles+=mesh.count/3*group.count;}}
  draw(cam,options,sun,width,height,time,projection,origin,bias,shadowReady,depth=false){
