@@ -1,5 +1,5 @@
-// Unit 6 is intentionally reserved for the orbital photograph.
-export const ORBIT_BACKGROUND_UNIT=6;
+// Unit 15 is reserved for the orbital photograph; unit 6 belongs to weather.
+export const ORBIT_BACKGROUND_UNIT=15;
 const DEFAULT_IMAGE=new URL('../assets/orbit-background.webp',import.meta.url);
 const DB='worldbuilder-orbital-background',STORE='images',KEY='custom';
 function database(){return new Promise((resolve,reject)=>{const request=indexedDB.open(DB,1);request.onupgradeneeded=()=>request.result.createObjectStore(STORE);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
