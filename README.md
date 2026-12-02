@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.2
+# WorldBuilder — Alpha 0.1.3
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -26,3 +26,6 @@ The 4096×2048 import cache has four times as many samples as 0.1.0. Satellite m
 
 ## 0.1.2 natural terrain
 The source raster remains unchanged for inspection and analytical layers. The renderer builds independent land-weighted color and elevation mipmaps, samples them at geographically fixed scales, and uses stable spherical ridged noise and directional relief at increasingly fine frequencies. Coastline distortion is limited to sub-texel presentation detail. The existing imported cache is compatible; no reimport required. Full imports allow closer zoom. Detail is procedural and does not imply actual measured elevations or newly modeled geography. Local meshes, regional vector tile streaming, and actual watershed modeling remain future work.
+
+## 0.1.3 terrain renderer
+A worker aggregates the 4K source to compact 1024×512 land-weighted color and relief fields (4 MiB before mipmaps). The original 4K categorical raster remains available for map modes, water boundaries and inspection. A deterministic 64³ RGBA noise lookup (1 MiB) provides spatially stable, frequency-filtered ridges, vegetation variation, exposed rock and dunes. Broad slopes are baked; cloud and shoreline shading use the same inexpensive lookup. Adaptive rendering reduces resolution during camera motion, then restores it; High and Performance presets are available. Full resolution has a 3 million pixel safety cap. No terrain downloads occur during zoom. The overview is shown while a cached detailed world is prepared. The original cached source is compatible. These are synthetic material textures and shading, not geological simulation or physical terrain meshes; regional geometry, drainage and editable LOD tiles remain future work. Actual browser/GPU performance varies.
