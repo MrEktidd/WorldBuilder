@@ -12,7 +12,7 @@ test('flow phase follows the same river across the dateline and resets at separa
  for(const x of [atlas.gridWidth-1,0]){
   const at=(128*atlas.gridWidth+x)*2,start=atlas.grid[at],count=atlas.grid[at+1];
   for(let i=start;i<start+count;i++){
-   const record=atlas.records.subarray(i*8,i*8+8);
+   const record=atlas.records.subarray(i*12,i*12+12);
    recordsByStart.set(record[0]+':'+record[1],record);
   }
  }

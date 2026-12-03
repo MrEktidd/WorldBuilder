@@ -1,9 +1,9 @@
-import {fragment} from './shader.js';
+import {fragment} from './shader.js?v=0.1.69';
 import {terrainHeightGLSL} from './terrain-camera.js';
 import {terrainNoiseGLSL} from './terrain-shader.js';
 import {localDetailGLSL} from './local-detail.js';
 import {cloudGLSL,skyGLSL} from './environment-shader.js';
-import {riverTerrainGLSL,riverWaterGLSL} from './river-terrain-shader.js';
+import {riverTerrainGLSL,riverWaterGLSL} from './river-terrain-shader.js?v=0.1.69';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
 const common=fragment.slice(0,fragment.lastIndexOf('void main(){'));
 if(!common.includes('Ground groundAt')||!common.includes('RiverSample sampleRiver'))throw Error('Atlas shader interface changed');
@@ -50,10 +50,19 @@ float baseDisplacement(vec3 p,vec2 t,float footprint,out float shore,out float w
  return mix(waterHeight,max(waterHeight,reliefHeight(level)+micro)+canopy,highBank);
 }
 ${riverTerrainGLSL}
+float pondDepth(vec3 p,vec2 t,float footprint,float ground){
+ if(rivers==0)return 0.;
+ vec3 pool=poolAt(p,t,footprint);
+ if(pool.y<=.001)return 0.;
+ float stage=reliefHeight(pool.x);
+ float contour=(stage-reliefHeight(pool.x-pool.z))*planetRadiusM;
+ return max(0.,stage-ground)*smoothstep(.0,.9,contour+2.)*smoothstep(.13,.66,pool.y);
+}
 float displacement(vec3 p,vec2 t,float footprint){
  float shore,datum;
  float height=baseDisplacement(p,t,footprint,shore,datum);
- return channelHeight(p,t,footprint,height,shore,datum);
+ float channel=channelHeight(p,t,footprint,height,shore,datum),depth=pondDepth(p,t,footprint,height);
+ return depth>0.?max(channel,height+depth):channel;
 }
 `;
 const vertexShared=common.replace('out vec4 frag;','')+cameraGLSL+`
@@ -64,12 +73,14 @@ float terrainFootprint(vec2 q){
  float local=max(6./max(planetRadiusM,1.),max(abs(q.x),abs(q.y))*1.5/max(ringResolution,1.));
  return mix(legacy,local,localDetailGain);
 }
-vec3 terrainVertex(vec2 q,float footprint,bool carve,out float cut){
+vec3 terrainVertex(vec2 q,float footprint,bool carve,out float cut,out float lakeDepth){
  vec3 unit=normalize(fromLocal(vec3(q,1.)));
  vec2 t=uv(unit);
  float shore,datum;
  float base=baseDisplacement(unit,t,footprint,shore,datum);
+ lakeDepth=carve?pondDepth(unit,t,footprint,base):0.;
  float h=carve?channelHeight(unit,t,footprint,base,shore,datum):base;
+ if(lakeDepth>0.)h=max(h,base+lakeDepth);
  cut=base-h;
  float r=(1.+h)*inversesqrt(1.+dot(q,q));
  return vec3(q*r,r-1.);
@@ -84,17 +95,18 @@ out vec3 vPosition;
 out vec3 vNormal;
 out float vCloudShade;
 out float vChannelDrop;
+out float vPoolDepth;
 void main(){
  vec2 q=patchCoordinate();
  float footprint=terrainFootprint(q);
- vPosition=terrainVertex(q,footprint,true,vChannelDrop);
+ vPosition=terrainVertex(q,footprint,true,vChannelDrop,vPoolDepth);
  float stepSize=max(mix(.000145,8./max(planetRadiusM,1.),localDetailGain),footprint*.50);
  // Preserve the smooth ground normals. The fragment shader adds the bank
  // slope from the channel profile, without two more segment searches here.
  vec3 base=vPosition+normalize(vPosition+vec3(0.,0.,1.))*vChannelDrop;
- float unusedDrop;
- vec3 dx=terrainVertex(q+vec2(stepSize,0.),footprint,false,unusedDrop)-base;
- vec3 dy=terrainVertex(q+vec2(0.,stepSize),footprint,false,unusedDrop)-base;
+ float unusedDrop,unusedPool;
+ vec3 dx=terrainVertex(q+vec2(stepSize,0.),footprint,false,unusedDrop,unusedPool)-base;
+ vec3 dy=terrainVertex(q+vec2(0.,stepSize),footprint,false,unusedDrop,unusedPool)-base;
  vNormal=normalize(cross(dx,dy));
  vec3 worldPosition=fromLocal(vPosition+vec3(0.,0.,1.));
  vec3 worldLight=normalize(sunWorld);
@@ -108,6 +120,22 @@ uniform vec3 probeDirection;
 uniform float probeFootprint;
 out float probeHeight;
 void main(){vec3 p=normalize(probeDirection);probeHeight=displacement(p,uv(p),probeFootprint);gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}
+`;
+export const drainageProbeVertex=vertexShared+`
+layout(location=0) in vec2 coordinates;
+out float drainageHeight;
+void main(){
+ vec2 t=vec2(fract(coordinates.x/4096.),clamp(coordinates.y/2048.,0.,1.));
+ float lon=(t.x-.5)*2.*PI,lat=(.5-t.y)*PI;
+ vec3 p=vec3(sin(lon)*cos(lat),sin(lat),cos(lon)*cos(lat));
+ float shore,datum;
+ float height=baseDisplacement(p,t,90./planetRadiusM,shore,datum);
+ float proportion=clamp(height/max(reliefAmplitude,1e-9),0.,1.);
+ float floorHeight=pow(2./82.,reliefPower);
+ drainageHeight=physicalRelief>.5?(82.*pow(mix(floorHeight,1.,proportion),1./reliefPower)-2.)/80.
+                                 :pow(proportion,1./reliefPower);
+ gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;
+}
 `;
 export const forestPlacementVertex=vertexShared+`
 layout(location=0) in vec4 anchor;
@@ -124,7 +152,10 @@ void main(){
  float grade=length(textureLod(visualHeight,t,0.).gb-.5)*.864;
  float cover=forestCoverage(p,base,climate.r,grade,fp);
  cover=max(cover,climate.r*.40)*woodlandPattern(p,fp)*(1.-smoothstep(.48,.72,base));
- float h=cover>.07?displacement(p,t,fp):0.;
+ float rawShore,rawDatum;
+ float raw=cover>.07?baseDisplacement(p,t,fp,rawShore,rawDatum):0.;
+ if(cover>.07&&pondDepth(p,t,fp,raw)>0.){placementResult=vec4(0.);return;}
+ float h=cover>.07?channelHeight(p,t,fp,raw,rawShore,rawDatum):0.;
  placementResult=vec4(h,cover,climate.g,float(cover>.07));
 }
 `;
@@ -193,8 +224,8 @@ uniform mat3 shadowProjection;
 uniform vec3 shadowOrigin;
 void main(){
  vec2 q=patchCoordinate();
- float cut;
- gl_Position=vec4(shadowProjection*(terrainVertex(q,terrainFootprint(q),true,cut)-shadowOrigin),1.);
+ float cut,pool;
+ gl_Position=vec4(shadowProjection*(terrainVertex(q,terrainFootprint(q),true,cut,pool)-shadowOrigin),1.);
 }
 `;
 export const shadowFragment=`#version 300 es
@@ -223,6 +254,7 @@ in vec3 vPosition;
 in vec3 vNormal;
 in float vCloudShade;
 in float vChannelDrop;
+in float vPoolDepth;
 uniform int forestFloor;
 uniform float riverClock;
 vec3 waterfallDetail(vec3 color,vec3 p,RiverSample river,vec3 normal,float fp,float time){
@@ -330,9 +362,32 @@ void main(){
   }else land*=terrainLight;
  }
  vec3 water=vec3(0.);
- if(coverage<1.){
-  water=waterAt(unit,max(0.,-shore),lake,fp,localTime);
-  vec3 wave=waterWave(unit,fp,lake,localTime);
+ float poolDepth=vPoolDepth*planetRadiusM;
+ float pond=smoothstep(.025,.38,poolDepth);
+ if(rivers==1){
+  vec3 pool=poolAt(unit,t,fp);
+  if(pool.y>.001){
+   float stage=reliefHeight(pool.x);
+   float contour=(stage-reliefHeight(pool.x-pool.z))*planetRadiusM;
+   // Evaluate the fine spill contour near shore. The two estimates join
+   // continuously so a terrain triangle cannot stamp its edge into the lake.
+   float refine=1.-smoothstep(12.,80.,min(contour,poolDepth));
+   if(refine>.001){
+    float poolShore,poolDatum;
+    float floorHeight=baseDisplacement(unit,t,90./planetRadiusM,poolShore,poolDatum);
+    poolDepth=mix(poolDepth,(stage-floorHeight)*planetRadiusM,refine);
+   }
+   float edge=max(.28,min(6.,fp*planetRadiusM*.10));
+   float extent=smoothstep(.11,.72,pool.y);
+   pond=smoothstep(-edge*.35,edge,min(poolDepth,contour+2.))*extent;
+   float damp=(1.-smoothstep(.4,8.5,-poolDepth))*extent*(1.-pond);
+   land*=mix(vec3(1.),vec3(.79,.84,.75),damp*.57);
+  }else pond=0.;
+ }
+ if(coverage<1.||pond>0.){
+  float fresh=pond>0.?1.:lake;
+  water=waterAt(unit,mix(max(0.,-shore),max(0.,poolDepth)/11.,pond),fresh,fp,localTime);
+  vec3 wave=waterWave(unit,fp,fresh,localTime);
   if(localDetailGain>.001){vec4 rip=localBand(unit+vec3(.0000002,0.,.00000013)*localTime,22.,fp);vec3 tiny=(rip.rgb-.5)*.05;wave+=localDetailGain*(tiny-unit*dot(unit,tiny));}
   vec3 waveNormal=normalize(radial+vec3(dot(wave,terrainEast),dot(wave,terrainNorth),dot(wave,terrainCenter)));
   float reflectance=pow(1.-max(dot(waveNormal,-ray),0.),4.4);
@@ -343,7 +398,7 @@ void main(){
    water+=vec3(.53,.47,.34)*(pow(glint,26.)*.13+pow(glint,110.)*.51)*shadow*shadeCloud*day;
   }
  }
- vec3 color=mix(water,land,coverage);
+ vec3 color=mix(water,land,coverage*(1.-pond));
  if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));color=mix(color,vec3(.70,.85,.85),line*.35);}
  float range=length(vPosition-camEye);
  float altitude=max(0.,length(vec3(vPosition.xy,1.+vPosition.z))-1.);

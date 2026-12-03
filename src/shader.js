@@ -1,5 +1,6 @@
-import {terrainGLSL} from './terrain-shader.js';
-import {riverGLSL} from './river-shader.js';
+import {terrainGLSL} from './terrain-shader.js?v=0.1.69';
+import {riverGLSL} from './river-shader.js?v=0.1.69';
+import {poolGLSL} from './drainage-pools.js?v=0.1.69';
 import {environmentGLSL,cloudGLSL} from './environment-shader.js';
 export const vertex=`#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
@@ -45,6 +46,7 @@ ${environmentGLSL}
 ${terrainGLSL}
 ${cloudGLSL}
 ${riverGLSL}
+${poolGLSL}
 vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
  vec3 solar=normalize(sunWorld);
  vec3 tangent=solar-normal*dot(normal,solar);
@@ -113,6 +115,11 @@ if(rivers==1&&coverage>0.){
  if(mode==0&&distance<1.23){RiverSample stream=sampleRiver(t);float blend=(1.-smoothstep(1.09,1.23,distance))*stream.valid;vec3 detailColor=stream.edge<.8?shadeRiver(landColor,wn,stream,fp,groundRugged,groundWet):landColor;landColor=mix(legacy,detailColor,blend);}else landColor=legacy;
 }
 col=mix(sea,landColor,coverage);
+if(rivers==1&&coverage>0.&&distance<1.5){
+ vec3 pool=poolAt(wn,t,fp);
+ float flooded=smoothstep(-.00012,.00020,pool.z)*smoothstep(.18,.68,pool.y);
+ col=mix(col,waterAt(wn,max(0.,pool.z)*950.,1.,fp,0.),coverage*flooded);
+}
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 vec3 worldLight=normalize(sunWorld);
 float daylight=daylightAt(wn);

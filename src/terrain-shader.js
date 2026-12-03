@@ -13,16 +13,19 @@ float shoreUnits(vec2 t){return shoreDistance(t)*4096./float(textureSize(surface
 // Perturb the source sampling coordinates once. The same coordinates determine
 // land, lake identity and signed shore distance, so no displaced water copies exist.
 // Amplitudes are in source texels; detailed source data alone receives refinement.
-vec2 naturalShoreUV(vec3 p,vec2 t,float fp,float sourceShore){
- vec2 sz=vec2(textureSize(surface,0));
- if(abs(sourceShore)>4.)return t;
- float influence=1.-smoothstep(2.,4.,abs(sourceShore));
+vec2 shorelineOffset(vec3 p,float fp){
  vec3 q=p+(band(p,111.,fp).rgb-.5)*.0025;
- vec2 offset=(band(q,489.,fp).rg-.5)*2.25
+ return (band(q,489.,fp).rg-.5)*2.25
             +(band(q,1517.,fp).gb-.5)*1.15
             +(band(q,4787.,fp).rg-.5)*.52
             +(band(p,15121.,fp).ba-.5)*.22
             +(band(p,47981.,fp).rg-.5)*.085;
+}
+vec2 naturalShoreUV(vec3 p,vec2 t,float fp,float sourceShore){
+ vec2 sz=vec2(textureSize(surface,0));
+ if(abs(sourceShore)>4.)return t;
+ float influence=1.-smoothstep(2.,4.,abs(sourceShore));
+ vec2 offset=shorelineOffset(p,fp);
  // Overview cells cover much more ground. Limit their sculpted shore scallops
  // to a small fraction of one source texel.
  float amplitude=mix(.24,1.,smoothstep(512.,4096.,sz.x));

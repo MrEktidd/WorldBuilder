@@ -10,11 +10,11 @@ float channelHeight(vec3 p,vec2 t,float fp,float height,float shore,float datum)
  // The same footprint reaches adjoining rings at shared vertices.
  // Narrow channels fade from displacement while their geometry is sub-grid.
  float footprint=fp*RIVER_TEXELS_PER_RADIAN;
- if(rivers==0||localDetailGain<=.15||shore<=.025||footprint>.96)return height;
+ if(rivers==0||shore<=.025||footprint>.96)return height;
  RiverSample r=sampleRiver(t);
  if(r.valid<.5||r.edge>=r.halfWidth*1.45)return height;
  float resolved=1.-smoothstep(.42,1.25,footprint/r.halfWidth);
- float lod=resolved*smoothstep(.15,.92,localDetailGain)*smoothstep(.025,.31,shore);
+ float lod=resolved*(r.stage>=0.?1.:smoothstep(.15,.92,localDetailGain))*smoothstep(.025,.31,shore);
  if(lod<.001)return height;
  float x=1.+r.edge/r.halfWidth;
  float width=r.halfWidth*riverMetresPerTexel();
@@ -25,15 +25,16 @@ float channelHeight(vec3 p,vec2 t,float fp,float height,float shore,float datum)
  float cut=height-depth*shoulder*.32;
  float terrace=1.-smoothstep(RIVER_TERRACE.x,RIVER_TERRACE.y,x);
  if(terrace>.001){
-  float cosine=length(p.xz);
-  vec2 offset=r.toCenter*vec2(cosine/max(.12,cosine),1.);
-  vec3 center=normalize(p+riverTangent(p,offset)/RIVER_TEXELS_PER_RADIAN);
-  float centerShore,centerDatum;
-  // Filter terrain roughness across the width of the reach. In the wetted
-  // core this is the water level, so it can also fill small local hollows.
-  float stageFootprint=clamp(width*2.7,24.,440.)/planetRadiusM;
-  float centerHeight=baseDisplacement(center,uv(center),stageFootprint,centerShore,centerDatum);
-  float stage=max(centerDatum,centerHeight-depth);
+  float stage=reliefHeight(r.stage);
+  if(r.stage<0.){
+   float cosine=length(p.xz);
+   vec2 offset=r.toCenter*vec2(cosine/max(.12,cosine),1.);
+   vec3 center=normalize(p+riverTangent(p,offset)/RIVER_TEXELS_PER_RADIAN);
+   float centerShore,centerDatum;
+   float stageFootprint=clamp(width*2.7,24.,440.)/planetRadiusM;
+   float centerHeight=baseDisplacement(center,uv(center),stageFootprint,centerShore,centerDatum);
+   stage=max(centerDatum,centerHeight-depth);
+  }
   float pool=1.-smoothstep(.92,1.11,x);
   cut=mix(cut,mix(min(cut,stage),stage,pool),terrace);
  }

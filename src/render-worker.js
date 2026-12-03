@@ -1,4 +1,41 @@
 import {buildRenderFields} from './render-fields.js?v=0.1.63';
-import {buildRiverAtlas} from './river-geometry.js?v=0.1.68';
+import {buildRiverAtlas} from './river-geometry.js?v=0.1.69';
+import {deriveRivers} from './river-model.js?v=0.1.69';
 import {buildLakeLevels} from './lake-levels.js';
-self.onmessage=({data})=>{try{const fields=buildRenderFields(data);fields.riverAtlas=buildRiverAtlas(data.riverSegments);fields.lakes=buildLakeLevels(data);self.postMessage({fields},[fields.color.buffer,fields.relief.buffer,fields.climate.buffer,fields.coast.data.buffer,fields.temperature.data.buffer,fields.riverAtlas.grid.buffer,fields.riverAtlas.records.buffer,fields.lakes.data.buffer]);}catch(e){self.postMessage({error:e.message});}};
+import {routeRiverNetwork} from './drainage.js';
+import {buildPoolAtlas} from './drainage-pools.js';
+import {makeDrainageSampler} from './drainage-sampler.js';
+
+self.onmessage=async({data})=>{
+ try{
+  const fields=buildRenderFields(data);
+  fields.lakes=buildLakeLevels(data);
+  const transfer=[fields.color.buffer,fields.relief.buffer,fields.climate.buffer,fields.coast.data.buffer,fields.temperature.data.buffer,fields.lakes.data.buffer];
+  if(data.riverModel?.length&&data.profile){
+   self.postMessage({progress:'Routing rivers and finding lake spillways'});
+   const sampler=await makeDrainageSampler(data,fields,data.profile);
+   try{
+    let lastProgress=0;
+    const {model,routed,pools,lakeCount}=await routeRiverNetwork(data,data.profile,points=>sampler.sample(points),(done,total)=>{
+     const now=performance.now();
+     if(now-lastProgress<350)return;
+     lastProgress=now;self.postMessage({progress:'Routing rivers '+done.toLocaleString()+' / '+total.toLocaleString()});
+    });
+    const {segments,alpha,stages}=deriveRivers(model,data.width,data.height);
+    const atlas=buildRiverAtlas(segments,stages);
+    if(atlas.gridWidth>1){
+     fields.riverAtlas=atlas;
+     fields.poolAtlas=buildPoolAtlas(pools);
+     fields.routing={model,alpha,routed,lakeCount,regional:!sampler.exact};
+     transfer.push(alpha.buffer,fields.poolAtlas.data.buffer);
+    }else fields.routingNote='This dense network uses the original river layer.';
+   }catch(error){
+    console.warn('River routing unavailable',error);
+    fields.routingNote='Terrain routing was unavailable. Showing imported river routes.';
+   }finally{sampler.close();}
+  }
+  fields.riverAtlas??=buildRiverAtlas(data.riverSegments);
+  transfer.push(fields.riverAtlas.grid.buffer,fields.riverAtlas.records.buffer);
+  self.postMessage({fields},transfer);
+ }catch(error){self.postMessage({error:error.message});}
+};

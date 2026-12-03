@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.68
+# WorldBuilder — Alpha 0.1.69
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -137,3 +137,9 @@ Zoom into Satellite terrain on a world with imported vector rivers to see shaped
 ## 0.1.68 — River animation
 
 **Animated water** keeps the current moving in Performance mode at a reduced frame rate. Broader downstream detail carries motion into wider 3D views. Reduced-motion preferences still pause the effect.
+
+## 0.1.69 — Terrain-driven drainage
+
+Imported river guides are rerouted in a worker over terrain sampled with the landscape shader. The search favors low passes and keeps each routed channel’s water elevation level or downhill through confluences. Closed basins on the route fill to a spill point and use the atlas’s irregular shorelines, freshwater shallows, and reflections. These lakes follow the sampled terrain and scale with the view.
+
+The River Editor works with the original guide nodes. Routes and lakes rebuild when opening an imported world or applying guide edits. Sampling spacing varies with the size of each river’s catchment. On browsers without offscreen WebGL, routing uses the regional terrain estimate.

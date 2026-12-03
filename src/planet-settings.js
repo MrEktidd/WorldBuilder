@@ -1,6 +1,21 @@
 import {worldSeed} from './terrain-lod.js';
 import {DAMIA_PLANET,validRadius,dimensions,elevationM,terrainProfile} from './planet-model.js';
 const $=id=>document.getElementById(id);
+function storedPlanet(s){
+ const meta=s.planet??(s.source==='Built-in overview'?DAMIA_PLANET:{radiusKm:null,heightExponent:null,source:'Earth-sized fallback; reimport Full JSON for scale'});
+ let hash=2166136261;
+ for(let i=0;i<s.data.length;i+=Math.max(4,Math.floor(s.data.length/4096/4)*4)){
+  hash=Math.imul(hash^s.data[i],16777619);hash=Math.imul(hash^s.data[i+2],16777619);
+ }
+ const key='worldbuilder.planet.v1.'+JSON.stringify([s.name,meta.id||hash>>>0]);
+ let saved={};try{saved=JSON.parse(localStorage.getItem(key))??{};}catch{}
+ const override=validRadius(saved.radius);
+ return {meta,key,override,radius:override?saved.radius:meta.radiusKm??6371,units:saved.units==='mi'?'mi':'km',
+  mode:saved.mode==='physical'&&meta.heightExponent?'physical':'cinematic',exaggeration:Math.max(1,Math.min(20,Number(saved.exaggeration)||1))};
+}
+function settingsProfile({meta,radius,mode,exaggeration,key}){
+ return {...terrainProfile(meta,radius,mode,exaggeration),radiusM:radius*1000,seed:worldSeed(meta?.seed||meta?.id||key)};
+}
 export class PlanetSettings {
  constructor(change,notify){this.change=change;this.notify=notify;this.radius=6371;this.units='km';this.mode='cinematic';this.exaggeration=1;
  $('planet-open').onclick=()=>{$('planet-panel').hidden=!$('planet-panel').hidden;$('planet-open').setAttribute('aria-expanded',String(!$('planet-panel').hidden));};
@@ -11,11 +26,8 @@ export class PlanetSettings {
  $('planet-relief').onchange=e=>{this.mode=e.target.value;this.save();};
  $('planet-exaggeration').onchange=e=>{this.exaggeration=Math.max(1,Math.min(20,Number(e.target.value)||1));this.save();};
  }
- setSurface(s){this.meta=s.planet??(s.source==='Built-in overview'?DAMIA_PLANET:{radiusKm:null,heightExponent:null,source:'Earth-sized fallback; reimport Full JSON for scale'});
- let hash=2166136261;for(let i=0;i<s.data.length;i+=Math.max(4,Math.floor(s.data.length/4096/4)*4)){hash=Math.imul(hash^s.data[i],16777619);hash=Math.imul(hash^s.data[i+2],16777619);}
- this.key='worldbuilder.planet.v1.'+JSON.stringify([s.name,this.meta.id||hash>>>0]);let saved={};try{saved=JSON.parse(localStorage.getItem(this.key))??{};}catch{}
- this.override=validRadius(saved.radius);this.radius=this.override?saved.radius:this.meta.radiusKm??6371;this.units=saved.units==='mi'?'mi':'km';this.mode=saved.mode==='physical'&&this.meta.heightExponent?'physical':'cinematic';this.exaggeration=Math.max(1,Math.min(20,Number(saved.exaggeration)||1));this.refresh();
- }
+ setSurface(s){Object.assign(this,storedPlanet(s));this.refresh();}
+ profileFor(s){return settingsProfile(storedPlanet(s));}
  save(){try{localStorage.setItem(this.key,JSON.stringify({radius:this.override?this.radius:null,units:this.units,mode:this.mode,exaggeration:this.exaggeration}));}catch{this.notify('Planet settings could not be saved on this device.');}this.refresh();}
  refresh(){const d=dimensions(this.radius);$('planet-radius').value=this.radius.toFixed(2);$('planet-units').value=this.units;$('planet-relief').value=this.mode;$('planet-relief').options[1].disabled=!this.meta.heightExponent;$('planet-exaggeration').value=this.exaggeration;$('planet-exaggeration').disabled=this.mode!=='physical';
  $('planet-source').textContent=this.override?'User-defined radius':this.meta.source;
@@ -25,5 +37,5 @@ export class PlanetSettings {
  length(km){const n=km*(this.units==='mi'?1/1.609344:1);if(Math.abs(n)<1)return this.units==='mi'?Math.round(km*3280.84).toLocaleString()+' ft':Math.round(km*1000).toLocaleString()+' m';return n.toLocaleString(undefined,{maximumFractionDigits:2})+' '+this.units;}
  area(km2){return (km2*(this.units==='mi'?1/1.609344**2:1)).toLocaleString(undefined,{maximumFractionDigits:2})+' '+this.units+'²';}
  elevation(cell){const m=elevationM(cell.height,this.meta);return cell.type===1&&m!==null?this.length(m/1000):null;}
- profile(){return {...terrainProfile(this.meta,this.radius,this.mode,this.exaggeration),radiusM:this.radius*1000,seed:worldSeed(this.meta?.seed||(this.meta?.id===DAMIA_PLANET.id?DAMIA_PLANET.seed:null)||this.meta?.id||this.key)};}
+ profile(){return settingsProfile(this);}
 }

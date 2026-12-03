@@ -4,8 +4,8 @@ export const riverGLSL=`// Analytic distances to nearby vector segments; smooth 
 // survive zooming, unlike an enlarged river raster.
 const float RIVER_TEXELS_PER_RADIAN=4096./(2.*PI);
 const float RIVER_PHASE_PERIOD=${RIVER_PHASE_PERIOD}.;
-struct RiverSample {float edge;float halfWidth;float valid;vec2 direction;vec2 toCenter;float along;};
-RiverSample emptyRiver(float valid){return RiverSample(100.,.01,valid,vec2(1.,0.),vec2(0.),0.);}
+struct RiverSample {float edge;float halfWidth;float valid;vec2 direction;vec2 toCenter;float along;float stage;};
+RiverSample emptyRiver(float valid){return RiverSample(100.,.01,valid,vec2(1.,0.),vec2(0.),0.,-1.);}
 vec4 riverRecord(uint i){
  uint w=uint(textureSize(riverRecords,0).x);
  return texelFetch(riverRecords,ivec2(int(i%w),int(i/w)),0);
@@ -20,10 +20,11 @@ RiverSample sampleRiver(vec2 t){
  if(bin.y==0u)return emptyRiver(1.);
  vec2 p=tc*vec2(4096.,2048.);
  float metric=max(.12,sin(PI*tc.y));
- float best=100.,width=.01,along=0.;vec2 heading=vec2(1.,0.),offset=vec2(0.);
+ float best=100.,width=.01,along=0.,at=0.;vec2 heading=vec2(1.,0.),offset=vec2(0.);
+ uint closest=0u;
  for(int j=0;j<128;j++){
   if(uint(j)>=bin.y)break;
-  uint i=(bin.x+uint(j))*2u;vec4 line=riverRecord(i),w=riverRecord(i+1u);
+  uint i=(bin.x+uint(j))*3u;vec4 line=riverRecord(i),w=riverRecord(i+1u);
   // Shift entire segment to the copy nearest the query (dateline safe).
   float shift=round((p.x-(line.x+line.z)*.5)/4096.)*4096.;
   vec2 a=(line.xy+vec2(shift,0.)-p)*vec2(metric,1.);
@@ -31,9 +32,10 @@ RiverSample sampleRiver(vec2 t){
   vec2 d=b-a;float u=clamp(-dot(a,d)/max(dot(d,d),1e-10),0.,1.);
   vec2 toCenter=a+u*d;
   float radius=mix(w.x,w.y,u),edge=length(toCenter)-radius;
-  if(edge<best){best=edge;width=radius;heading=d/max(length(d),1e-5);offset=toCenter;along=w.z+w.w*u;}
+  if(edge<best){best=edge;width=radius;heading=d/max(length(d),1e-5);offset=toCenter;along=w.z+w.w*u;closest=i+2u;at=u;}
  }
- return RiverSample(best,width,1.,heading,offset,along);
+ vec2 levels=closest==0u?vec2(-1.):riverRecord(closest).xy;
+ return RiverSample(best,width,1.,heading,offset,along,mix(levels.x,levels.y,at));
 }
 vec3 shadeRiver(vec3 ground,vec3 p,RiverSample r,float fp,float rugged,float wet){
  // Same centerline for water, gravel margins and vegetation corridor.

@@ -7,6 +7,8 @@ import {buildLakeLevels} from '../src/lake-levels.js';
 import {MATERIALS} from '../src/photo-materials.js';
 import {forestBudget} from '../src/forest-ecology.js';
 import {makeRiverValley,riverRadius} from './river-fixture.js';
+import {buildPoolAtlas} from '../src/drainage-pools.js';
+import {STAGE_SCALE} from '../src/drainage.js';
 const result=document.getElementById('result');
 try{
  const width=512,height=256,data=new Uint8Array(width*height*4);
@@ -111,7 +113,16 @@ try{
  const edited={...valley,riverSegments:new Float32Array()};
  globe.updateRiverLayer(edited,buildRiverAtlas(edited.riverSegments));terrain.updateRiverLayer(edited);
  if(Math.abs(probe(0,false)-probe(0,true))*riverRadius>.04)throw Error('Removed river left a stale channel height');
+ const lakeYaw=.00022,ground=probe(lakeYaw,false),profile=terrain.lastCamera.profile;
+ const lakeHeight=ground+160/riverRadius;
+ const spill=Math.round((lakeHeight/profile.relief)**(1/profile.power)*STAGE_SCALE);
+ const lakeAtlas=buildPoolAtlas([{x:(lakeYaw/(2*Math.PI)+.5)*4096,y:1024,dx:.12,dy:.12,level:spill}]);
+ globe.updateRiverLayer(edited,buildRiverAtlas(),lakeAtlas);terrain.updateRiverLayer(edited);
+ if(Math.abs(probe(lakeYaw,true)-lakeHeight)*riverRadius>2)throw Error('Generated lake did not reach the spill plane');
+ if(Math.abs(probe(lakeYaw+.000018,true)-lakeHeight)*riverRadius>2)throw Error('Generated lake is not flat');
+ terrain.render({...riverView,yaw:lakeYaw,distance:1.00012},riverOptions,0,.55,45,0,'performance',false);
+ check('generated lake');
  globe.render(view,options,0,.6);check('atlas after');
- result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, forest stands, upward camera, carved and animated rivers, and return to atlas.';document.documentElement.dataset.result='pass';
+ result.textContent='PASS: atlas, orbital background, orbital blend, depth mesh, tilt, bundled photographs, forest canopy, cloud volume, local LOD, forest stands, upward camera, carved and animated rivers, generated lakes, and return to atlas.';document.documentElement.dataset.result='pass';
 }catch(e){result.textContent='FAIL: '+(e.stack||e);document.documentElement.dataset.result='fail';console.error(e);}
 </script></body></html>
