@@ -1,7 +1,7 @@
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
-import {importPolitics} from './politics-model.js';
+import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.78';
 import {importGoods} from './resource-model.js?v=0.1.72';
 const W=4096,H=2048;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -44,8 +44,7 @@ function fromFMG(j){
  const politics=importPolitics(p,geographic,W,H);
  if (politics) {
   s.politics = politics.model;
-  const populationScale = Number(j.settings?.populationRate) * Number(j.settings?.urbanization);
-  if (Number.isFinite(populationScale) && populationScale > 0) s.politics.populationScale = populationScale;
+  importPoliticalDetails(s.politics,j.settings??{},p);
  }
  const ownership=politics?.model.ownership.length?politics.model.ownership:null;
  const grid=j.grid?.cells;

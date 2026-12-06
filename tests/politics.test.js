@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stateAt} from '../src/politics-model.js';
+import {boundaryOwnerIds,importPoliticalDetails,stateAt} from '../src/politics-model.js';
+import {WorldEntities} from '../src/world-entities.js';
 
 test('Full JSON import preserves sparse political IDs and uses land ownership for borders and picking', async () => {
   const points = [[0, 0], [20, 0], [40, 0], [60, 0], [80, 0], [100, 0],
@@ -20,7 +21,7 @@ test('Full JSON import preserves sparse political IDs and uses land ownership fo
       vertices: points.map(p => ({p})),
       cells,
       states: [{i: 0}, {i: 512, name: 'East', center: 102, color: '#307bd9'},
-        {i: 7, name: 'West', capital: 1002, color: '#c37b34'}, {i: 9, removed: true}],
+        {i: 7, name: 'West', capital: 1002, color: '#c37b34', rural: 4, urban: 2.5}, {i: 9, removed: true}],
       burgs: [{i: 0}, {i: 1002, name: 'Westport', x: 15, y: 10, cell: 100, population: 2.5},
         {i: 1003, removed: true}]
     }
@@ -42,10 +43,19 @@ test('Full JSON import preserves sparse political IDs and uses land ownership fo
     assert.deepEqual(politics.burgs.map(({id, stateId, position, capital}) => ({id, stateId, position, capital})),
       [{id: 1002, stateId: 7, position: [-35, 0], capital: true}]);
     assert.equal(politics.populationScale, 2000);
+    const entities = new WorldEntities(politics);
+    assert.equal(entities.population(entities.get('state:7')),9000);
+    assert.equal(entities.population(entities.get('burg:1002')),5000);
+    assert.equal(entities.capital(entities.get('state:7').record).id,1002);
+    assert.equal(entities.population(entities.get('state:512')),null);
 
     const verticalEdges = [];
     for (let index = 0; index < politics.boundaries.length; index += 4) {
       if (politics.boundaries[index] === politics.boundaries[index + 2]) verticalEdges.push(politics.boundaries[index]);
+      if (politics.boundaries[index] === -10 && politics.boundaries[index + 2] === -10) {
+        assert.deepEqual(boundaryOwnerIds(politics,index).sort((a,b)=>a-b),[7,512]);
+        assert.deepEqual(boundaryOwnerIds({...politics,boundaryOwners:undefined},index).sort((a,b)=>a-b),[7,512]);
+      }
     }
     assert.equal(verticalEdges.filter(lon => lon === -10).length, 1, 'the shared border is drawn once');
     assert.ok(!verticalEdges.includes(-30), 'adjacent cells in one state have no interior border');
@@ -57,4 +67,15 @@ test('Full JSON import preserves sparse political IDs and uses land ownership fo
     delete globalThis.self;
     delete globalThis.postMessage;
   }
+});
+
+test('current Azgaar population settings provide separate urban and rural scales', () => {
+  const model = {states:[],burgs:[]};
+  importPoliticalDetails(model,{
+    options:{map:{units:{population:{scale:1200,urbanization:{rate:1.5}}}}}
+  },{cultures:[{i:1,name:'Valley kin'},{i:2,name:'Removed',removed:true}],religions:[]});
+  assert.equal(model.ruralPopulationScale,1200);
+  assert.equal(model.populationScale,1800);
+  assert.equal(new WorldEntities(model).affiliation('cultures',1),'Valley kin');
+  assert.equal(new WorldEntities(model).affiliation('cultures',2),null);
 });

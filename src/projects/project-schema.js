@@ -1,6 +1,6 @@
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-export const APP_VERSION = '0.1.77';
+export const APP_VERSION = '0.1.78';
 export const FORMAT_VERSION = 1;
 export const MODULES = Object.freeze({geography:1, hydrology:1, resources:1, politics:1});
 export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation'];
@@ -92,6 +92,9 @@ export function validateRaster(surface) {
  accept(!politics || (politics.version===1 && politics.width===width && politics.height===height &&
   politics.ownership instanceof Uint16Array && [0,width*height].includes(politics.ownership.length) &&
   politics.boundaries instanceof Float32Array && politics.boundaries.length%4===0 &&
+  (politics.boundaryOwners===undefined || (Array.isArray(politics.boundaryOwners) &&
+   politics.boundaryOwners.length===politics.boundaries.length/2 &&
+   politics.boundaryOwners.every(id=>Number.isSafeInteger(id)&&id>=0))) &&
   Array.isArray(politics.states) && Array.isArray(politics.burgs) &&
   [...politics.states,...politics.burgs].every(r=>object(r)&&typeof r.name==='string'&&object(r.source)&&
    (r.position===null||point(r.position,2)))), 'political data');

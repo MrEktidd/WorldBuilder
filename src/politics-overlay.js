@@ -1,29 +1,37 @@
 import {project} from './geo.js';
 import {vector} from './planet-model.js';
-import {labelKey} from './politics-model.js?v=0.1.71';
+import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.78';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const labelFont = size => `600 ${size}px Spectral, Georgia, serif`;
 const labelText = (record, type) => type === 'state' ? record.name.toLocaleUpperCase() : record.name;
 
-function sphericalEdges(boundaries) {
+function sphericalEdges(model) {
+  const boundaries = model?.boundaries ?? [];
   const result = [];
+  const groups = new Map();
   for (let index = 0; index < boundaries.length; index += 4) {
     const [lon, lat, endLon, endLat] = boundaries.subarray(index, index + 4);
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(endLon - lon), Math.abs(endLat - lat)) / 2));
+    const owners = boundaryOwnerIds(model,index).filter(Boolean).map(id => {
+      if (!groups.has(id)) groups.set(id,[]);
+      return groups.get(id);
+    });
     let start = vector({lon, lat});
     for (let step = 1; step <= steps; step++) {
       const fraction = step / steps;
       const end = vector({lon: lon + (endLon - lon) * fraction, lat: lat + (endLat - lat) * fraction});
       result.push(...start, ...end);
+      for (const edges of owners) edges.push(...start, ...end);
       start = end;
     }
   }
-  return Float32Array.from(result);
+  return {all:Float32Array.from(result),byState:new Map([...groups].map(([id, edges]) => [id, Float32Array.from(edges)]))};
 }
 
-function drawBoundaries(context, edges, width, height, view) {
+function drawBoundaries(context, edges, width, height, view, highlight) {
+  if (!edges?.length) return;
   const a = Math.cos(view.yaw), b = Math.sin(view.yaw);
   const c = Math.cos(view.pitch), s = Math.sin(view.pitch);
   const limb = 1 / view.distance;
@@ -57,10 +65,10 @@ function drawBoundaries(context, edges, width, height, view) {
   }
   context.lineCap = 'round';
   context.strokeStyle = '#111922b8';
-  context.lineWidth = 2.6;
+  context.lineWidth = highlight === 'selected' ? 4 : 2.6;
   context.stroke();
-  context.strokeStyle = '#f4e8c5c2';
-  context.lineWidth = 1.05;
+  context.strokeStyle = highlight === 'selected' ? '#9cefe0' : highlight === 'hover' ? '#9cefe0a0' : '#f4e8c5c2';
+  context.lineWidth = highlight === 'selected' ? 2.1 : highlight === 'hover' ? 1.5 : 1.05;
   context.stroke();
 }
 
@@ -93,9 +101,10 @@ export class PoliticsOverlay {
     this.positions = positions;
     this.preview = null;
     this.selected = null;
+    this.hovered = null;
     this.key = null;
     this.hits = [];
-    this.edges = sphericalEdges(model?.boundaries ?? new Float32Array());
+    this.edges = sphericalEdges(model);
     this.states = [...(model?.states ?? [])].sort((a, b) => b.area - a.area);
     this.burgs = [...(model?.burgs ?? [])].sort((a, b) =>
       Number(b.capital) - Number(a.capital) || (b.source.population || 0) - (a.source.population || 0));
@@ -112,9 +121,33 @@ export class PoliticsOverlay {
   }
 
   hit(x, y) {
+    return this.markerHit(x,y) ?? this.labelHit(x,y);
+  }
+
+  markerHit(x,y) {
     if (this.canvas.hidden) return null;
-    return this.hits.find(hit => hit.marker && Math.hypot(x - hit.marker.x, y - hit.marker.y) < 8) ??
-      this.labelHit(x, y);
+    let nearest = null, distance = 8 ** 2;
+    for (const hit of this.hits) {
+      if (!hit.marker) continue;
+      const d = (x-hit.marker.x)**2+(y-hit.marker.y)**2;
+      if (d < distance) { nearest = hit; distance = d; }
+    }
+    return nearest;
+  }
+
+  focusDistance(place, aspect) {
+    if (place.type === 'burg') return 1.18;
+    const edges = this.edges.byState.get(place.record.id);
+    if (!edges?.length) return 1.38;
+    const [lon,lat] = place.record.position;
+    const center = vector({lon,lat});
+    let largest = 1.15;
+    const halfFrame = .36 * Math.min(1, aspect);
+    for (let i=0;i<edges.length;i+=3) {
+      const depth = Math.max(0, Math.min(1,center[0]*edges[i]+center[1]*edges[i+1]+center[2]*edges[i+2]));
+      largest = Math.max(largest,depth+Math.sqrt(1-depth*depth)/halfFrame);
+    }
+    return Math.min(4.2,largest);
   }
 
   labelHit(x, y) {
@@ -137,8 +170,10 @@ export class PoliticsOverlay {
     this.key = null;
   }
 
-  draw(view, borders, labels) {
-    this.canvas.hidden = !borders && !labels;
+  draw(view, borders, labels, interactive = true) {
+    const selected = interactive && (this.selected?.type === 'state' ? this.selected.record.id : this.selected?.record.stateId);
+    const hovered = interactive && this.hovered?.id;
+    this.canvas.hidden = !borders && !labels && !selected && !hovered;
     if (this.canvas.hidden) {
       this.hits = [];
       this.key = null;
@@ -148,7 +183,7 @@ export class PoliticsOverlay {
     if (!width || !height) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const key = [width, height, dpr, view.yaw, view.pitch, view.distance, borders, labels,
-      this.selected?.type, this.selected?.record.id].join(',');
+      this.selected?.type, this.selected?.record.id, selected, hovered].join(',');
     if (this.key === key) return;
     this.key = key;
     this.hits = [];
@@ -158,7 +193,9 @@ export class PoliticsOverlay {
     const context = this.context;
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
-    if (borders) drawBoundaries(context, this.edges, width, height, view);
+    if (borders) drawBoundaries(context, this.edges.all, width, height, view);
+    if (hovered !== selected) drawBoundaries(context,this.edges.byState.get(hovered),width,height,view,'hover');
+    drawBoundaries(context,this.edges.byState.get(selected),width,height,view,'selected');
     if (!labels) return;
 
     const boxes = [{left: 0, top: 0, right: Math.min(width / 3, 210), bottom: 116}];

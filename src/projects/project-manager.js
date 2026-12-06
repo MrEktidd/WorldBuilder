@@ -16,9 +16,9 @@ export function runWorker(path, data, progress=()=>{}){
  });
 }
 
-export const importGeography=(files,progress,base)=>runWorker('../import-worker.js?v=0.1.76',{files,base,riversOnly:Boolean(base)},progress);
-export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.77',{archive},progress);
-export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.77',{record},progress);
+export const importGeography=(files,progress,base)=>runWorker('../import-worker.js?v=0.1.78',{files,base,riversOnly:Boolean(base)},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.78',{archive},progress);
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.78',{record},progress);
 
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
