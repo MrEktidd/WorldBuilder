@@ -12,7 +12,7 @@ import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
 import {GEOLOGY_PROFILES,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.1.77-r4';
+import {ResourceView} from './resource-view.js?v=0.1.77-r5';
 import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.71';
 import {stateAt} from './politics-model.js?v=0.1.71';

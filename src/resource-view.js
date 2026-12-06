@@ -124,7 +124,6 @@ export class ResourceView {
   const deposits=surface.goods?.deposits??[],ids=new Set(deposits.map(d=>String(d.goodId)));
   this.goods=(surface.goods?.goods??[]).filter(g=>ids.has(String(g.i))).map(g=>({id:String(g.i),name:String(g.name??'Unknown good'),color:/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#ddd'}));
   this.byId=new Map(this.goods.map(g=>[g.id,g]));
-  for(const g of this.goods)if(this.selected.has(g.name.toLowerCase()))this.imported.add(g.id);
   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
   $('resource-imported').hidden=!this.goods.length;
