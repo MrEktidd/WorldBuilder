@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:780,height:493}});
@@ -12,4 +13,5 @@ try{
  const preview=await page.evaluate(()=>window.forestPreview||null);
  if(preview){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir('test-results',{recursive:true});await writeFile('test-results/local-forest.jpg',Buffer.from(preview.split(',')[1],'base64'));console.log('FOREST_PREVIEW '+preview);}
  if(state!=='pass')throw Error(message);
+ await checkMobilePinch(browser);
 }finally{await browser.close();}
