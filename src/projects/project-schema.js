@@ -1,7 +1,8 @@
-export const APP_VERSION = '0.1.76';
+import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
+
+export const APP_VERSION = '0.1.77';
 export const FORMAT_VERSION = 1;
 export const MODULES = Object.freeze({geography:1, hydrology:1, resources:1, politics:1});
-export const RESOURCE_GENERATION_VERSION = 2;
 export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation'];
 export const MiB = 1024 * 1024;
 export const MAX_ARCHIVE_ENTRY = 384 * MiB;
@@ -76,7 +77,7 @@ export function validateEdits(edits) {
  accept(Array.isArray(edits.geology) && edits.geology.every(zone=>object(zone) &&
   Number.isInteger(zone.profile) && zone.profile>=1 && zone.profile<=4 && point(zone.position,4) &&
   zone.position[3]>=Math.cos(Math.PI/30) && zone.position[3]<1), 'geological zones');
- accept(object(edits.generation) && edits.generation.resources === RESOURCE_GENERATION_VERSION, 'resource generation version');
+ accept(validResourceGeneration(edits.generation), 'resource generation rules');
  return edits;
 }
 

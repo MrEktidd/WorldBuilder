@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.76
+# WorldBuilder — Alpha 0.1.77
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -186,3 +186,9 @@ A project has a versioned manifest, a foundation and independently saved authore
 A `.world` file is a compressed ZIP. It carries the manifest, foundation, planetary settings, edited rivers, paint, label positions, geology, and thumbnail. Derived rendering textures and the local checkpoint history stay outside the portable file. The archive worker checks structure, size, checksums, and format versions. An imported file gets a fresh local project ID after its foundation is validated. The current limits are 384 MiB per file and 640 MiB for the expanded archive. Creating a project from Azgaar limits the combined source files to 576 MiB, leaving room for authored edits. Browser storage availability varies and an exported copy is a portable backup. After the app shell caches over HTTPS or localhost, you can reopen the library and export projects offline.
 
 The archive uses [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) for offline ZIP compression and decompression, distributed with its [MIT license](src/vendor/fflate-LICENSE.txt).
+
+## 0.1.77 — Generative Rules
+
+Open **Resources → Generative Rules** to adjust frequency, size and richness. Under **Advanced**, choose an individual resource and enable custom rules to override the world defaults. **Regeneration mode** lets you apply rules and keep your paint, reroll locations and keep your paint, or reroll locations and clear every painted stroke. Original Azgaar deposits are kept in every mode. **Regenerate resources** opens a confirmation before replacing generated fields or clearing paint. **Load previous rules** restores generation settings during the same atlas session. Applied rules and layout seeds save with the project and travel in its `.world` archive.
+
+Fish potential blends the ocean depth input across neighboring cells into broad shelf gradients. Lake potential and shoreline masking continue to follow the imported geography.

@@ -12,11 +12,11 @@ import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
 import {GEOLOGY_PROFILES,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.1.76-r3';
+import {ResourceView} from './resource-view.js?v=0.1.77-r4';
 import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.71';
 import {stateAt} from './politics-model.js?v=0.1.71';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.73';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.77';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,sourceSurface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
 let labelDrag = null;
@@ -733,7 +733,7 @@ async function installRiverEdits(model){
 function initializeRenderer(){
  if(renderer)return;
  renderer=new GlobeRenderer(canvas);
- renderer.resourceView=new ResourceView(renderer.gl,renderer.program,()=>{dirty=true;},paint=>projects.update({paint}),activateBrush);
+ renderer.resourceView=new ResourceView(renderer.gl,renderer.program,()=>{dirty=true;},edits=>projects.update(edits),activateBrush);
  try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}
  renderer.background.enabled=$('orbit-background-toggle').checked;
  renderer.background.restore().then(name=>{$('orbit-background-status').textContent=name;dirty=true;});

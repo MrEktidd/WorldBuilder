@@ -15,6 +15,7 @@ uniform int photoMask;
 uniform sampler2D orbitBackground;
 uniform sampler2D politicalTint;
 uniform vec3 fishAtlas;
+uniform float fishRichness;
 uniform int politicalColors;
 uniform int orbitBackgroundEnabled;
 uniform float orbitBackgroundAspect;
@@ -97,7 +98,7 @@ if(mode==3){
  vec4 landHeat=textureLod(politicalTint,vec2(t.x,layerV),0.);
  vec4 waterHeat=textureLod(politicalTint,vec2(t.x,layerV+.5),0.);
  // Small water bodies can fall between samples in the resource raster.
- float fishFloor=.76*pow(mix(.075,.20,lake),.88);
+ float fishFloor=.76*pow(clamp(mix(.075,.20,lake)*fishRichness,0.,1.),.88);
  if(fishAtlas.b>0.&&waterHeat.a<fishFloor)waterHeat=vec4(fishAtlas*fishFloor,fishFloor);
  vec4 heat=mix(waterHeat,landHeat,coverage);
  frag=vec4(base*(1.-heat.a)+heat.rgb,1.);return;

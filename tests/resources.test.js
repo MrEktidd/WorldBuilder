@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {importGoods,generateField,compositeFields,RESOURCES,fieldAt} from '../src/resource-model.js';
+import {defaultResourceRules,LEGACY_RESOURCE_GENERATION,RESOURCE_GENERATION_VERSION} from '../src/resource-rules.js';
 const terrain=(type=1)=>({width:16,height:8,name:'Test',planet:{seed:'123'},data:Uint8Array.from({length:16*8*4},(_,i)=>[60,6,type,0][i%4])});
 test('imports custom and unknown IDs without mutating source',()=>{
  const j={pack:{goods:[{i:42,name:'Moonstone',custom:true}],cells:[{i:7,good:42,p:[10,20]},{i:8,good:99,p:[20,30]},{i:9,good:0,p:[0,0]}]}};
@@ -18,6 +20,55 @@ test('empty and overlapping layers',()=>{
 });
 
 const resource = id => RESOURCES.find(entry => entry.id === id);
+const generation = () => ({resources:RESOURCE_GENERATION_VERSION,rules:defaultResourceRules()});
+const generated = (id, rules) =>
+ generateField(terrain(id==='fish'?0:1),resource(id),192,96,undefined,rules);
+
+test('legacy maps and neutral rules retain their established deposit and habitat layouts', () => {
+ const baselines={
+  copper:'0a6b94c6015742a389d770a5f418017a8e64aba962e4ad811e4aacceca07cb25',
+  timber:'5c3662bd475cc1c956026fb892903ccfd25939e9658fe797c9734e7eb8087664',
+  fish:'a32490ca57f0778c94284eb3c23927ef13fa160cd5f9fc94cf0693e76d9f8437'
+ };
+ for(const [id,hash] of Object.entries(baselines)){
+  const legacy=generated(id,{resources:LEGACY_RESOURCE_GENERATION});
+  assert.equal(createHash('sha256').update(legacy).digest('hex'),hash);
+  assert.deepEqual(generated(id,generation()),legacy);
+ }
+});
+
+test('frequency adds deposits, size expands them, and richness controls intensity', () => {
+ const baseline=generated('copper',generation());
+ const sliders=generation();
+ sliders.rules.world.frequency=200;
+ const moreDeposits=generated('copper',sliders);
+ assert.ok(moreDeposits.every((value,index)=>value>=baseline[index]));
+ assert.ok(moreDeposits.filter(Boolean).length>1.6*baseline.filter(Boolean).length);
+ sliders.rules.world.frequency=100;
+ sliders.rules.world.size=180;
+ assert.ok(generated('copper',sliders).filter(Boolean).length>2*baseline.filter(Boolean).length);
+ sliders.rules.world.size=100;
+ sliders.rules.world.richness=150;
+ assert.deepEqual(generated('copper',sliders),baseline.map(value=>Math.min(255,Math.round(value*1.5))));
+ sliders.rules.world.richness=0;
+ assert.ok(generated('fish',sliders).every(value=>value===0));
+});
+
+test('resource overrides stand alone and layout rerolls are repeatable', () => {
+ const sliders=generation();
+ const platinum=generated('platinum',sliders);
+ sliders.rules.overrides.copper={frequency:175,size:80,richness:150};
+ const copper=generated('copper',sliders);
+ assert.notDeepEqual(copper,generated('copper',generation()));
+ assert.deepEqual(generated('platinum',sliders),platinum);
+ sliders.rules.world.frequency=50;
+ assert.deepEqual(generated('copper',sliders),copper);
+ assert.notDeepEqual(generated('platinum',sliders),platinum);
+ sliders.rules.layout=1;
+ const rerolled=generated('copper',sliders);
+ assert.notDeepEqual(rerolled,copper);
+ assert.deepEqual(generated('copper',sliders),rerolled);
+});
 
 test('related minerals overlap without reusing the same footprint', () => {
  const surface = terrain();
@@ -59,6 +110,21 @@ test('fish, clay and timber vary within suitable terrain and respect water and b
  assert.ok(fish.slice(0, half).reduce((sum, value) => sum + value, 0) >
   1.5 * fish.slice(half).reduce((sum, value) => sum + value, 0));
  for (const id of ['clay', 'timber']) assert.ok(values(id).every(value => value === 0));
+});
+
+test('ocean fish potential crosses sharp depth edges gradually, including at the dateline', () => {
+ const width=256,height=128;
+ const surface={...terrain(0),width,height,data:new Uint8Array(width*height*4)};
+ const deep=generateField(surface,resource('fish'),width,height);
+ for(let y=0;y<height;y++)for(let x=width/2;x<width;x++)surface.data[(y*width+x)*4]=19;
+ const mixed=generateField(surface,resource('fish'),width,height);
+ const row=height/2*width;
+ const increase=x=>mixed[row+x]-deep[row+x];
+ assert.ok(increase(3*width/4)>35,'Shallower water still adds fish potential');
+ assert.equal(increase(width/4),0,'The blend is local to the depth transition');
+ assert.ok(increase(width/2-1)>10,'The shallow signal fades into the deeper side');
+ assert.ok(Math.abs(increase(width/2)-increase(width/2-1))<10,'The depth edge is blended');
+ assert.ok(Math.abs(increase(0)-increase(width-1))<10,'The same blend wraps across the dateline');
 });
 
 test('the translucent blend preserves faint potential and reserves saturation for richer areas', () => {

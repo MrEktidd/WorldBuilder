@@ -6,6 +6,38 @@ export const BIOME_MATERIALS=[[.15,.15,.10,0],[.01,1,.01,0],[.02,.85,.03,.05],[.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // Separable binomial blur; longitude wraps, latitude clamps.
 function blur(a,w,h,channels,passes){let b=new Float32Array(a.length),c=new Float32Array(a.length);for(let p=0;p<passes;p++){for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let k=0;k<channels;k++){const i=(y*w+x)*channels+k;b[i]=(a[(y*w+(x+w-1)%w)*channels+k]+2*a[i]+a[(y*w+(x+1)%w)*channels+k])*.25;}for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let k=0;k<channels;k++){const i=(y*w+x)*channels+k;c[i]=(b[(Math.max(0,y-1)*w+x)*channels+k]+2*b[i]+b[(Math.min(h-1,y+1)*w+x)*channels+k])*.25;}[a,c]=[c,a];}return a;}
+
+export function buildOceanShelfField(source){
+ const {width:sourceWidth,height:sourceHeight,data:cells}=source;
+ // Filter the coarse shelf signal. Tall land and lake bottoms must not
+ // contribute to the shallows of neighboring oceans.
+ const width=Math.min(sourceWidth,128),height=Math.min(sourceHeight,64);
+ const samples=new Float32Array(width*height*2);
+ const dx=sourceWidth/width,dy=sourceHeight/height;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const left=Math.floor(x*dx),right=Math.floor((x+1)*dx);
+  const top=Math.floor(y*dy),bottom=Math.floor((y+1)*dy);
+  const index=(y*width+x)*2;
+  let sum=0,count=0;
+  for(let row=top;row<bottom;row++)for(let col=left;col<right;col++){
+   const offset=(row*sourceWidth+col)*4;
+   if(cells[offset+2]!==0)continue;
+   sum+=clamp((cells[offset]-6)/13,0,1);
+   count++;
+  }
+  const area=(right-left)*(bottom-top);
+  samples[index]=sum/area;
+  samples[index+1]=count/area;
+ }
+ const filtered=blur(samples,width,height,2,5);
+ const data=new Float32Array(width*height);
+ for(let i=0;i<data.length;i++){
+  const weight=filtered[i*2+1];
+  if(weight>0)data[i]=filtered[i*2]/weight;
+ }
+ return {width,height,data};
+}
+
 function temperatureField(source,w,h){
  const {temperature,width,height}=source;
  if(temperature?.length!==width*height)return {width:1,height:1,data:new Uint8Array(2)};

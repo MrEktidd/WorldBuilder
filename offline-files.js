@@ -43,6 +43,8 @@ export const OFFLINE_FILES = [
  "./src/renderer.js",
  "./src/resource-model.js",
  "./src/resource-painter.js",
+ "./src/resource-rules-dialog.js",
+ "./src/resource-rules.js",
  "./src/resource-view.js",
  "./src/resource-worker.js",
  "./src/river-edit-worker.js",
