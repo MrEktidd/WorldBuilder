@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.69
+# WorldBuilder — Alpha 0.1.70
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -16,7 +16,15 @@ The bundled Damia overview is a low-resolution derived preview of the supplied F
 - `src/theme.css`: shared tokens, shell, panels, controls.
 - `src/main.js`: UI orchestration and camera interaction.
 
-Satellite and 3D terrain share procedural textures and optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. The source's political and lore data is not imported into an editable database yet. Future milestones should add a versioned canonical world store, terrain editing, tile streaming, and geographically anchored articles/relationships rather than writing lore into the render cache.
+Satellite and 3D terrain share procedural textures and optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. Future milestones should add terrain editing, tile streaming, and geographically anchored articles and relationships.
+
+## States and burgs
+
+Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Enable **Azgaar state colors** for a translucent fill using the export’s state colors. Turn off **Borders and labels** to hide the political overlay.
+
+States and burgs are read-only. Their Azgaar records are saved locally alongside the terrain cache in a separate IndexedDB store. Reimport Full JSON to add politics to an older cache or the bundled overview. You can still import Rivers GeoJSON on its own for the active world.
+
+Map labels use [Spectral](https://github.com/productiontype/Spectral) by Production Type. The [bundled font files](https://www.npmjs.com/package/@fontsource/spectral/v/5.2.8) are served with the atlas under the [SIL Open Font License](assets/fonts/Spectral-OFL.txt).
 
 ## Checks
 `node --test tests/geo.test.js` checks coordinate conventions and camera picking. Run `npm test` for coordinate and visual-field checks. Browser visual QA remains required.

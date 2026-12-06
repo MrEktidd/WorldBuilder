@@ -13,6 +13,8 @@ uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
 uniform sampler2D orbitBackground;
+uniform sampler2D politicalTint;
+uniform int politicalColors;
 uniform int orbitBackgroundEnabled;
 uniform float orbitBackgroundAspect;
 uniform highp usampler2D riverGrid;
@@ -137,6 +139,10 @@ if(atmosphere==1){
 if(clouds==1&&mode==0){
  vec4 cloud=orbitalCloud(world(origin),world(ray),-b-sqrt(d),worldLight,clock,fp,sunlight==1?daylight:1.);
  col=col*(1.-cloud.a)+cloud.rgb;
+}
+if(politicalColors==1){
+ vec4 tint=texture(politicalTint,t);
+ col=mix(col,tint.rgb,tint.a*.48);
 }
 frag=vec4(col,1.);}
 `;
