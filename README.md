@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.70
+# WorldBuilder — Alpha 0.1.71
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -20,9 +20,11 @@ Satellite and 3D terrain share procedural textures and optional CC0 ground-mater
 
 ## States and burgs
 
-Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Enable **Azgaar state colors** for a translucent fill using the export’s state colors. Turn off **Borders and labels** to hide the political overlay.
+Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Toggle **Borders**, **Labels**, and **Azgaar state colors** independently.
 
-States and burgs are read-only. Their Azgaar records are saved locally alongside the terrain cache in a separate IndexedDB store. Reimport Full JSON to add politics to an older cache or the bundled overview. You can still import Rivers GeoJSON on its own for the active world.
+Click a label to highlight it, then drag the text to its new position on the globe. **Reset label position** in the inspector restores the default placement. Positions are saved locally per world. The original Azgaar records, settlement markers, and state borders keep their imported coordinates.
+
+Azgaar records are saved locally alongside the terrain cache in a separate IndexedDB store. Reimport Full JSON to add politics to an older cache or the bundled overview. You can still import Rivers GeoJSON on its own for the active world.
 
 Map labels use [Spectral](https://github.com/productiontype/Spectral) by Production Type. The [bundled font files](https://www.npmjs.com/package/@fontsource/spectral/v/5.2.8) are served with the atlas under the [SIL Open Font License](assets/fonts/Spectral-OFL.txt).
 

@@ -78,3 +78,30 @@ export function stateAt(model, lon, lat) {
   const y = Math.min(model.height - 1, Math.floor(v * model.height));
   return model.states[model.ownership[y * model.width + x] - 1] ?? null;
 }
+
+export function labelKey({type, record}) {
+  return type + ':' + record.id;
+}
+
+const placementKey = worldKey => 'worldbuilder.labelPositions.v1.' + worldKey;
+
+export function loadLabelPositions(worldKey) {
+  try {
+    const entries = JSON.parse(localStorage.getItem(placementKey(worldKey))) ?? [];
+    return new Map(entries.filter(([key, point]) => /^(state|burg):\d+$/.test(key) &&
+      isPoint(point) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90));
+  } catch {
+    return new Map();
+  }
+}
+
+export function saveLabelPositions(worldKey, positions) {
+  try {
+    const key = placementKey(worldKey);
+    if (positions.size) localStorage.setItem(key, JSON.stringify([...positions]));
+    else localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
