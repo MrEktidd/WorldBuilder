@@ -1,24 +1,98 @@
-import {RESOURCES,W,H,generateField,fieldAt,compositeFields} from './resource-model.js?v=0.1.72';
-import {project} from './geo.js';
+import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.73';
+import {project,sample} from './geo.js';
+import {ResourcePainter} from './resource-painter.js?v=0.1.74';
 const $=id=>document.getElementById(id);
+const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
+const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
- constructor(gl,change){
+ constructor(gl,program,change,notify,activateBrush){
   this.gl=gl;this.change=change;this.texture=gl.createTexture();this.fields=new Map();this.selected=new Set(['copper']);this.imported=new Set();
+  this.pending=new Set();this.failed=new Set();
+  this.fishUniform=gl.getUniformLocation(program,'fishAtlas');
   this.canvas=$('resource-overlay');this.ctx=this.canvas.getContext('2d');this.generated=$('resource-generated');
+  this.painter=new ResourcePainter(gl,()=>{this.paintControls();change();},notify);
+  this.activateBrush=activateBrush;
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
-  $('resource-clear').onclick=()=>{this.selected.clear();this.naturalFilters();this.refresh();};
+  $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
+  $('resource-undo-paint').onclick=()=>this.painter.undo();
  }
- filters(container,records,selection,change){
+ filters(container,records,selection,change,brushes=false){
   container.replaceChildren(...records.map(r=>{
    const label=document.createElement('label');label.className='resource-filter';
    const input=document.createElement('input');input.type='checkbox';input.checked=selection.has(r.id);
-   input.onchange=()=>{if(input.checked)selection.add(r.id);else selection.delete(r.id);change();};
+   input.onchange=()=>{
+    if(input.checked)selection.add(r.id);
+    else {
+     selection.delete(r.id);
+     if(brushes&&this.painter.resource?.id===r.id)this.stopPainting();
+    }
+    change();
+   };
    const dot=document.createElement('span');dot.className='resource-dot';dot.style.backgroundColor=r.color;
-   const name=document.createElement('span');name.textContent=r.name;label.append(input,dot,name);return label;
+   const name=document.createElement('span');name.textContent=r.name;label.append(input,dot,name);
+   if(!brushes)return label;
+   const row=document.createElement('div');
+   row.className='resource-filter-row';
+   const brush=document.createElement('button');
+   brush.type='button';brush.className='resource-brush';
+   brush.dataset.resource=r.id;
+   brush.setAttribute('aria-label','Paint '+r.name);
+   brush.setAttribute('aria-pressed',String(this.painter.resource?.id===r.id));
+   brush.title='Paint '+r.name;
+   brush.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6 4-4 4 4-10 10-4-4zM8 12c-3 0-4 2-4 4s-1 3-2 4c5 1 9-1 10-4"/></svg>';
+   brush.onclick=()=>{
+    if(this.painter.resource?.id===r.id){this.stopPainting();return;}
+    if(!this.activateBrush())return;
+    this.selected.add(r.id);
+    input.checked=true;
+    this.painter.select(r);
+    document.querySelector('.app').classList.remove('sidebar-open');
+    this.refresh();
+   };
+   row.append(label,brush);
+   return row;
   }));
  }
- naturalFilters(){this.filters($('resource-filters'),RESOURCES,this.selected,()=>this.refresh());}
- setSurface(surface){
+ naturalFilters(){
+  const container=$('resource-filters');
+  const groups=[...new Set(RESOURCES.map(resource=>resource.group))];
+  container.replaceChildren(...groups.map(group=>{
+   const section=document.createElement('fieldset');
+   const title=document.createElement('legend');
+   title.textContent=group;
+   const filters=document.createElement('div');
+   filters.className='resource-filters';
+   this.filters(filters,RESOURCES.filter(resource=>resource.group===group),this.selected,()=>{
+    for (const id of this.failed) if (!this.selected.has(id)) this.failed.delete(id);
+    this.refresh();
+   },true);
+   section.append(title,filters);
+   return section;
+  }));
+ }
+ paintControls(){
+  const {resource,strokes,stroke}=this.painter;
+  const state=[resource?.id,Boolean(strokes.length),Boolean(stroke)].join(',');
+  if(this.paintState===state)return;
+  this.paintState=state;
+  $('globe').classList.toggle('resource-painting',Boolean(resource));
+  $('resource-paint-mode').hidden=!resource;
+  $('resource-paint-name').textContent=resource?.name??'';
+  $('resource-undo-paint').hidden=!strokes.length;
+  $('resource-undo-paint').disabled=Boolean(stroke);
+  for(const button of $('resource-filters').querySelectorAll('.resource-brush')){
+   button.setAttribute('aria-pressed',String(button.dataset.resource===resource?.id));
+  }
+ }
+ stopPainting(){
+  this.painter.stop();
+  this.paintControls();
+  this.change();
+ }
+ async setSurface(surface,coast,worldKey){
+  this.worker?.terminate();
+  this.worker=null;
+  this.pending.clear();this.failed.clear();this.coast=coast;
   this.surface=surface;this.fields.clear();this.imported.clear();
   const deposits=surface.goods?.deposits??[],ids=new Set(deposits.map(d=>String(d.goodId)));
   this.goods=(surface.goods?.goods??[]).filter(g=>ids.has(String(g.i))).map(g=>({id:String(g.i),name:String(g.name??'Unknown good'),color:/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#ddd'}));
@@ -27,28 +101,90 @@ export class ResourceView {
   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
   $('resource-imported').hidden=!this.goods.length;this.refresh();
+  await this.painter.setWorld(worldKey);
  }
- setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled)this.refresh();else this.change();}
+ setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled){this.failed.clear();this.refresh();}else this.stopPainting();}
+ requestField(id){
+  if(!this.worker){
+   const worker=new Worker(new URL('./resource-worker.js?v=0.1.73',import.meta.url),{type:'module'});
+   this.worker=worker;
+   worker.onmessage=({data})=>{
+    if(this.worker!==worker)return;
+    this.pending.delete(data.id);
+    if(data.error)this.failed.add(data.id);
+    else this.fields.set(data.id,data.field);
+    if(this.selected.has(data.id))this.refresh();
+   };
+   worker.onerror=()=>{
+    if(this.worker!==worker)return;
+    for(const pending of this.pending)this.failed.add(pending);
+    this.pending.clear();
+    worker.terminate();
+    this.worker=null;
+    this.refresh();
+   };
+   const {width,height,data,name,source,planet}=this.surface;
+   worker.postMessage({surface:{width,height,data,name,source,planet},coast:this.coast});
+  }
+  this.pending.add(id);
+  this.worker.postMessage({id});
+ }
  refresh(){
   if(this.enabled&&this.surface){
-   const entries=[];
-   if(this.generated.checked)for(const resource of RESOURCES){
-    if(!this.selected.has(resource.id))continue;
-    if(!this.fields.has(resource.id))this.fields.set(resource.id,generateField(this.surface,resource));
-    entries.push({resource,field:this.fields.get(resource.id)});
+   const chosen=this.generated.checked?RESOURCES.filter(resource=>this.selected.has(resource.id)):[];
+   const land=[],water=[];
+   for(const resource of chosen){
+    if(this.fields.has(resource.id)){
+     (resource.province==='water'?water:land).push({resource,field:this.fields.get(resource.id)});
+    }else if(!this.pending.has(resource.id)&&!this.failed.has(resource.id)){
+     this.requestField(resource.id);
+    }
    }
-   const gl=this.gl;this.bind();
-   // bind() restores the active unit; select it again for texture upload.
+   const status=$('resource-progress');
+   const loading=chosen.some(resource=>this.pending.has(resource.id));
+   const failed=chosen.some(resource=>this.failed.has(resource.id));
+   status.textContent=loading?'Building resource fields…':failed?'A resource field could not load. Toggle its filter to retry.':'';
+   status.hidden=!status.textContent;
+   const legend=$('resource-legend');
+   legend.hidden=!chosen.length;
+   legend.style.setProperty('--resource-key-color',chosen.length===1?chosen[0].color:'#92c9df');
+   const gl=this.gl;
    gl.activeTexture(gl.TEXTURE0+16);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(entries));
+   gl.bindTexture(gl.TEXTURE_2D,this.texture);
+   if(land.length||water.length){
+    // Pack separate masks in one texture unit. Land and water are clipped by the globe's shoreline.
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H*2,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    if(land.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(land));
+    if(water.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,H,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(water));
+   }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,2,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(8));
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);
   }this.change();
  }
- bind(){const gl=this.gl;gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);}
- details(p){if(!this.enabled||!this.generated.checked||!p)return [];return RESOURCES.filter(r=>this.selected.has(r.id)&&this.fields.has(r.id)).map(r=>r.name+' potential: '+Math.round(fieldAt(this.fields.get(r.id),p.lon,p.lat)*100)+' / 100 (synthetic)');}
+ bind(){
+  const gl=this.gl;
+  const fish=this.generated.checked&&this.selected.has('fish')&&this.fields.has('fish');
+  gl.uniform3fv(this.fishUniform,fish?fishRGB:[0,0,0]);
+  gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
+ }
+ details(p){
+  if(!this.enabled||!p)return [];
+  const paint=this.painter.valuesAt(p,this.selected);
+  const details=RESOURCES.filter(r=>paint.get(r.id)>=.01)
+   .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
+  if(!this.generated.checked)return details;
+  const type=sample(this.surface,p.lon,p.lat).type;
+  return details.concat(RESOURCES.filter(r=>this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
+   const fish=resource.province==='water';
+   const matchesTerrain=fish?type!==1:type===1;
+   const field=matchesTerrain?fieldAt(this.fields.get(resource.id),p.lon,p.lat):0;
+   const minimum=fish&&matchesTerrain?(type===2?.20:.075):0;
+   return resource.name+' potential: '+Math.round(Math.max(minimum,field)*100)+' / 100 (synthetic)';
+  }));
+ }
  draw(view,visible){
   this.canvas.hidden=!visible;if(!visible)return;
+  this.painter.draw(view,this.selected);
   const c=this.canvas,w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio||1),ctx=this.ctx;
   if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const occupied=new Set();
@@ -58,5 +194,6 @@ export class ResourceView {
    const key=Math.floor(p.x/7)+','+Math.floor(p.y/7)+','+id;if(occupied.has(key))continue;occupied.add(key);
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();
   }
+  this.painter.preview(ctx,w,h,view);
  }
 }

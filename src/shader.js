@@ -14,6 +14,7 @@ uniform highp sampler2DArray photographs;
 uniform int photoMask;
 uniform sampler2D orbitBackground;
 uniform sampler2D politicalTint;
+uniform vec3 fishAtlas;
 uniform int politicalColors;
 uniform int orbitBackgroundEnabled;
 uniform float orbitBackgroundAspect;
@@ -85,12 +86,21 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
 if(mode==3){
- vec3 land=mix(vec3(.15,.19,.23),vec3(.30,.34,.37),elev);
- vec3 water=mix(vec3(.095,.125,.16),vec3(.12,.17,.20),lake);
+ float coastLight=exp(-abs(shoreDistance(t))*.53);
+ // Use the same source elevation as Elevation view. Equal heights get equal gray.
+ vec3 land=vec3(mix(.19,.45,elev));
+ vec3 water=mix(vec3(.077,.098,.124),vec3(.123,.154,.177),max(lake*.85,coastLight*.75));
  vec3 base=mix(water,land,coverage);
- if(rivers==1)base=mix(base,vec3(.20,.27,.31),mat.river*.36*coverage);
- vec4 heat=texture(politicalTint,t);
- frag=vec4(mix(base,heat.rgb,heat.a),1.);return;
+ if(rivers==1)base=mix(base,vec3(.27,.33,.37),mat.river*.5*coverage);
+ float halfPixel=min(.25,.5/float(textureSize(politicalTint,0).y));
+ float layerV=clamp(t.y*.5,halfPixel,.5-halfPixel);
+ vec4 landHeat=textureLod(politicalTint,vec2(t.x,layerV),0.);
+ vec4 waterHeat=textureLod(politicalTint,vec2(t.x,layerV+.5),0.);
+ // Small water bodies can fall between samples in the resource raster.
+ float fishFloor=.76*pow(mix(.075,.20,lake),.88);
+ if(fishAtlas.b>0.&&waterHeat.a<fishFloor)waterHeat=vec4(fishAtlas*fishFloor,fishFloor);
+ vec4 heat=mix(waterHeat,landHeat,coverage);
+ frag=vec4(base*(1.-heat.a)+heat.rgb,1.);return;
 }
 vec3 landColor=mat.color;
 float groundRugged=0.,groundWet=0.;

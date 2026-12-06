@@ -5,21 +5,51 @@ const GOODS='goods';
 const DB = 'worldbuilder-atlas';
 const SURFACES = 'surfaces';
 const POLITICS = 'politics';
+const RESOURCE_PAINT = 'resource-paint';
 const KEY = 'terrain-v2';
 
 function open() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 3);
+    const request = indexedDB.open(DB, 4);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(SURFACES)) db.createObjectStore(SURFACES);
       if (!db.objectStoreNames.contains(POLITICS)) db.createObjectStore(POLITICS);
       if (!db.objectStoreNames.contains(GOODS)) db.createObjectStore(GOODS);
+      if (!db.objectStoreNames.contains(RESOURCE_PAINT)) db.createObjectStore(RESOURCE_PAINT);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(Error('World cache is blocked by another tab'));
   });
+}
+
+export async function readResourcePaint(worldKey) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction(RESOURCE_PAINT, 'readonly');
+      const request = transaction.objectStore(RESOURCE_PAINT).get(worldKey);
+      transaction.oncomplete = () => resolve(request.result ?? []);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function writeResourcePaint(worldKey, strokes) {
+  const db = await open();
+  try {
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(RESOURCE_PAINT, 'readwrite');
+      transaction.objectStore(RESOURCE_PAINT).put(strokes, worldKey);
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function readSurface() {
