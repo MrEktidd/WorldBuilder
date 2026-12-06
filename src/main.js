@@ -6,14 +6,15 @@ import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
 import {GEOLOGY_PROFILES,loadGeology,saveGeology,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha,deriveRivers} from './river-model.js';
-import {PoliticsOverlay} from './politics-overlay.js';
-import {stateAt} from './politics-model.js';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.1.71';
+import {loadLabelPositions, saveLabelPositions, stateAt} from './politics-model.js?v=0.1.71';
 import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js?v=0.1.70';import {GlobeRenderer} from './renderer.js?v=0.1.70';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,sourceSurface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
+let labelDrag = null;
 const politics = new PoliticsOverlay($('politics-overlay'), () => { dirty = true; });
 const planet=new PlanetSettings(profile=>{if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}dirty=true;},message=>toast(message));
-const measure=new MeasurementTool({canvas,view,planet,surface:()=>surface,notify:message=>toast(message),onToggle:active=>{if(active){if(!surface||editor?.active){toast('Finish river editing first.');return false;}suspendTerrain();zoomTarget=null;spinning=false;$('spin').textContent='▷';}dirty=true;return true;}});
+const measure=new MeasurementTool({canvas,view,planet,surface:()=>surface,notify:message=>toast(message),onToggle:active=>{if(active){if(!surface||editor?.active){toast('Finish river editing first.');return false;}cancelLabelDrag();canvas.classList.remove('label-hover');suspendTerrain();zoomTarget=null;spinning=false;$('spin').textContent='▷';}dirty=true;return true;}});
 const ruler=new ScaleRuler({canvas,view,planet,zoom,stopSpin:()=>{spinning=false;$('spin').textContent='▷';dirty=true;},terrain:()=>terrainActive&&terrain?.lastCamera?{camera:terrain.lastCamera,elevation:(lon,lat)=>terrain.lastCamera.local?terrain.lastCamera.targetHeight:estimateTarget(terrain.surface,terrain.fields,lon,lat,false,renderer.relief,terrain.profile)}:null});
 const DEFAULT_TERRAIN_TILT=60;
 let terrainSettingsOpen=false,tilt=DEFAULT_TERRAIN_TILT,tiltTarget=DEFAULT_TERRAIN_TILT,bearing=0,blend=0,zoomTarget=null;
@@ -45,6 +46,8 @@ function setTerrainActive(active){
  $('hint').textContent=active?terrainHint:orbitHint;
  $('coordinates').textContent=active?'3D · CENTER LOCATION':'LAT —   LON —';
  if(active){
+  cancelLabelDrag();
+  canvas.classList.remove('label-hover');
   $('inspector').hidden=true;
   spinning=false;
   $('spin').textContent='▷';
@@ -135,8 +138,8 @@ async function setSurface(s){
  try{
   const fields=await prepareFields(s);
   installSurface(s,fields);
-  installPolitics(s.politics ?? null);
   ruler.release();measure.toggle(false);planet.setSurface(s);options.geology=loadGeology(s);refreshGeology();
+  installPolitics(s.politics ?? null);
   latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};
   if(terrain){terrain.setSurface(surface,latestFields);terrain.profile=planet.profile();}
   editor?.reset();
@@ -157,6 +160,7 @@ function showInspection(title, details) {
   line.textContent = text;
   return line;
  }));
+ refreshLabelControls();
 }
 
 function surfaceDetails(cell) {
@@ -175,8 +179,78 @@ function inspect(p) {
 }
 
 function politicalOverlayVisible() {
- return Boolean(politics.model && $('politics-visible').checked && !terrainActive && !editor?.active);
+ return Boolean(politics.model && !terrainActive && !editor?.active);
 }
+
+function labelsVisible() {
+ return politicalOverlayVisible() && $('politics-labels').checked;
+}
+
+function refreshLabelControls() {
+ const selected = politics.selected;
+ $('label-placement').hidden = !selected || !labelsVisible() || measure.active;
+ $('label-reset').hidden = !selected || !politics.placement(selected);
+}
+
+function selectedLabelAt(event) {
+ if (!labelsVisible() || measure.active || !politics.selected || $('import').disabled) return null;
+ const rect = canvas.getBoundingClientRect();
+ const hit = politics.labelHit(event.clientX - rect.left, event.clientY - rect.top);
+ return hit?.record === politics.selected.record ? hit : null;
+}
+
+function startLabelDrag(event) {
+ const hit = selectedLabelAt(event);
+ if (!hit) return false;
+ const rect = canvas.getBoundingClientRect();
+ labelDrag = {
+  pointerId: event.pointerId,
+  place: politics.selected,
+  startX: event.clientX,
+  startY: event.clientY,
+  offsetX: event.clientX - rect.left - hit.center.x,
+  offsetY: event.clientY - rect.top - hit.center.y,
+  moved: false
+ };
+ zoomTarget = null;
+ canvas.classList.add('label-drag');
+ return true;
+}
+
+function labelDragPosition(event) {
+ const {startX, startY, offsetX, offsetY} = labelDrag;
+ if (!labelDrag.moved && Math.hypot(event.clientX - startX, event.clientY - startY) <= 4) return null;
+ labelDrag.moved = true;
+ const rect = canvas.getBoundingClientRect();
+ const x = event.clientX - rect.left - offsetX;
+ const y = event.clientY - rect.top - offsetY;
+ if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) return null;
+ const point = pick(x, y, rect.width, rect.height, view);
+ return point ? [point.lon, point.lat] : null;
+}
+
+function cancelLabelDrag() {
+ if (!labelDrag) return;
+ const {pointerId} = labelDrag;
+ labelDrag = null;
+ politics.previewPlacement(null);
+ canvas.classList.remove('label-drag', 'label-hover');
+ if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+ dirty = true;
+}
+
+function savePlacement(place, position) {
+ politics.setPlacement(place, position);
+ if (!saveLabelPositions(planet.key, politics.positions)) toast('Label placement could only be kept for this session.');
+ refreshLabelControls();
+ dirty = true;
+}
+
+$('label-reset').onclick = () => {
+ if (!politics.selected) return;
+ cancelLabelDrag();
+ savePlacement(politics.selected, null);
+};
 
 function inspectPlace(place, point, showSurface = false) {
  const {type, record} = place;
@@ -207,14 +281,14 @@ function inspectPlace(place, point, showSurface = false) {
 }
 
 function inspectAtlas(event, point) {
- if (politicalOverlayVisible()) {
-  const rect = canvas.getBoundingClientRect();
-  const hit = politics.hit(event.clientX - rect.left, event.clientY - rect.top);
-  if (hit) {
-   const [lon, lat] = hit.record.position;
-   inspectPlace(hit, {lon, lat});
-   return;
-  }
+ const rect = canvas.getBoundingClientRect();
+ const hit = labelsVisible() && politics.hit(event.clientX - rect.left, event.clientY - rect.top);
+ if (hit) {
+  const position = hit.record.position;
+  inspectPlace(hit, position ? {lon: position[0], lat: position[1]} : null);
+  return;
+ }
+ if (politicalOverlayVisible() && ($('politics-borders').checked || $('politics-labels').checked || $('politics-colors').checked)) {
   const state = point && stateAt(politics.model, point.lon, point.lat);
   if (state) {
    inspectPlace({type: 'state', record: state}, point, true);
@@ -247,13 +321,19 @@ function updatePlaceResults() {
 }
 
 function refreshPoliticalControls() {
- $('politics-colors').disabled = !$('politics-visible').checked;
+ $('politics-borders-label').hidden = !politics.states.length;
  $('politics-colors-label').hidden = !politics.states.length;
+ if (!labelsVisible()) {
+  cancelLabelDrag();
+  canvas.classList.remove('label-hover');
+ }
+ refreshLabelControls();
  dirty = true;
 }
 
 function installPolitics(model) {
- politics.setModel(model);
+ cancelLabelDrag();
+ politics.setModel(model, model ? loadLabelPositions(planet.key) : undefined);
  renderer.politicalTint.setModel(model);
  $('politics-source').hidden = Boolean(model);
  $('politics-options').hidden = !model;
@@ -262,8 +342,7 @@ function installPolitics(model) {
  refreshPoliticalControls();
 }
 
-$('politics-visible').onchange = refreshPoliticalControls;
-$('politics-colors').onchange = () => { dirty = true; };
+for (const id of ['politics-borders', 'politics-labels', 'politics-colors']) $(id).onchange = refreshPoliticalControls;
 $('place-search').oninput = updatePlaceResults;
 $('place-search-form').onsubmit = event => {
  event.preventDefault();
@@ -275,7 +354,10 @@ $('place-search-form').onsubmit = event => {
  const [type, id] = (results.value || results.options[1]?.value || '').split(':');
  const record = (type === 'state' ? politics.stateById : politics.burgById).get(Number(id));
  if (!record?.position) return;
- const [lon, lat] = record.position;
+ const place = {type, record};
+ const labelPosition = type === 'state' && labelsVisible() ? politics.placement(place) : null;
+ const [lon, lat] = labelPosition ?? record.position;
+ cancelLabelDrag();
  measure.toggle(false);
  suspendTerrain();
  zoomTarget = null;
@@ -284,12 +366,11 @@ $('place-search-form').onsubmit = event => {
  view.yaw = lon * Math.PI / 180;
  view.pitch = clamp(lat * Math.PI / 180, -1.53, 1.53);
  view.distance = type === 'state' ? 1.32 : 1.12;
- $('politics-visible').checked = true;
- refreshPoliticalControls();
  document.querySelector('.app').classList.remove('sidebar-open');
- inspectPlace({type, record}, {lon, lat});
+ inspectPlace(place, {lon: record.position[0], lat: record.position[1]});
 };
 function zoom(factor){
+ if(labelDrag)return;
  const range=(zoomTarget??view.distance)-1;
  const previewMin=options.mode===0?.0075:.045;
  const min=options.mode===0&&!measure.active&&!editor?.active&&!terrain?.localUnavailable?Math.max(minimumRange(planet.radius*1000),surface?.width>=4096?0:500/(planet.radius*1000)):surface?.width>=4096?MIN_TERRAIN_RANGE:previewMin;
@@ -298,6 +379,7 @@ function zoom(factor){
  motion();
 }
 function reset(){
+ cancelLabelDrag();
  suspendTerrain();
  zoomTarget=null;
  Object.assign(view,DEFAULT_VIEW);
@@ -305,8 +387,28 @@ function reset(){
  tilt=tiltTarget=DEFAULT_TERRAIN_TILT;
  dirty=true;
 }
-canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&!(terrainActive&&e.button===2))return;canvas.setPointerCapture(e.pointerId);if(terrainActive){drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,tilting:e.button===2||e.shiftKey};return;}if(editor?.down(e)){spinning=false;$('spin').textContent='▷';return;}drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};spinning=false;$('spin').textContent='▷'});
+canvas.addEventListener('pointerdown', e => {
+ if (labelDrag || (e.button !== 0 && !(terrainActive && e.button === 2))) return;
+ canvas.setPointerCapture(e.pointerId);
+ if (terrainActive) {
+  drag = {x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,tilting:e.button===2||e.shiftKey};
+  return;
+ }
+ spinning = false;
+ $('spin').textContent = '▷';
+ if (editor?.down(e) || startLabelDrag(e)) return;
+ drag = {x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
+});
 canvas.addEventListener('pointermove',e=>{
+ if (labelDrag) {
+  if (e.pointerId !== labelDrag.pointerId) return;
+  const position = labelDragPosition(e);
+  if (position) {
+   politics.previewPlacement(position);
+   dirty = true;
+  }
+  return;
+ }
  if(editor?.move(e))return;
  if(drag){
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -332,11 +434,32 @@ canvas.addEventListener('pointermove',e=>{
   motion();
  }
  if(terrainActive)return;
+ canvas.classList.toggle('label-hover', !drag && Boolean(selectedLabelAt(e)));
  const p=point(e);
  $('coordinates').textContent=p?coords(p):'LAT —   LON —';
 });
-canvas.addEventListener('pointerup',e=>{if(editor?.up(e))return;if(!terrainActive&&drag&&!drag.moved&&!editor?.click(e)){const p=point(e);if(measure.active)measure.add(p);else inspectAtlas(e,p);}drag=null});canvas.addEventListener('pointercancel',()=>{drag=null;editor?.cancelPointer();});canvas.addEventListener('contextmenu',e=>{if(terrainActive)e.preventDefault();});canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
-$('zoom-in').onclick=()=>zoom(.72);$('zoom-out').onclick=()=>zoom(1.4);$('reset').onclick=reset;$('spin').onclick=()=>{if(terrainActive){toast('Return to orbital view for automatic rotation.');return;}spinning=!spinning;$('spin').textContent=spinning?'Ⅱ':'▷';motion()};
+canvas.addEventListener('pointerup',e=>{
+ if (labelDrag) {
+  if (e.pointerId !== labelDrag.pointerId) return;
+  const place = labelDrag.place;
+  const position = labelDragPosition(e);
+  cancelLabelDrag();
+  if (position) savePlacement(place, position);
+  return;
+ }
+ if(editor?.up(e))return;
+ if(!terrainActive&&drag&&!drag.moved&&!editor?.click(e)){const p=point(e);if(measure.active)measure.add(p);else inspectAtlas(e,p);}
+ drag=null;
+});
+canvas.addEventListener('pointercancel',e=>{
+ if(labelDrag?.pointerId===e.pointerId)cancelLabelDrag();
+ drag=null;editor?.cancelPointer();
+});
+canvas.addEventListener('lostpointercapture',e=>{if(labelDrag?.pointerId===e.pointerId)cancelLabelDrag();});
+canvas.addEventListener('contextmenu',e=>{if(terrainActive)e.preventDefault();});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&labelDrag){e.preventDefault();cancelLabelDrag();}});
+$('zoom-in').onclick=()=>zoom(.72);$('zoom-out').onclick=()=>zoom(1.4);$('reset').onclick=reset;$('spin').onclick=()=>{if(labelDrag)return;if(terrainActive){toast('Return to orbital view for automatic rotation.');return;}spinning=!spinning;$('spin').textContent=spinning?'Ⅱ':'▷';motion()};
 for(const key of ['clouds','atmosphere','sunlight','grid','rivers',...EFFECTS]){
  options[key]=$(key).checked;
  $(key).onchange=e=>{
@@ -383,6 +506,7 @@ $('geology-remove').onclick=()=>{
 };
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)suspendTerrain();else if(!editor?.active)terrainSuppressed=false;for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES'][options.mode];dirty=true};
 $('close-inspector').onclick=()=>{
+ cancelLabelDrag();
  $('inspector').hidden=true;
  politics.selected=null;
  dirty=true;
@@ -415,7 +539,7 @@ $('terrain-photos').onchange=e=>{
 };
 
 const worker=new Worker(new URL('./import-worker.js?v=0.1.70',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){worker.postMessage({restore:sourceSurface??null});$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
-$('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;measure.toggle(false);if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
+$('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;measure.toggle(false);if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}cancelLabelDrag();suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
 let last=0,weatherTime=0,riverTime=0;
@@ -463,7 +587,8 @@ function frame(ms){
    try{terrain.render(view,options,time,scale,tilt,bearing,quality,moving,blend,riverTime);}
    catch(error){terrainError(error);renderer.render(view,options,time,scale);}
   }else renderer.render(view,options,time,scale);
-  politics.draw(view, showPolitics);
+  politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked);
+  refreshLabelControls();
   editor?.draw();measure.draw();
   let altitude=(view.distance-1)*planet.radius,clearance=null;
   if(terrainActive&&terrain?.lastCamera){const cam=terrain.lastCamera;altitude=(Math.hypot(cam.eye[0],cam.eye[1],1+cam.eye[2])-1)*planet.radius;clearance=Math.max(0,(altitude/planet.radius-(cam.groundAtEye??0))*planet.radius);}
@@ -474,7 +599,7 @@ function frame(ms){
   $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
 }
-editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{zoomTarget=null;if(active){measure.toggle(false);suspendTerrain();}spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?'Drag nodes · Drag empty space to orbit · Scroll to zoom':orbitHint;dirty=true;},apply:async model=>{
+editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{zoomTarget=null;if(active){cancelLabelDrag();canvas.classList.remove('label-hover');measure.toggle(false);suspendTerrain();}spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?'Drag nodes · Drag empty space to orbit · Scroll to zoom':orbitHint;dirty=true;},apply:async model=>{
  const old=sourceSurface;
  const next={...old,riverModel:model,rivers:model.length,riverEdited:true};
  // Regenerate the source line raster for caches and for worlds where routing is unavailable.
