@@ -68,6 +68,8 @@ export const OFFLINE_FILES = [
  "./src/vegetation-shader.js",
  "./src/vendor/fflate.js",
  "./src/weather-map.js",
+ "./src/world-entities.js",
+ "./src/world-inspector.js",
  "./assets/fonts/spectral-latin-600.woff2",
  "./assets/fonts/spectral-latin-ext-600.woff2"
 ];

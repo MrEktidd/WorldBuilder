@@ -1,4 +1,4 @@
-import {exportArchive,importArchive} from './project-archive.js?v=0.1.77';
+import {exportArchive,importArchive} from './project-archive.js?v=0.1.78';
 
 self.onmessage=async ({data})=>{
  const progress=fraction=>self.postMessage({progress:fraction});

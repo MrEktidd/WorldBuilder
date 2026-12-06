@@ -11,7 +11,7 @@ export function importPolitics(pack, position, width, height) {
 
   const cells = new Map(pack.cells.map((cell, index) => [cell.i ?? index, cell]));
   const slots = new Map(stateRecords.map((state, index) => [state.i, index + 1]));
-  const capitals = new Set(stateRecords.map(state => state.capital));
+  const capitals = new Map(stateRecords.map(state => [state.capital, state.i]));
   const burgs = burgRecords.map(source => {
     const point = [source.x, source.y];
     const cell = cells.get(source.cell);
@@ -20,7 +20,9 @@ export function importPolitics(pack, position, width, height) {
       id: source.i,
       name: source.name || 'Burg ' + source.i,
       position: isPoint(location) ? position(location) : null,
-      stateId: source.state ?? cell?.state,
+      stateId: source.state ?? cell?.state ?? capitals.get(source.i),
+      cultureId: source.culture ?? cell?.culture,
+      religionId: source.religion ?? cell?.religion,
       capital: Boolean(source.capital) || capitals.has(source.i),
       source
     };
@@ -42,14 +44,19 @@ export function importPolitics(pack, position, width, height) {
       if (a === b || !isPoint(pack.vertices[a]?.p) || !isPoint(pack.vertices[b]?.p)) continue;
       const key = Math.min(a, b) * vertexCount + Math.max(a, b);
       if (!edges.has(key)) edges.set(key, {a, b, state: cell.state});
-      else if (edges.get(key)?.state === cell.state) edges.set(key, null);
+      else {
+        const edge = edges.get(key);
+        if (edge?.state === cell.state) edges.set(key, null);
+        else if (edge) edge.neighbor = cell.state;
+      }
     }
   }
 
-  const boundaries = [];
+  const boundaries = [], boundaryOwners = [];
   for (const edge of edges.values()) {
     if (!edge) continue;
     boundaries.push(...position(pack.vertices[edge.a].p), ...position(pack.vertices[edge.b].p));
+    boundaryOwners.push(edge.state, edge.neighbor ?? 0);
   }
 
   const states = stateRecords.map(source => {
@@ -67,8 +74,23 @@ export function importPolitics(pack, position, width, height) {
 
   return {
     slots,
-    model: {version: POLITICS_VERSION, width, height, states, burgs, ownership, boundaries: Float32Array.from(boundaries)}
+    model: {version: POLITICS_VERSION, width, height, states, burgs, ownership, boundaries: Float32Array.from(boundaries), boundaryOwners}
   };
+}
+
+export function importPoliticalDetails(model, settings, pack) {
+  // Azgaar scales rural population once and urban population by both factors.
+  const population = settings.options?.map?.units?.population;
+  const rate = Number(population?.scale ?? settings.populationRate);
+  const urbanization = Number(population?.urbanization?.rate ?? settings.urbanization);
+  if (Number.isFinite(rate) && rate > 0) model.ruralPopulationScale = rate;
+  const urbanScale = rate * urbanization;
+  if (Number.isFinite(urbanScale) && urbanScale > 0 && rate > 0) model.populationScale = urbanScale;
+  for (const kind of ['cultures', 'religions']) {
+    if (!Array.isArray(pack[kind])) continue;
+    model[kind] = Object.fromEntries(pack[kind].filter(record =>
+      activeRecord(record) && typeof record.name === 'string').map(record => [record.i, record.name]));
+  }
 }
 
 export function stateAt(model, lon, lat) {
@@ -77,6 +99,30 @@ export function stateAt(model, lon, lat) {
   const x = Math.min(model.width - 1, Math.floor(u * model.width));
   const y = Math.min(model.height - 1, Math.floor(v * model.height));
   return model.states[model.ownership[y * model.width + x] - 1] ?? null;
+}
+
+export function boundaryOwnerIds(model, index) {
+  if (model.boundaryOwners?.length === model.boundaries.length / 2) {
+    return model.boundaryOwners.slice(index / 2, index / 2 + 2);
+  }
+  // Older project caches have the edges but no owner IDs. Resolve the two
+  // sides against the same ownership grid used for atlas picking.
+  const [lon, lat, endLon, endLat] = model.boundaries.subarray(index, index + 4);
+  const dx = (endLon - lon) * model.width / 360;
+  const dy = (endLat - lat) * model.height / 180;
+  const length = Math.hypot(dx, dy);
+  if (!length) return [];
+  const nx = -dy / length * 360 / model.width;
+  const ny = dx / length * 180 / model.height;
+  for (const offset of [.85, 1.75]) {
+    for (const t of [.5, .25, .75]) {
+      const x = lon + (endLon - lon) * t, y = lat + (endLat - lat) * t;
+      const left = stateAt(model, x + nx * offset, y + ny * offset)?.id ?? 0;
+      const right = stateAt(model, x - nx * offset, y - ny * offset)?.id ?? 0;
+      if (left !== right) return [left, right];
+    }
+  }
+  return [];
 }
 
 export function labelKey({type, record}) {

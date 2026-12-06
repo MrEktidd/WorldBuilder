@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.77
+# WorldBuilder — Alpha 0.1.78
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -192,3 +192,11 @@ The archive uses [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2)
 Open **Resources → Generative Rules** to adjust frequency, size and richness. Under **Advanced**, choose an individual resource and enable custom rules to override the world defaults. **Regeneration mode** lets you apply rules and keep your paint, reroll locations and keep your paint, or reroll locations and clear every painted stroke. Original Azgaar deposits are kept in every mode. **Regenerate resources** opens a confirmation before replacing generated fields or clearing paint. **Load previous rules** restores generation settings during the same atlas session. Applied rules and layout seeds save with the project and travel in its `.world` archive.
 
 Fish potential blends the ocean depth input across neighboring cells into broad shelf gradients. Lake potential and shoreline masking continue to follow the imported geography.
+
+## 0.1.78 — World inspector
+
+In the atlas, select a nation or visible settlement to open the inspector. Hover over territory for its name. Selection works on Satellite, Elevation, Biomes and Resources, including when the general border overlay is off. Click the 3D terrain to inspect the nation at the estimated surface location. Selection keeps the current camera view. **Focus on globe** frames the entity, and **Esc** closes the inspector.
+
+Nation overviews link to their capitals and a searchable settlement list. Settlement overviews link to their nations and show available imported population, characteristics and affiliations. The back button returns to the previous entity and restores its tab and filters. The inspector can be collapsed, resized on desktop and scrolled independently. Mobile layouts dock it beneath the map.
+
+The inspector uses stable Azgaar entity IDs. Population uses the source scaling factors when available, and settlement geography comes from the surface. Older project caches may lack population settings or named affiliations. Geographic and economic analytics and authored lore are future milestones.
