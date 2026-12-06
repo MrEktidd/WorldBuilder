@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.74
+# WorldBuilder — Alpha 0.1.75
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -169,3 +169,7 @@ Fish have a light presence across mapped waters. Productive shelves and lakes ar
 ## 0.1.74 — Resource painter
 
 In Resources, choose the brush next to a resource. Click the globe for an irregular patch or drag to paint a continuous stroke. Zoom in for smaller patches. Paint fades at the edges, and additional passes build up the color. Alt-drag to orbit while painting, and press Escape to leave brush mode. Undo paint stroke removes the last stroke. Paint is saved locally for each world and follows the resource filters, independently of generated potential.
+
+## 0.1.75 — Mobile zoom
+
+Pinch with two fingers on the globe to zoom in or out. One finger still drags the globe or taps to inspect. Starting a pinch cancels any in-progress edit gesture so it cannot commit a mark or move a label.

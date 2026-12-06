@@ -7,6 +7,7 @@ import {GEOLOGY_PROFILES,loadGeology,saveGeology,geologyAtCenter} from './geolog
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha,deriveRivers} from './river-model.js';
 import {ResourceView} from './resource-view.js?v=0.1.74';
+import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.71';
 import {loadLabelPositions, saveLabelPositions, stateAt} from './politics-model.js?v=0.1.71';
 import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js?v=0.1.74';import {GlobeRenderer} from './renderer.js?v=0.1.73';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
@@ -20,8 +21,10 @@ const ruler=new ScaleRuler({canvas,view,planet,zoom,stopSpin:()=>{spinning=false
 const DEFAULT_TERRAIN_TILT=60;
 let terrainSettingsOpen=false,tilt=DEFAULT_TERRAIN_TILT,tiltTarget=DEFAULT_TERRAIN_TILT,bearing=0,blend=0,zoomTarget=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const orbitHint='Drag to orbit · Scroll to zoom · Click to inspect';
-const terrainHint='Drag to grab terrain · Right drag to tilt / turn · Zoom out for orbit';
+const touchControls=matchMedia('(pointer: coarse)').matches;
+const orbitHint=touchControls?'Drag to orbit · Pinch to zoom · Tap to inspect':'Drag to orbit · Scroll to zoom · Click to inspect';
+const terrainHint=touchControls?'Drag to explore · Pinch to zoom out for orbit':'Drag to grab terrain · Right drag to tilt / turn · Zoom out for orbit';
+$('hint').textContent=orbitHint;
 
 function showTerrainSettings(open){
  terrainSettingsOpen=open;
@@ -231,13 +234,13 @@ function labelDragPosition(event) {
  return point ? [point.lon, point.lat] : null;
 }
 
-function cancelLabelDrag() {
+function cancelLabelDrag(releaseCapture = true) {
  if (!labelDrag) return;
  const {pointerId} = labelDrag;
  labelDrag = null;
  politics.previewPlacement(null);
  canvas.classList.remove('label-drag', 'label-hover');
- if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+ if (releaseCapture && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
  dirty = true;
 }
 
@@ -390,6 +393,24 @@ function reset(){
  tilt=tiltTarget=DEFAULT_TERRAIN_TILT;
  dirty=true;
 }
+bindPinchZoom(canvas, {
+ start() {
+  drag = null;
+  cancelLabelDrag(false);
+  editor?.cancelPointer();
+  const painter = renderer?.resourceView.painter;
+  if (painter) {
+   painter.cancel();
+   painter.cursor = null;
+  }
+  canvas.classList.remove('label-hover');
+  zoomTarget = null;
+  spinning = false;
+  $('spin').textContent = '▷';
+  motion();
+ },
+ zoom
+});
 canvas.addEventListener('pointerdown', e => {
  const painter = renderer?.resourceView.painter;
  if (labelDrag || painter?.stroke || !e.isPrimary || (e.button !== 0 && !(terrainActive && e.button === 2))) return;
@@ -568,7 +589,7 @@ $('show-info').onclick=()=>{
   inspect({lon:view.yaw*180/Math.PI,lat:view.pitch*180/Math.PI});
  }else $('inspector').hidden=!$('inspector').hidden;
 };
-$('show-layers').onclick=()=>{const app=document.querySelector('.app');if(innerWidth<=760)app.classList.toggle('sidebar-open');else app.classList.toggle('collapsed');dirty=true};$('help').onclick=()=>toast('Drag to move. Scroll or use + / − to zoom into 3D terrain in Satellite view. Right-drag to tilt and turn in 3D. Click to inspect in orbit.');
+$('show-layers').onclick=()=>{const app=document.querySelector('.app');if(innerWidth<=760)app.classList.toggle('sidebar-open');else app.classList.toggle('collapsed');dirty=true};$('help').onclick=()=>toast(touchControls?'Drag with one finger to move, pinch with two fingers to zoom, and tap to inspect in orbit. Zoom in on Satellite view to explore 3D terrain.':'Drag to move. Scroll or use + / − to zoom into 3D terrain in Satellite view. Right-drag to tilt and turn in 3D. Click to inspect in orbit.');
 $('quality').onchange=e=>{quality=e.target.value;dirty=true};
 for(const id of ['forest3d','forestProps','forestWind','forestTranslucency','forestShadows']){options[id]=$(id).checked;$(id).onchange=e=>{options[id]=e.target.checked;dirty=true;};}
 options.forestQuality='auto';$('forest-quality').onchange=e=>{options.forestQuality=e.target.value;dirty=true;};
@@ -650,7 +671,7 @@ function frame(ms){
   $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
 }
-editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{zoomTarget=null;if(active){renderer?.resourceView.stopPainting();cancelLabelDrag();canvas.classList.remove('label-hover');measure.toggle(false);suspendTerrain();}spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?'Drag nodes · Drag empty space to orbit · Scroll to zoom':orbitHint;dirty=true;},apply:async model=>{
+editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{zoomTarget=null;if(active){renderer?.resourceView.stopPainting();cancelLabelDrag();canvas.classList.remove('label-hover');measure.toggle(false);suspendTerrain();}spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?(touchControls?'Drag nodes · Pinch to zoom':'Drag nodes · Drag empty space to orbit · Scroll to zoom'):orbitHint;dirty=true;},apply:async model=>{
  const old=sourceSurface;
  const next={...old,riverModel:model,rivers:model.length,riverEdited:true};
  // Regenerate the source line raster for caches and for worlds where routing is unavailable.
