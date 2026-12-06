@@ -6,9 +6,10 @@ import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
 import {GEOLOGY_PROFILES,loadGeology,saveGeology,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha,deriveRivers} from './river-model.js';
+import {ResourceView} from './resource-view.js?v=0.1.72';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.71';
 import {loadLabelPositions, saveLabelPositions, stateAt} from './politics-model.js?v=0.1.71';
-import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js?v=0.1.70';import {GlobeRenderer} from './renderer.js?v=0.1.70';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {renderScale,adjustScale} from './render-quality.js';import {readSurface,writeSurface} from './surface-cache.js?v=0.1.72';import {GlobeRenderer} from './renderer.js?v=0.1.72';import {loadPreview} from './preview.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,sourceSurface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
 let labelDrag = null;
@@ -140,6 +141,7 @@ async function setSurface(s){
   installSurface(s,fields);
   ruler.release();measure.toggle(false);planet.setSurface(s);options.geology=loadGeology(s);refreshGeology();
   installPolitics(s.politics ?? null);
+  renderer.resourceView.setSurface(s);
   latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};
   if(terrain){terrain.setSurface(surface,latestFields);terrain.profile=planet.profile();}
   editor?.reset();
@@ -175,7 +177,7 @@ function inspect(p) {
  dirty = true;
  const cell = sample(surface, p.lon, p.lat);
  const title = cell.type === 1 ? BIOMES[cell.biome] || 'Land' : cell.type === 2 ? 'Inland water' : 'Ocean';
- showInspection(title, [coords(p), ...surfaceDetails(cell)]);
+ showInspection(title, [coords(p), ...surfaceDetails(cell), ...renderer.resourceView.details(p)]);
 }
 
 function politicalOverlayVisible() {
@@ -271,7 +273,7 @@ function inspectPlace(place, point, showSurface = false) {
   details.push('State');
   if (capital) details.push('Capital: ' + capital.name);
  }
- if (point) details.push(coords(point));
+ if (point) details.push(coords(point),...renderer.resourceView.details(point));
  if (showSurface) {
   const cell = sample(surface, point.lon, point.lat);
   if (cell.type === 1) details.push(BIOMES[cell.biome] || 'Land');
@@ -504,7 +506,7 @@ $('geology-remove').onclick=()=>{
  options.geology.splice(index,1);
  applyGeology();
 };
-for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)suspendTerrain();else if(!editor?.active)terrainSuppressed=false;for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES'][options.mode];dirty=true};
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{options.mode=Number(b.dataset.mode);if(options.mode!==0)suspendTerrain();else if(!editor?.active)terrainSuppressed=false;for(const x of document.querySelectorAll('[data-mode]'))x.classList.toggle('active',x===b);$('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES','RESOURCES'][options.mode];renderer?.resourceView.setEnabled(options.mode===3);dirty=true};
 $('close-inspector').onclick=()=>{
  cancelLabelDrag();
  $('inspector').hidden=true;
@@ -538,7 +540,7 @@ $('terrain-photos').onchange=e=>{
  dirty=true;
 };
 
-const worker=new Worker(new URL('./import-worker.js?v=0.1.70',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){worker.postMessage({restore:sourceSurface??null});$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
+const worker=new Worker(new URL('./import-worker.js?v=0.1.72',import.meta.url),{type:'module'});worker.onmessage=async e=>{if(e.data.progress){$('loading-detail').textContent=e.data.progress;return}if(e.data.error){$('edit-rivers').disabled=false;$('loading').hidden=true;toast(e.data.error);$('status').textContent=surface?'Atlas ready':'Import failed';$('import').disabled=false;return}try{$('loading-detail').textContent='Preparing continuous terrain materials';await setSurface(e.data.surface);writeSurface(e.data.surface).then(()=>toast('Detailed terrain saved on this device.')).catch(()=>toast('Terrain loaded; local cache unavailable. Reimport after refresh.'))}catch(error){worker.postMessage({restore:sourceSurface??null});$('loading').hidden=true;toast(error.message);$('status').textContent=surface?'Atlas ready':'Import failed'}};worker.onerror=e=>{$('edit-rivers').disabled=false;$('loading').hidden=true;$('import').disabled=false;$('status').textContent=surface?'Atlas ready':'Import failed';toast('Import worker failed: '+e.message)};
 $('import').onclick=()=>$('files').click();$('files').onchange=e=>{if(!e.target.files.length)return;measure.toggle(false);if(surface?.riverEdited&&!confirm('Importing may replace your edited river network. Export a GeoJSON backup first. Continue?')){e.target.value='';return;}cancelLabelDrag();suspendTerrain();zoomTarget=null;$('import').disabled=true;$('edit-rivers').disabled=true;$('loading').hidden=false;$('loading-detail').textContent='Reading world data locally';$('status').textContent='Importing';worker.postMessage(Array.from(e.target.files));e.target.value=''};
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
@@ -582,12 +584,13 @@ function frame(ms){
   const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
   const time=weatherTime;
   const showPolitics = politicalOverlayVisible();
-  options.politicalColors = showPolitics && $('politics-colors').checked;
+  options.politicalColors = options.mode!==3 && showPolitics && $('politics-colors').checked;
   if(terrainActive){
    try{terrain.render(view,options,time,scale,tilt,bearing,quality,moving,blend,riverTime);}
    catch(error){terrainError(error);renderer.render(view,options,time,scale);}
   }else renderer.render(view,options,time,scale);
-  politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked);
+  renderer.resourceView.draw(view,options.mode===3&&!terrainActive&&!editor?.active);
+   politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked);
   refreshLabelControls();
   editor?.draw();measure.draw();
   let altitude=(view.distance-1)*planet.radius,clearance=null;
@@ -610,4 +613,4 @@ editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle
  try{await writeSurface(next);$('status').textContent='River changes saved locally';}
  catch(e){$('status').textContent='River changes not saved — export backup';console.warn(e);}
 }});
-try{renderer=new GlobeRenderer(canvas);try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}renderer.background.enabled=$('orbit-background-toggle').checked;renderer.background.restore().then(name=>{$('orbit-background-status').textContent=name;dirty=true;});renderer.relief.load().then(()=>{dirty=true;});renderer.weather.load().then(()=>{dirty=true;});await setSurface(await loadPreview());requestAnimationFrame(frame);$('import').disabled=true;$('edit-rivers').disabled=true;let cached=null;try{cached=await readSurface()}catch(e){console.warn('Cache unavailable',e)}if(cached&&cached.width===4096&&cached.height===2048&&cached.data?.length===4096*2048*4){$('status').textContent='Preparing detailed terrain';try{await setSurface(cached);worker.postMessage({restore:cached})}catch(e){toast('Cached terrain could not load: '+e.message);$('status').textContent='Overview ready'}}$('import').disabled=editor.active;$('edit-rivers').disabled=false;}catch(e){$('loading-detail').textContent=e.message;$('status').textContent='Renderer unavailable';console.error(e)}
+try{renderer=new GlobeRenderer(canvas);renderer.resourceView=new ResourceView(renderer.gl,()=>{dirty=true;});try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}renderer.background.enabled=$('orbit-background-toggle').checked;renderer.background.restore().then(name=>{$('orbit-background-status').textContent=name;dirty=true;});renderer.relief.load().then(()=>{dirty=true;});renderer.weather.load().then(()=>{dirty=true;});await setSurface(await loadPreview());requestAnimationFrame(frame);$('import').disabled=true;$('edit-rivers').disabled=true;let cached=null;try{cached=await readSurface()}catch(e){console.warn('Cache unavailable',e)}if(cached&&cached.width===4096&&cached.height===2048&&cached.data?.length===4096*2048*4){$('status').textContent='Preparing detailed terrain';try{await setSurface(cached);worker.postMessage({restore:cached})}catch(e){toast('Cached terrain could not load: '+e.message);$('status').textContent='Overview ready'}}$('import').disabled=editor.active;$('edit-rivers').disabled=false;}catch(e){$('loading-detail').textContent=e.message;$('status').textContent='Renderer unavailable';console.error(e)}

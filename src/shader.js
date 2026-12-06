@@ -56,7 +56,7 @@ vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
 }
 void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);if(orbitBackgroundEnabled==1){vec2 imageUV=gl_FragCoord.xy/resolution;imageUV.y=1.-imageUV.y;float viewportAspect=resolution.x/resolution.y;vec2 fit=vec2(min(1.,viewportAspect/orbitBackgroundAspect),min(1.,orbitBackgroundAspect/viewportAspect));imageUV=(imageUV-.5)*fit+.5;col=texture(orbitBackground,imageUV).rgb;}float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){
- if(atmosphere==1&&halo>0.){
+ if(mode!=3&&atmosphere==1&&halo>0.){
   vec3 limb=normalize(world(origin-ray*b));
   float phase=daylightAt(limb);
   float facing=dot(limb,normalize(sunWorld));
@@ -84,6 +84,14 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // Normalize lake membership among WATER samples. Prevents a dark ocean-colored
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
+if(mode==3){
+ vec3 land=mix(vec3(.15,.19,.23),vec3(.30,.34,.37),elev);
+ vec3 water=mix(vec3(.095,.125,.16),vec3(.12,.17,.20),lake);
+ vec3 base=mix(water,land,coverage);
+ if(rivers==1)base=mix(base,vec3(.20,.27,.31),mat.river*.36*coverage);
+ vec4 heat=texture(politicalTint,t);
+ frag=vec4(mix(base,heat.rgb,heat.a),1.);return;
+}
 vec3 landColor=mat.color;
 float groundRugged=0.,groundWet=0.;
 if(mode==0&&coverage>0.){

@@ -34,6 +34,9 @@ export class PoliticalTint {
 
   bind(show) {
     const model = this.model;
+    this.gl.activeTexture(this.gl.TEXTURE0 + TEXTURE_UNIT);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, this.texture);
+    this.gl.activeTexture(this.gl.TEXTURE0);
     const enabled = Boolean(show && model?.ownership.length);
     if (enabled && !this.uploaded) {
       const canvas = document.createElement('canvas');

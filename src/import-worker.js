@@ -2,6 +2,7 @@
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
 import {importPolitics} from './politics-model.js';
+import {importGoods} from './resource-model.js?v=0.1.72';
 const W=4096,H=2048;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let current=null;
@@ -39,6 +40,7 @@ function fromFMG(j){
  if(!geo||!w||!h||!Array.isArray(p.vertices)||!Array.isArray(p.cells))throw Error('Invalid FMG full export');
  const geographic=([x,y])=>[geo.lonW+x/w*geo.lonT,geo.latN-y/h*geo.latT];
  const pos=point=>xy(...geographic(point));
+ s.goods=importGoods(j,geographic);
  const politics=importPolitics(p,geographic,W,H);
  if (politics) {
   s.politics = politics.model;

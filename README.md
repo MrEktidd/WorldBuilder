@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.71
+# WorldBuilder — Alpha 0.1.72
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -153,3 +153,9 @@ Zoom into Satellite terrain on a world with imported vector rivers to see shaped
 Imported river guides are rerouted in a worker over terrain sampled with the landscape shader. The search favors low passes and keeps each routed channel’s water elevation level or downhill through confluences. Closed basins on the route fill to a spill point and use the atlas’s irregular shorelines, freshwater shallows, and reflections. These lakes follow the sampled terrain and scale with the view.
 
 The River Editor works with the original guide nodes. Routes and lakes rebuild when opening an imported world or applying guide edits. Sampling spacing varies with the size of each river’s catchment. On browsers without offscreen WebGL, routing uses the regional terrain estimate.
+
+## 0.1.72 — Resource atlas
+
+Select **Resources** in Surface for a muted, cloud-free globe with political borders and labels (state fills are suppressed in this mode). Choose natural resources; brighter areas indicate higher relative synthetic potential, and overlaps blend. The inspector reports selected fields on a 0–100 relative scale, not physical reserves. Related minerals share seeded simplified regional provinces, weighted by elevation, biome and land/water classification. This is fictional regional potential, not tectonic modeling. Different source resolutions may change fields.
+
+Full JSON imports preserve original goods definitions and assigned cell centers, including custom goods and unknown IDs. **Original Azgaar deposits** has independent filters; outlined dots are original source cell locations. Disable Generated potential for a source-only view. Older terrain caches remain usable; reimport Full JSON to recover goods. Goods are saved in a separate IndexedDB store. Generated fields are lazy 512×256 rasters, combined into one texture; neither changes terrain or politics. Resource view stays orbital. Extraction sites, editing, depletion and full economic production/trade are outside this milestone.
