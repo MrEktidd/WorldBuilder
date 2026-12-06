@@ -164,8 +164,7 @@ export class ResourceView {
    status.textContent=loading?'Building resource fields…':failed?'A resource field could not load. Toggle its filter to retry.':'';
    status.hidden=!status.textContent;
    const legend=$('resource-legend');
-   legend.hidden=!chosen.length;
-   legend.style.setProperty('--resource-key-color',chosen.length===1?chosen[0].color:'#92c9df');
+   legend.style.setProperty('--resource-key-color',chosen.length===1?chosen[0].color:chosen.length?'#92c9df':'#778897');
    const gl=this.gl;
    gl.activeTexture(gl.TEXTURE0+16);
    gl.bindTexture(gl.TEXTURE_2D,this.texture);
