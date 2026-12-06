@@ -140,7 +140,7 @@ export class PoliticsOverlay {
     const selected = this.selected?.record === record;
     const {x, y} = point;
     const text = labelText(record, type);
-    context.font = labelFont(state ? 12 : record.capital ? 11 : 10);
+    context.font = labelFont(state ? 10 : record.capital ? 10 : 10);
     const textWidth = Math.min(190, context.measureText(text).width);
     const candidates = state ? [[x - textWidth / 2, y - 9], [x - textWidth / 2, y - 24]] :
       [[x + 9, y - 8], [x - textWidth - 9, y - 8], [x - textWidth / 2, y - 23]];
