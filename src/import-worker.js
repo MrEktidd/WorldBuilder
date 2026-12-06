@@ -37,7 +37,7 @@ function line(data,points){for(let j=1;j<points.length;j++){const a=points[j-1],
 function fromFMG(j){
  const s=make(j.info.mapName||'Imported world','FMG full JSON'),p=j.pack;
  const geo=j.mapCoordinates||j.settings?.options?.map?.geography?.coordinates,w=j.info.width,h=j.info.height;
- if(!geo||!w||!h||!Array.isArray(p.vertices)||!Array.isArray(p.cells))throw Error('Invalid FMG full export');
+ if(!geo||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0||!['lonW','lonT','latN','latT'].every(key=>Number.isFinite(geo[key]))||!Array.isArray(p.vertices)||!p.cells?.length||!Array.isArray(p.cells))throw Error('Invalid FMG full export');
  const geographic=([x,y])=>[geo.lonW+x/w*geo.lonT,geo.latN-y/h*geo.latT];
  const pos=point=>xy(...geographic(point));
  s.goods=importGoods(j,geographic);
@@ -75,4 +75,46 @@ function fromCells(j,name){const s=make(name,'Cell GeoJSON');for(const f of j.fe
  poly(s.data,f.geometry.coordinates[0].map(p=>xy(...p)),clamp(Math.round(h),0,100),p.biome||0,type,s.temperature,temp);s.cells++;}s.riverModel=[];s.notes.push('GeoJSON elevations are approximated from exported height values; full FMG JSON is preferred.');return s}
 function refreshRivers(s){const {segments,alpha}=deriveRivers(s.riverModel,s.width,s.height);applyRiverAlpha(s.data,alpha);s.riverSegments=segments;s.rivers=s.riverModel.length;s.riverEdited=false;}
 function addRivers(s,j){s.riverModel=fromGeoJSON(j);refreshRivers(s);s.notes=s.notes.filter(n=>!n.startsWith('River centerlines')&&!n.startsWith('River paths from GeoJSON'));s.notes.push('Editable river paths from GeoJSON; visual widths estimated from discharge.');}
-self.onmessage=async e=>{try{if(Object.hasOwn(e.data,'restore')){current=e.data.restore;return}let s=null,r=null,full=null,cells=null;for(const file of e.data){postMessage({progress:'Reading '+file.name});if(!/\.geojson$|\.json$/i.test(file.name))throw Error('Use FMG Full JSON and/or cell and river GeoJSON. PNG and .map are reference formats in this release.');const j=JSON.parse(await file.text());if(j.pack&&j.info)full=j;else if(j.type==='FeatureCollection'){const t=j.features.find(f=>f.geometry)?.geometry.type;if(t==='Polygon')cells={j,name:file.name.replace(/\s+Cells.*|\.geojson$/i,'')};else if(t==='LineString'||j.worldbuilderLayer==='rivers')r=j;else throw Error('Unsupported GeoJSON geometry');}else throw Error('Unsupported world export');}postMessage({progress:'Rasterizing 4096 × 2048 terrain'});if(full)s=fromFMG(full);else if(cells)s=fromCells(cells.j,cells.name);if(!s&&r&&current)s={...current,data:current.data.slice(),notes:[...current.notes]};if(!s)throw Error('Import a cell dataset before importing rivers.');if(r)addRivers(s,r);current=s;const copy=s.data.slice();postMessage({surface:{...s,data:copy}},[copy.buffer]);}catch(error){postMessage({error:error.message});}};
+self.onmessage=async ({data})=>{
+ try {
+  if(Object.hasOwn(data,'restore')){current=data.restore;return;}
+  const task=!Array.isArray(data);
+  const files=task?data.files:data;
+  let full=null,cells=null,rivers=null;
+  for(const file of files){
+   postMessage({progress:'Reading '+file.name});
+   if(!/\.geojson$|\.json$/i.test(file.name))throw Error('Choose an Azgaar Full JSON or a compatible GeoJSON export.');
+   const json=JSON.parse(await file.text());
+   if(json.pack&&json.info){
+    if(full||cells)throw Error('Choose one geography export per world.');
+    full={json,file};
+   }else if(json.type==='FeatureCollection'&&Array.isArray(json.features)){
+    const type=json.features.find(feature=>feature.geometry)?.geometry.type;
+    if(type==='Polygon'){
+     if(full||cells)throw Error('Choose one geography export per world.');
+     cells={json,file};
+    }else if(type==='LineString'||json.worldbuilderLayer==='rivers'){
+     if(rivers)throw Error('Choose one Rivers GeoJSON export.');
+     rivers={json,file};
+    }else throw Error('Unsupported GeoJSON geometry.');
+   }else throw Error('Unsupported world export.');
+  }
+  if(task&&data.riversOnly&&(full||cells||!rivers))throw Error('Choose Rivers GeoJSON. To import another geography, create a new world.');
+  postMessage({progress:'Rasterizing world geography'});
+  let surface;
+  if(full)surface=fromFMG(full.json);
+  else if(cells)surface=fromCells(cells.json,cells.file.name.replace(/\s+Cells.*|\.geojson$/i,''));
+  const base=task?data.base:current;
+  if(!surface&&rivers&&base)surface={...base,data:base.data.slice(),notes:[...base.notes]};
+  if(!surface)throw Error('Choose an Azgaar Full JSON or Cells GeoJSON geography export.');
+  if(rivers)addRivers(surface,rivers.json);
+  if(task){
+   const sourceFiles=[(full??cells)?.file,rivers?.file].filter(Boolean);
+   postMessage({result:{surface,sourceFiles}},[surface.data.buffer]);
+  }else{
+   current=surface;
+   const copy=surface.data.slice();
+   postMessage({surface:{...surface,data:copy}},[copy.buffer]);
+  }
+ }catch(error){postMessage({error:error.message});}
+};

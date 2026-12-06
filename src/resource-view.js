@@ -1,16 +1,16 @@
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.73';
 import {project,sample} from './geo.js';
-import {ResourcePainter} from './resource-painter.js?v=0.1.74';
+import {ResourcePainter} from './resource-painter.js?v=0.1.76';
 const $=id=>document.getElementById(id);
 const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
 const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
- constructor(gl,program,change,notify,activateBrush){
+ constructor(gl,program,change,savePaint,activateBrush){
   this.gl=gl;this.change=change;this.texture=gl.createTexture();this.fields=new Map();this.selected=new Set(['copper']);this.imported=new Set();
   this.pending=new Set();this.failed=new Set();
   this.fishUniform=gl.getUniformLocation(program,'fishAtlas');
   this.canvas=$('resource-overlay');this.ctx=this.canvas.getContext('2d');this.generated=$('resource-generated');
-  this.painter=new ResourcePainter(gl,()=>{this.paintControls();change();},notify);
+  this.painter=new ResourcePainter(gl,()=>{this.paintControls();change();},savePaint);
   this.activateBrush=activateBrush;
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
   $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
@@ -89,7 +89,24 @@ export class ResourceView {
   this.paintControls();
   this.change();
  }
- async setSurface(surface,coast,worldKey){
+ clearWorld(){
+  this.worker?.terminate();
+  this.worker=null;
+  this.pending.clear();this.failed.clear();this.fields.clear();
+  this.surface=null;this.coast=null;
+  this.goods=[];this.imported.clear();this.byId?.clear();
+  this.painter.setWorld([]);
+  this.selected=new Set(['copper']);
+  this.generated.checked=true;
+  this.naturalFilters();
+  this.setEnabled(false);
+  const gl=this.gl;
+  gl.activeTexture(gl.TEXTURE0+16);
+  gl.bindTexture(gl.TEXTURE_2D,this.texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,2,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(8));
+  gl.activeTexture(gl.TEXTURE0);
+ }
+ setSurface(surface,coast,edits){
   this.worker?.terminate();
   this.worker=null;
   this.pending.clear();this.failed.clear();this.coast=coast;
@@ -100,13 +117,14 @@ export class ResourceView {
   for(const g of this.goods)if(this.selected.has(g.name.toLowerCase()))this.imported.add(g.id);
   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
-  $('resource-imported').hidden=!this.goods.length;this.refresh();
-  await this.painter.setWorld(worldKey);
+  $('resource-imported').hidden=!this.goods.length;this.generation=edits.generation.resources;
+  this.painter.setWorld(edits.paint);
+  this.refresh();
  }
  setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled){this.failed.clear();this.refresh();}else this.stopPainting();}
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.1.73',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.1.76',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -124,7 +142,7 @@ export class ResourceView {
     this.refresh();
    };
    const {width,height,data,name,source,planet}=this.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet},coast:this.coast});
+   worker.postMessage({surface:{width,height,data,name,source,planet},coast:this.coast,generation:this.generation});
   }
   this.pending.add(id);
   this.worker.postMessage({id});

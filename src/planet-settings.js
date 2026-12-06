@@ -1,23 +1,32 @@
 import {worldSeed} from './terrain-lod.js';
 import {DAMIA_PLANET,validRadius,dimensions,elevationM,terrainProfile} from './planet-model.js';
 const $=id=>document.getElementById(id);
-function storedPlanet(s){
- const meta=s.planet??(s.source==='Built-in overview'?DAMIA_PLANET:{radiusKm:null,heightExponent:null,source:'Earth-sized fallback; reimport Full JSON for scale'});
+function planetMeta(surface){
+ return surface.planet??(surface.source==='Built-in overview'?DAMIA_PLANET:{radiusKm:null,heightExponent:null,source:'Earth-sized fallback; reimport Full JSON for scale'});
+}
+export function legacyPlanetKey(s){
+ const meta=planetMeta(s);
  let hash=2166136261;
  for(let i=0;i<s.data.length;i+=Math.max(4,Math.floor(s.data.length/4096/4)*4)){
   hash=Math.imul(hash^s.data[i],16777619);hash=Math.imul(hash^s.data[i+2],16777619);
  }
- const key='worldbuilder.planet.v1.'+JSON.stringify([s.name,meta.id||hash>>>0]);
- let saved={};try{saved=JSON.parse(localStorage.getItem(key))??{};}catch{}
+ return 'worldbuilder.planet.v1.'+JSON.stringify([s.name,meta.id||hash>>>0]);
+}
+export function readLegacyPlanetSettings(surface){
+ try {return JSON.parse(localStorage.getItem(legacyPlanetKey(surface)))??{};}
+ catch {return {};}
+}
+function storedPlanet(s,saved){
+ const meta=planetMeta(s);
  const override=validRadius(saved.radius);
- return {meta,key,override,radius:override?saved.radius:meta.radiusKm??6371,units:saved.units==='mi'?'mi':'km',
+ return {meta,key:meta.seed||meta.id||legacyPlanetKey(s),override,radius:override?saved.radius:meta.radiusKm??6371,units:saved.units==='mi'?'mi':'km',
   mode:saved.mode==='physical'&&meta.heightExponent?'physical':'cinematic',exaggeration:Math.max(1,Math.min(20,Number(saved.exaggeration)||1))};
 }
 function settingsProfile({meta,radius,mode,exaggeration,key}){
  return {...terrainProfile(meta,radius,mode,exaggeration),radiusM:radius*1000,seed:worldSeed(meta?.seed||meta?.id||key)};
 }
 export class PlanetSettings {
- constructor(change,notify){this.change=change;this.notify=notify;this.radius=6371;this.units='km';this.mode='cinematic';this.exaggeration=1;
+ constructor(change,notify,saveWorld=()=>{}){this.change=change;this.notify=notify;this.saveWorld=saveWorld;this.radius=6371;this.units='km';this.mode='cinematic';this.exaggeration=1;
  $('planet-open').onclick=()=>{$('planet-panel').hidden=!$('planet-panel').hidden;$('planet-open').setAttribute('aria-expanded',String(!$('planet-panel').hidden));};
  $('planet-close').onclick=()=>{$('planet-panel').hidden=true;$('planet-open').setAttribute('aria-expanded','false');};
  $('planet-apply').onclick=()=>{const r=Number($('planet-radius').value);if(!validRadius(r))return notify('Enter a radius from 10 to 10,000,000 km.');this.radius=r;this.override=true;this.save();};
@@ -26,9 +35,9 @@ export class PlanetSettings {
  $('planet-relief').onchange=e=>{this.mode=e.target.value;this.save();};
  $('planet-exaggeration').onchange=e=>{this.exaggeration=Math.max(1,Math.min(20,Number(e.target.value)||1));this.save();};
  }
- setSurface(s){Object.assign(this,storedPlanet(s));this.refresh();}
- profileFor(s){return settingsProfile(storedPlanet(s));}
- save(){try{localStorage.setItem(this.key,JSON.stringify({radius:this.override?this.radius:null,units:this.units,mode:this.mode,exaggeration:this.exaggeration}));}catch{this.notify('Planet settings could not be saved on this device.');}this.refresh();}
+ setSurface(s,saved={}){Object.assign(this,storedPlanet(s,saved));this.refresh();}
+ profileFor(s,saved={}){return settingsProfile(storedPlanet(s,saved));}
+ save(){this.saveWorld({radius:this.override?this.radius:null,units:this.units,mode:this.mode,exaggeration:this.exaggeration});this.refresh();}
  refresh(){const d=dimensions(this.radius);$('planet-radius').value=this.radius.toFixed(2);$('planet-units').value=this.units;$('planet-relief').value=this.mode;$('planet-relief').options[1].disabled=!this.meta.heightExponent;$('planet-exaggeration').value=this.exaggeration;$('planet-exaggeration').disabled=this.mode!=='physical';
  $('planet-source').textContent=this.override?'User-defined radius':this.meta.source;
  $('planet-diameter').textContent=this.length(d.diameter);$('planet-circumference').textContent=this.length(d.circumference);$('planet-area').textContent=this.area(d.area);$('planet-sample').textContent=this.length(d.circumference/4096)+' at equator (4K cache)';

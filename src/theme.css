@@ -191,3 +191,51 @@
  font-size: 11px;
 }
 #globe.resource-painting, #globe.resource-painting.label-hover { cursor: crosshair; }
+
+body.launcher-open{overflow:auto}
+#project-launcher{min-height:100dvh;background:radial-gradient(ellipse at 78% 1%,#1b3441 0,transparent 56%),#101720}
+.project-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px clamp(20px,5vw,70px);border-bottom:1px solid var(--line);color:var(--muted)}
+.project-header p{font-size:12px}
+.project-header p span{padding:0 6px}
+.project-shell{max-width:1150px;margin:auto;padding:clamp(22px,6vw,58px) clamp(20px,5vw,56px) 24px}
+.project-intro{margin-bottom:28px}
+.project-intro h1{font-size:clamp(29px,5vw,52px);margin:0 0 16px;letter-spacing:-.045em}
+.project-intro p,.project-local,#world-list-empty{color:var(--muted);line-height:1.6}
+.project-start,.project-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.project-start button,.project-card-actions button,.project-menu summary,.project-menu-items button,#project-dialog button,#projects-back,#project-save,#project-backup,#import{padding:8px 12px;border:1px solid var(--line);border-radius:7px}
+.project-start button:hover,.project-card-actions button:hover,.project-menu summary:hover,#project-dialog button:hover,#projects-back:hover,#project-save:hover,#import:hover{border-color:var(--accent)}
+.project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:16px}
+.project-card{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}
+.project-art{height:132px;border-radius:11px 11px 0 0;background:radial-gradient(circle at 53% 66%,#486770 2%,#314b59 27%,#192c3b 43%,transparent 44%),#0d151e}
+.project-art img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.project-card-body{padding:13px 14px 10px;overflow-wrap:anywhere}
+.project-card h3{margin:0 0 5px;font-size:17px}
+.project-description{margin:0 0 8px;white-space:pre-line;color:var(--text)}
+.project-meta{margin:4px 0;font-size:11px;color:var(--muted)}
+.project-menu{position:relative}
+.project-menu summary{cursor:pointer}
+.project-menu-items{position:absolute;top:calc(100% + 4px);left:0;z-index:6;min-width:146px;padding:5px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 22px #0008}
+.project-menu-items button{display:block;width:100%;border:0;text-align:left}
+#project-message{position:sticky;bottom:16px;z-index:8;width:fit-content;max-width:100%;margin:16px 0;padding:10px 14px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);color:var(--accent)}
+#project-message:empty{display:none}
+#project-message.project-error{color:#ffc0ad}
+#archived-worlds{margin:23px 0}
+#archived-worlds summary{cursor:pointer;padding:8px 0;color:var(--muted)}
+.project-local{margin-top:28px;font-size:12px}
+#project-dialog{position:fixed;inset:0;max-width:min(460px,calc(100% - 24px));width:100%;max-height:90dvh;border:1px solid var(--line);border-radius:12px;padding:22px;background:var(--panel);color:var(--text)}
+#project-dialog::backdrop{background:#061219b9}
+.project-dialog-close{float:right}
+#project-dialog h2{margin:0 36px 15px 0}
+.project-form{display:grid;gap:12px}
+.project-form input,.project-form textarea{display:block;margin-top:5px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
+.checkpoint-row{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+#project-save-state{margin-left:10px;color:var(--muted)}
+#atlas-app .top-right{gap:7px}
+#project-save-state[data-error=true]{color:#ffc0ad}
+@media(max-width:700px){
+ .project-header .brand{min-width:0}
+ .project-header p{display:none}
+ #atlas-app .top-right button{font-size:11px;padding:6px}
+ #atlas-app .top-right .version{display:none}
+ #project-save-state{max-width:120px;margin-left:4px;display:inline-block;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

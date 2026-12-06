@@ -1,6 +1,6 @@
 import {buildRenderFields} from './render-fields.js?v=0.1.63';
 import {buildRiverAtlas} from './river-geometry.js?v=0.1.69';
-import {deriveRivers} from './river-model.js?v=0.1.69';
+import {applyRiverAlpha,deriveRivers} from './river-model.js?v=0.1.69';
 import {buildLakeLevels} from './lake-levels.js';
 import {routeRiverNetwork} from './drainage.js';
 import {buildPoolAtlas} from './drainage-pools.js';
@@ -8,6 +8,12 @@ import {makeDrainageSampler} from './drainage-sampler.js';
 
 self.onmessage=async({data})=>{
  try{
+  let sourceRiver;
+  if(data.regenerateRivers){
+   sourceRiver=deriveRivers(data.riverModel,data.width,data.height);
+   applyRiverAlpha(data.data,sourceRiver.alpha);
+   data.riverSegments=sourceRiver.segments;
+  }
   const fields=buildRenderFields(data);
   fields.lakes=buildLakeLevels(data);
   const transfer=[fields.color.buffer,fields.relief.buffer,fields.climate.buffer,fields.coast.data.buffer,fields.temperature.data.buffer,fields.lakes.data.buffer];
@@ -35,6 +41,10 @@ self.onmessage=async({data})=>{
    }finally{sampler.close();}
   }
   fields.riverAtlas??=buildRiverAtlas(data.riverSegments);
+  if(sourceRiver){
+   fields.sourceRiver={alpha:sourceRiver.alpha,segments:sourceRiver.segments};
+   transfer.push(sourceRiver.alpha.buffer,sourceRiver.segments.buffer);
+  }
   transfer.push(fields.riverAtlas.grid.buffer,fields.riverAtlas.records.buffer);
   self.postMessage({fields},transfer);
  }catch(error){self.postMessage({error:error.message});}

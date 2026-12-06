@@ -1,7 +1,6 @@
 import {clamp, pick} from './geo.js';
 import {angle, cross, dot, vector} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.73';
-import {readResourcePaint, writeResourcePaint} from './surface-cache.js?v=0.1.74';
 import {program} from './terrain-3d-renderer.js';
 
 const colors = new Map(RESOURCES.map(resource => [resource.id,
@@ -154,6 +153,17 @@ class BrushRenderer {
   gl.bindBuffer(gl.ARRAY_BUFFER,this.instances);
   gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(values),gl.DYNAMIC_DRAW);
  }
+ releaseWorld(){
+  const gl=this.gl;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.instances);
+  gl.bufferData(gl.ARRAY_BUFFER,0,gl.DYNAMIC_DRAW);
+  const texture=gl.getParameter(gl.TEXTURE_BINDING_2D);
+  gl.bindTexture(gl.TEXTURE_2D,this.mask);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  this.width=this.height=0;
+  this.batches=[];
+ }
  draw(view){
   if(!this.batches.length)return;
   const gl=this.gl, u=this.uniforms, w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
@@ -201,25 +211,17 @@ class BrushRenderer {
 }
 
 export class ResourcePainter {
- constructor(gl, change, notify) {
+ constructor(gl, change, save) {
   this.gl = gl;
   this.change = change;
-  this.notify = notify;
+  this.saveWorld = save;
   this.strokes = [];
-  this.saving = Promise.resolve();
   this.dirty = true;
  }
- async setWorld(worldKey) {
+ setWorld(strokes) {
   this.stop();
-  this.worldKey = worldKey;
-  this.strokes = [];
-  this.invalidate();
-  try {
-   await this.saving;
-   this.strokes = await readResourcePaint(worldKey);
-  } catch {
-   this.notify('Saved resource paint could not be loaded.');
-  }
+  this.strokes = [...strokes];
+  this.renderer?.releaseWorld();
   this.invalidate();
  }
  invalidate() {
@@ -284,10 +286,7 @@ export class ResourcePainter {
   this.invalidate();
  }
  save() {
-  const key = this.worldKey, snapshot = [...this.strokes];
-  this.saving = this.saving.then(() => writeResourcePaint(key,snapshot)).catch(() => {
-   this.notify('Resource paint could only be kept for this session.');
-  });
+  this.saveWorld([...this.strokes]);
  }
  draw(view, selected) {
   if (!this.strokes.length && !this.stroke?.centers.length && !this.renderer) return;
