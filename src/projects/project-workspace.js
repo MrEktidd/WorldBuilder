@@ -1,0 +1,90 @@
+import * as store from './project-store.js';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js';
+import {importGeography,readArchive,writeArchive} from './project-manager.js';
+import {loadPreview} from '../preview.js';
+import {DAMIA_PLANET} from '../planet-model.js';
+
+export class ProjectWorkspace {
+ constructor(mount){this.mount=mount;}
+ async open(id,progress){
+  const record=await store.openProject(id);
+  const {foundation}=record;
+  if(foundation.type==='raster')record.surface=foundation.raster;
+  else {
+   try{
+    const cached=await store.getCache(foundation.id);
+    if(cached)record.surface=validateRaster(cached);
+   }catch{}
+   if(!record.surface){
+    const {surface}=await importGeography(foundation.files,progress);
+    record.surface=validateRaster(surface);
+    await store.cacheSurface(foundation.id,surface).catch(()=>{}); // Optional; the source remains available.
+   }
+  }
+  await this.mount(record);
+ }
+ async create(files,progress,previous){
+  validateSourceFiles(files);
+  const {surface,sourceFiles}=await importGeography(files,progress);
+  validateRaster(surface);
+  const foundation=sourceFoundation(sourceFiles,surface);
+  let project,edits;
+  if(previous){
+   const old=await store.openProject(previous);
+   const raster=old.foundation.raster;
+   const oldId=raster?.planet?.id, oldSeed=raster?.planet?.seed;
+   const sameId=oldId&&oldId===surface.planet?.id;
+   const sameSeed=oldSeed&&oldSeed===surface.planet?.seed&&raster.name===surface.name;
+   if(foundation.provider!=='azgaar'||(!sameId&&!sameSeed))
+    throw Error('The original Azgaar export could not be matched to this recovered world.');
+   project=newProject({surface,foundation,name:old.project.name.slice(0,86)+' (source copy)',
+    description:old.project.description});
+   edits=old.edits;
+   project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
+  }else{
+   project=newProject({surface,foundation});
+   edits=defaultEdits();
+  }
+  const record={project,foundation,edits,surface};
+  progress('Saving the new world…');
+  await store.createProject(record);
+  store.cacheSurface(foundation.id,surface).catch(()=>{});
+  await this.mount(record);
+ }
+ async demo(){
+  const surface={...await loadPreview(),planet:DAMIA_PLANET};
+  const foundation=rasterFoundation(surface,'damia-overview');
+  const project=newProject({surface,foundation,description:'Bundled Damia overview'});
+  const record={project,foundation,edits:defaultEdits(),surface};
+  await store.createProject(record);
+  await this.mount(record);
+ }
+ async import(file,progress){
+  const restored=await readArchive(file,fraction=>progress('Checking archive · '+Math.round(fraction*100)+'%'));
+  let {surface}=restored;
+  if(restored.files){
+   ({surface}=await importGeography(restored.files,progress));
+   validateRaster(surface);
+  }
+  const foundation=restored.files?sourceFoundation(restored.files,surface):rasterFoundation(surface,restored.project.provider);
+  const {name,description,createdAt,thumbnail}=restored.project;
+  const project=newProject({surface,foundation,name,description,createdAt});
+  project.planet.radiusKm=restored.edits.planet.radius??surface.planet?.radiusKm??null;
+  if(thumbnail)project.thumbnail=thumbnail;
+  const record={project,foundation,edits:restored.edits,surface};
+  progress('Saving the imported world…');
+  await store.createProject(record);
+  if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});
+  await this.mount(record);
+ }
+ async export(id,progress,active){
+  const {project,foundation,edits}=active??await store.openProject(id);
+  const archive=await writeArchive({project,foundation,edits},fraction=>progress('Packing world · '+Math.round(fraction*100)+'%'));
+  const url=URL.createObjectURL(archive);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=(project.name.replace(/[<>:"/\\|?*]/g,'-').trim()||'World')+'.world';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+}

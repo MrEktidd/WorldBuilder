@@ -1,18 +1,19 @@
-# WorldBuilder — Alpha 0.1.75
+# WorldBuilder — Alpha 0.1.76
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
 ## Run
 Serve the repository root with any static HTTP server, e.g. `python -m http.server 8080`, and open http://localhost:8080. No build step or API key is needed. For GitHub Pages select **Settings → Pages → Deploy from a branch → main / (root)**.
 
-The bundled Damia overview is a low-resolution derived preview of the supplied FMG geography, not a replacement for the original. For a detailed 4096×2048 render cache, select the original **Full JSON** and **Rivers GeoJSON** together using Import world. Cells GeoJSON is supported as an alternative. Files are processed locally in a worker, not uploaded. The latest derived terrain cache is saved locally using IndexedDB when available. The .map and cartographic PNG are reference inputs, not parsed by this release.
+The project launcher opens first. **Create from Azgaar** accepts Full JSON and optional Rivers GeoJSON. Cells GeoJSON also works as a source. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
 
 ## Architecture
 - `src/geo.js`: spherical coordinate conversion, picking, sampling.
 - `src/renderer.js`, `src/shader.js`: GPU surface visualization and original procedural material textures, atmosphere, clouds and illumination.
 - `src/import-worker.js`: FMG/GeoJSON source conversion into a render cache. Original files remain authoritative and unchanged.
 - `src/preview.js`: compact bootstrap world data.
-- `src/surface-cache.js`: local derived terrain persistence.
+- `src/projects/`: project schemas, IndexedDB library, migration, autosave, checkpoints and portable archives.
+- `src/surface-cache.js`: reader for the previous single-world storage.
 - `src/theme.css`: shared tokens, shell, panels, controls.
 - `src/main.js`: UI orchestration and camera interaction.
 
@@ -173,3 +174,15 @@ In Resources, choose the brush next to a resource. Click the globe for an irregu
 ## 0.1.75 — Mobile zoom
 
 Pinch with two fingers on the globe to zoom in or out. One finger still drags the globe or taps to inspect. Starting a pinch cancels any in-progress edit gesture so it cannot commit a mark or move a label.
+
+## 0.1.76 — World project management
+
+The launcher supports independent worlds, editable names and descriptions, automatic atlas thumbnails, duplication, archival, deletion and portable backup. Changes to planet settings, river guides, geology, label placement and resource paint autosave after completed edits. Save or Ctrl/Command+S commits pending changes. Manage → Checkpoints keeps up to five named snapshots of authored work, plus recovery points from autosave and the last restore. Restoring remains available when all five named slots are in use. Copies and checkpoints share immutable foundations in IndexedDB.
+
+### Project storage and portable archives
+
+A project has a versioned manifest, a foundation and independently saved authored modules. For new Azgaar imports the foundation contains the original Full JSON, including topology, and any original Rivers GeoJSON. The map raster is a replaceable cache. The bundled overview and migrated old caches use a raster foundation, since the old cache could not reconstruct the original topology. The app leaves the old storage intact and migrates the latest detailed save and any independently recoverable overview edits. If you have the original Azgaar export, Manage → Copy with original source makes a separate project with its topology and the recovered edits. The committed world records keep their resource generation version.
+
+A `.world` file is a compressed ZIP. It carries the manifest, foundation, planetary settings, edited rivers, paint, label positions, geology, and thumbnail. Derived rendering textures and the local checkpoint history stay outside the portable file. The archive worker checks structure, size, checksums, and format versions. An imported file gets a fresh local project ID after its foundation is validated. The current limits are 384 MiB per file and 640 MiB for the expanded archive. Creating a project from Azgaar limits the combined source files to 576 MiB, leaving room for authored edits. Browser storage availability varies and an exported copy is a portable backup. After the app shell caches over HTTPS or localhost, you can reopen the library and export projects offline.
+
+The archive uses [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) for offline ZIP compression and decompression, distributed with its [MIT license](src/vendor/fflate-LICENSE.txt).

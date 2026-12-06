@@ -10,6 +10,7 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
  });
  try {
   await page.goto(baseUrl);
+  await page.getByRole('button', {name:'Explore Damia'}).tap();
   await page.waitForFunction(() => document.getElementById('status').textContent === 'Atlas ready'
    && !document.getElementById('import').disabled);
   const cdp = await page.context().newCDPSession(page);

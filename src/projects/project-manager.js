@@ -1,0 +1,76 @@
+import * as store from './project-store.js';
+
+export function runWorker(path, data, progress=()=>{}){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL(path,import.meta.url),{type:'module'});
+  const finish=(method,value)=>{worker.terminate();method(value);};
+  worker.onmessage=({data:message})=>{
+   if(message.progress!==undefined){progress(message.progress);return;}
+   if(message.error)finish(reject,Error(message.error));
+   else finish(resolve,message.surface??message.result);
+  };
+  worker.onerror=event=>finish(reject,Error(event.message||'The background task could not finish.'));
+  worker.onmessageerror=()=>finish(reject,Error('The background task returned unreadable data.'));
+  try{worker.postMessage(data);}
+  catch(error){finish(reject,error);}
+ });
+}
+
+export const importGeography=(files,progress,base)=>runWorker('../import-worker.js?v=0.1.76',{files,base,riversOnly:Boolean(base)},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js',{archive},progress);
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js',{record},progress);
+
+export class ProjectManager {
+ saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
+ constructor(status){
+  this.status=status;
+  this.pending={};
+ }
+ use(record){
+  this.active=record;
+  this.status('All changes saved locally',false);
+ }
+ update(patch){
+  if(!this.active)return;
+  Object.assign(this.active.edits,patch);
+  Object.assign(this.pending,patch);
+  this.status('Saving changes…',false);
+  clearTimeout(this.timer);
+  this.timer=setTimeout(()=>this.flush().catch(()=>{}),240);
+ }
+ flush(){
+  clearTimeout(this.timer);
+  if(this.inFlight)return this.inFlight;
+  const active=this.active;
+  if(!active||!Object.keys(this.pending).length)return Promise.resolve();
+  this.inFlight=this.commit(active).finally(()=>{this.inFlight=null;});
+  return this.inFlight;
+ }
+ async commit(active){
+  while(Object.keys(this.pending).length){
+   this.status('Saving changes…',false);
+   const patch=this.pending;
+   this.pending={};
+   const radius=active.edits.planet.radius??active.surface.planet?.radiusKm??null;
+   const meta={planet:{radiusKm:radius}};
+   if(active.thumbnail)meta.thumbnail=active.thumbnail;
+   try{
+    active.project=await store.saveEdits(active.project.id,active.project.revision,patch,meta);
+   }catch(error){
+    this.pending={...patch,...this.pending};
+    this.status('Changes not saved. Export a backup.',true,error.message);
+    throw error;
+   }
+  }
+  this.status('All changes saved locally',false);
+ }
+ async close(){
+  await this.flush();
+  this.active=null;
+ }
+ leaveWithoutSaving(){
+  clearTimeout(this.timer);
+  this.pending={};
+  this.active=null;
+ }
+}

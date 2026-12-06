@@ -1,7 +1,38 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Planetary atlas</title><link rel="stylesheet" href="./src/theme.css?v=0.1.74"></head>
-<body><div class="app">
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><span class="version">ALPHA 0.1.75</span><button id="import" class="primary">＋ Import world</button><input id="files" type="file" accept=".json,.geojson" multiple hidden></div></header>
+<body class="launcher-open">
+<main id="project-launcher" aria-label="WorldBuilder project manager">
+ <header class="project-header">
+  <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>world<span class="accent">builder</span><small>PROJECT MANAGER</small></span></div>
+  <p>Local library <span>·</span> Alpha 0.1.76</p>
+ </header>
+ <div class="project-shell">
+  <div id="project-library">
+   <section class="project-intro" aria-labelledby="projects-title">
+    <h1 id="projects-title">Your worlds</h1>
+    <div class="project-start">
+     <button id="create-world" type="button" class="primary">Create from Azgaar</button>
+     <button id="open-world-file" type="button">Import .world</button>
+     <button id="demo-world" type="button">Explore Damia</button>
+    </div>
+    <p>Choose an Azgaar Full JSON export and optional Rivers GeoJSON to create a world.</p>
+    <input id="create-world-files" type="file" accept=".json,.geojson" multiple hidden>
+    <input id="world-archive-file" type="file" accept=".world,.zip" hidden>
+   </section>
+   <p id="world-list-empty">Your saved worlds will appear here.</p>
+   <div id="world-list" class="project-grid"></div>
+   <details id="archived-worlds" hidden><summary>Archived worlds</summary><div id="archived-world-list" class="project-grid"></div></details>
+  </div>
+  <p id="project-message" role="status"></p>
+  <p class="project-local">Projects are stored in this browser. Export a .world file for a portable backup.</p>
+ </div>
+</main>
+<dialog id="project-dialog" aria-labelledby="project-dialog-title">
+ <form method="dialog" class="project-dialog-close"><button aria-label="Close dialog">×</button></form>
+ <h2 id="project-dialog-title"></h2><div id="project-dialog-body"></div>
+</dialog>
+<div class="app" id="atlas-app" hidden>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><span class="version">ALPHA 0.1.76</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" title="Import Rivers GeoJSON into this world">Import rivers</button><input id="files" type="file" accept=".json,.geojson" hidden><button id="project-backup" type="button" hidden>Export backup</button></div></header>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn active" title="Atlas" aria-label="Atlas">◎</button><button class="rail-btn" id="show-layers" title="Layers" aria-label="Layers">▱</button><button class="rail-btn" id="show-info" title="World information" aria-label="World information">ⓘ</button><button class="rail-btn" id="planet-open" title="Planet settings" aria-label="Planet settings" aria-expanded="false">◉</button><button class="rail-btn" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">⌁</button><button class="rail-btn" id="edit-rivers" title="River editor" aria-label="River editor" aria-pressed="false"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 3c0 5 15 2 15 7s-14 2-14 7c0 3 7 3 14 4"/><path d="M13 3c0 2 2 3 4 4"/></svg></button><button class="rail-btn" id="terrain-settings" title="Terrain settings" aria-label="Terrain settings" aria-controls="terrain-panel" aria-expanded="false" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m2 19 7-12 4 6 3-4 6 10z"/><path d="m6.5 11 2.5 2 2-2m2 2 3 6"/></svg></button><div class="rail-bottom"><button class="rail-btn" id="help" title="Controls" aria-label="Controls">?</button></div></nav>
 <aside class="sidebar" id="sidebar"><div class="eyebrow">WORLD / 01</div><h1>Planetary atlas</h1><p class="muted">Zoom into the satellite atlas to explore 3D terrain.</p><div class="section"><div class="section-title">SURFACE <span>01</span></div><div class="modes" id="modes"><button data-mode="0" class="mode active"><span class="swatch satellite"></span><span>Satellite<small>Natural terrain</small></span><i></i></button><button data-mode="1" class="mode"><span class="swatch elevation"></span><span>Elevation<small>Relative height</small></span><i></i></button><button data-mode="2" class="mode"><span class="swatch biomes"></span><span>Biomes<small>Ecological regions</small></span><i></i></button><button data-mode="3" class="mode"><span class="swatch resources"></span><span>Resources<small>Natural resource potential</small></span><i></i></button></div></div>
 <div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><p class="quality-note">Gray land shows elevation. Brighter color means higher estimated resource potential.</p><div id="resource-legend" class="resource-legend" hidden><span>Low</span><i aria-hidden="true"></i><span>High</span></div><p id="resource-progress" class="quality-note" role="status" hidden></p><div id="resource-paint-mode" class="resource-paint-mode" hidden><strong>Painting <span id="resource-paint-name"></span></strong><p>Click or drag. Alt-drag to orbit. Esc to stop.</p></div><button id="resource-undo-paint" type="button" hidden>Undo paint stroke</button><div id="resource-filters" class="resource-catalog"></div><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
@@ -38,7 +69,7 @@
 <div id="label-placement" hidden><p class="quality-note">Drag the highlighted label.</p><button id="label-reset" type="button" hidden>Reset label position</button></div></div>
 <div class="view-hint" id="hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Click to inspect</div><div id="toast" role="status" hidden></div>
 <div id="loading" class="loading"><span class="loader"></span><strong>Preparing planetary surface</strong><small id="loading-detail">Initializing atlas</small></div></main>
-<footer><span><i class="live"></i> <span id="status">Initializing renderer</span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span>WORLD BUILDER / ATLAS</span></footer></div><script type="importmap">
+<footer><span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span>WORLD BUILDER / ATLAS</span></footer></div><script type="importmap">
 {
   "imports": {
     "./src/forest-assets.js": "./src/forest-assets.js?v=0.1.69",
@@ -74,4 +105,4 @@
     "./src/weather-map.js": "./src/weather-map.js?v=0.1.69"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.75"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.1.76"></script></body></html>
