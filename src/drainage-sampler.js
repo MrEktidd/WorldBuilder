@@ -1,4 +1,4 @@
-import {GlobeRenderer} from './renderer.js?v=0.1.69';
+import {GlobeRenderer} from './renderer.js?v=0.1.70';
 import {program} from './terrain-3d-renderer.js?v=0.1.69';
 import {drainageProbeVertex,shadowFragment} from './terrain-3d-shader.js?v=0.1.69';
 import {estimateTarget} from './terrain-camera.js';
