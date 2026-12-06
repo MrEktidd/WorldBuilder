@@ -7,7 +7,8 @@ const fixture={
  info:{mapName:'Independent world',width:90,height:60,mapId:'independent',seed:'321'},
  mapCoordinates:{lonW:-90,lonT:180,latN:60,latT:120},
  pack:{vertices:[{p:[0,0]},{p:[90,0]},{p:[90,60]},{p:[0,60]}],
-  cells:[{i:0,p:[45,30],v:[0,1,2,3],h:36,biome:6}],states:[{i:0}],burgs:[{i:0}]}
+  cells:[{i:0,p:[45,30],v:[0,1,2,3],h:36,biome:6,good:1}],goods:[{i:1,name:'Copper',color:'#cc8844'}],
+  states:[{i:0}],burgs:[{i:0}]}
 };
 
 export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080'){
@@ -90,6 +91,12 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   await atlasReady(page);
   assert.equal(await page.locator('#view-name').textContent(),'Independent world');
   await page.locator('[data-mode="3"]').click();
+  await page.locator('#resource-imported summary').click();
+  const originalCopper=page.locator('#resource-imported-filters input');
+  const generatedCopper=page.locator('#resource-filters').getByRole('checkbox',{name:'Copper',exact:true});
+  assert.equal(await generatedCopper.isChecked(),true);
+  assert.equal(await originalCopper.isChecked(),false,'Imported goods start unchecked independently of generated resources');
+  await originalCopper.check();
   await page.locator('#resource-generated').uncheck();
   await page.getByRole('button',{name:'Paint Copper',exact:true}).click();
   const box=await page.locator('#globe').boundingBox();
@@ -107,6 +114,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   await independentCard.getByRole('button',{name:'Open',exact:true}).click();
   await atlasReady(page);
   await page.locator('[data-mode="3"]').click();
+  assert.equal(await originalCopper.isChecked(),false,'Reopening the world clears imported filters');
   assert.equal(await page.locator('#resource-undo-paint').isVisible(),true,'Stored paint is restored');
   const allocations=await page.evaluate(()=>window.gpuAllocations);
   await page.locator('#projects-back').click();
