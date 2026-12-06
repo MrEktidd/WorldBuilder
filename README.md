@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.72
+# WorldBuilder — Alpha 0.1.74
 
 A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
 
@@ -159,3 +159,13 @@ The River Editor works with the original guide nodes. Routes and lakes rebuild w
 Select **Resources** in Surface for a muted, cloud-free globe with political borders and labels (state fills are suppressed in this mode). Choose natural resources; brighter areas indicate higher relative synthetic potential, and overlaps blend. The inspector reports selected fields on a 0–100 relative scale, not physical reserves. Related minerals share seeded simplified regional provinces, weighted by elevation, biome and land/water classification. This is fictional regional potential, not tectonic modeling. Different source resolutions may change fields.
 
 Full JSON imports preserve original goods definitions and assigned cell centers, including custom goods and unknown IDs. **Original Azgaar deposits** has independent filters; outlined dots are original source cell locations. Disable Generated potential for a source-only view. Older terrain caches remain usable; reimport Full JSON to recover goods. Goods are saved in a separate IndexedDB store. Generated fields are lazy 512×256 rasters, combined into one texture; neither changes terrain or politics. Resource view stays orbital. Extraction sites, editing, depletion and full economic production/trade are outside this milestone.
+
+## 0.1.73 — Distinct resource distributions
+
+Generated deposits use resource-specific positions, sizes and outlines. Related minerals still favor some of the same broad geological regions. Patch sizes use the imported planet radius in kilometres, including Damia’s roughly 8,032 km radius. Rubies, sapphires, amethyst and opal have separate layers. The catalogue adds nickel, zinc, lead, bauxite, natural gas, gypsum, phosphate and obsidian.
+
+Fish have a light presence across mapped waters. Productive shelves and lakes are stronger. Forest biomes and local variation shape timber, while lowlands, wetlands, and rivers enrich widespread clay. The atlas shows relative potential and keeps original Azgaar deposit markers in their own layer. Generated fields are built on demand in a worker at 1024 × 512. Separate land and water masks keep the translucent overlays aligned with the rendered shoreline.
+
+## 0.1.74 — Resource painter
+
+In Resources, choose the brush next to a resource. Click the globe for an irregular patch or drag to paint a continuous stroke. Zoom in for smaller patches. Paint fades at the edges, and additional passes build up the color. Alt-drag to orbit while painting, and press Escape to leave brush mode. Undo paint stroke removes the last stroke. Paint is saved locally for each world and follows the resource filters, independently of generated potential.
