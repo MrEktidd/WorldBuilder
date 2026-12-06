@@ -1,6 +1,6 @@
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE} from './project-schema.js';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE} from './project-schema.js?v=0.1.77';
 
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});

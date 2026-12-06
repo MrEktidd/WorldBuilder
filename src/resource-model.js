@@ -1,5 +1,7 @@
 import {sample, toUV} from './geo.js';
 import {DAMIA_PLANET, validRadius} from './planet-model.js';
+import {buildOceanShelfField} from './render-fields.js?v=0.1.77-r4';
+import {rulesFor} from './resource-rules.js';
 
 export const GOODS_VERSION = 1, W = 1024, H = 512;
 export const RESOURCES = [
@@ -106,11 +108,13 @@ function rockSuitability(cell, province, lat) {
  }
 }
 
-function depositPatches(surface, resource, radius, seed) {
- const random = randomSource(seedHash(seed + '|deposit-v2|' + resource.id));
+function depositPatches(surface, resource, radius, seed, rules) {
+ const layoutSeed = rules.layout ? seed+'|layout-'+rules.layout : seed;
+ const random = randomSource(seedHash(layoutSeed + '|deposit-v2|' + resource.id));
  const geology = seedHash(seed + '|province-v2|' + resource.province);
  const patches = [];
- for (let index = 0; index < resource.count; index++) {
+ const count = Math.max(1,Math.round(resource.count*rules.frequency/100));
+ for (let index = 0; index < count; index++) {
   let best = null;
   for (let attempt = 0; attempt < 32; attempt++) {
    const lon = (random() * 2 - 1) * Math.PI, lat = Math.asin(random() * 2 - 1);
@@ -130,7 +134,9 @@ function depositPatches(surface, resource, radius, seed) {
   const n = [-Math.sin(lon) * Math.sin(lat), Math.cos(lat), -Math.cos(lon) * Math.sin(lat)];
   const axis = e.map((v, i) => v * Math.cos(heading) + n[i] * Math.sin(heading));
   const cross = e.map((v, i) => -v * Math.sin(heading) + n[i] * Math.cos(heading));
-  const major = resource.radiusKm * (.64 + .65 * random()) / radius;
+  const base = resource.radiusKm * (.64 + .65 * random()) / radius;
+  // Cap growth on tiny bodies while preserving the original size at 100%.
+  const major = Math.min(Math.max(.35,base),base*rules.size/100);
   patches.push({lon, lat, center, axis, cross, major, minor: major * (.42 + .48 * random()),
    strength: .55 + .43 * random(), phase: random() * 2 * Math.PI});
  }
@@ -139,9 +145,9 @@ function depositPatches(surface, resource, radius, seed) {
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-function paintDeposits(data, surface, resource, radius, seed, width, height) {
+function paintDeposits(data, surface, resource, radius, seed, width, height, rules) {
  const step = 2 * Math.PI / width;
- for (const patch of depositPatches(surface, resource, radius, seed)) {
+ for (const patch of depositPatches(surface, resource, radius, seed, rules)) {
   const reach = patch.major * 1.22;
   const north = Math.max(0, Math.floor((Math.PI / 2 - patch.lat - reach) * height / Math.PI));
   const south = Math.min(height - 1, Math.floor((Math.PI / 2 - patch.lat + reach) * height / Math.PI));
@@ -172,11 +178,20 @@ function paintDeposits(data, surface, resource, radius, seed, width, height) {
  }
 }
 
-function shoreProximity(coast, surface, u, v, radius) {
+function linearSample({width,height,data},u,v){
+ const x=u*width-.5,y=v*height-.5;
+ const col=Math.floor(x),row=Math.floor(y);
+ const left=(col+width)%width,right=(col+1)%width;
+ const top=clamp(row,0,height-1)*width,bottom=clamp(row+1,0,height-1)*width;
+ return mix(mix(data[top+left],data[top+right],x-col),mix(data[bottom+left],data[bottom+right],x-col),y-row);
+}
+
+function shoreProximity(coast, surface, u, v, radius, interpolate) {
  if (!coast) return 0;
  const x = Math.min(coast.width - 1, Math.floor(u * coast.width));
  const y = Math.min(coast.height - 1, Math.floor(v * coast.height));
- const texels = Math.abs(coast.data[y * coast.width + x] / 255 * 2 - 1) * 32;
+ const distance = interpolate ? linearSample(coast,u,v) : coast.data[y * coast.width + x];
+ const texels = Math.abs(distance / 255 * 2 - 1) * 32;
  // The terrain coast field is cylindrical. Treat it as a shelf/lowland proxy.
  const km = texels * (2 * Math.PI * radius / surface.width);
  return 1 - smooth(clamp(km / 210));
@@ -184,13 +199,12 @@ function shoreProximity(coast, surface, u, v, radius) {
 
 const forestPotential = [0, 0, 0, .21, .24, .78, .92, 1, .97, .79, .065, 0, .44];
 
-function habitatValue(cell, province, lat, patch, shore) {
+function habitatValue(cell, province, lat, patch, coastalInfluence) {
  if (province === 'water') {
   if (cell.type === 1) return 0;
   const temperate = .58 + .42 * Math.sin(2 * Math.abs(lat) + .4);
   if (cell.type === 2) return .20 + .62 * patch * temperate;
-  const shelf = Math.max(shore, clamp((cell.height - 6) / 13) * .66);
-  return .075 + .25 * patch ** 1.7 * temperate + .65 * shelf * (.30 + .70 * patch) * temperate;
+  return .075 + .25 * patch ** 1.7 * temperate + .65 * coastalInfluence * (.30 + .70 * patch) * temperate;
  }
  if (cell.type !== 1 || cell.biome === 11) return 0;
  const lowland = 1 - clamp((cell.height - 24) / 56);
@@ -199,7 +213,7 @@ function habitatValue(cell, province, lat, patch, shore) {
   const stands = smooth(clamp((patch - .19) / .72));
   return vegetation * (.15 + .83 * stands) * (.53 + .47 * lowland);
  }
- const sediment = Math.max(cell.river / 255, cell.biome === 12 ? .88 : 0, shore * .52);
+ const sediment = Math.max(cell.river / 255, cell.biome === 12 ? .88 : 0, coastalInfluence * .52);
  return (.09 + .47 * lowland * patch ** 1.25 + .44 * sediment * (.4 + .6 * patch)) *
   ([1, 2, 10].includes(cell.biome) ? .66 : 1);
 }
@@ -222,30 +236,43 @@ function habitatAt(surface, u, v, province, lat, patch, shore) {
  return total ? result / total : 0;
 }
 
-function paintHabitat(data, surface, resource, radius, seed, width, height, coast) {
- const salt = seedHash(seed + '|habitat-v2|' + resource.id);
+function paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules) {
+ const layoutSeed = rules.layout ? seed+'|layout-'+rules.layout : seed;
+ const salt = seedHash(layoutSeed + '|habitat-v2|' + resource.id);
+ const scale = radius/(rules.size/100);
+ const frequency = 100/rules.frequency;
+ const water=resource.province==='water';
+ const shelf=water?buildOceanShelfField(surface):null;
  for (let y = 0; y < height; y++) {
   const v = (y + .5) / height, lat = (.5 - v) * Math.PI;
   for (let x = 0; x < width; x++) {
    const u = (x + .5) / width, lon = (u * 2 - 1) * Math.PI;
    const cell = sample(surface, lon / radians, lat / radians);
-   if ((cell.type === 1) === (resource.province === 'water')) continue;
+   if ((cell.type === 1) === water) continue;
    const p = vector(lon, lat);
-   const patch = .63 * noise(...p, radius / 390, salt) + .27 * noise(...p, radius / 145, salt + 1) +
-    .10 * noise(...p, radius / 68, salt + 2);
-   const shore = resource.province === 'forest' ? 0 : shoreProximity(coast, surface, u, v, radius);
-   data[y * width + x] = Math.round(255 * clamp(habitatAt(surface, u, v, resource.province, lat, patch, shore)));
+   const variation = .63 * noise(...p, scale / 390, salt) + .27 * noise(...p, scale / 145, salt + 1) +
+    .10 * noise(...p, scale / 68, salt + 2);
+   const patch = frequency===1 ? variation : variation**frequency;
+   const shore = resource.province === 'forest' ? 0 : shoreProximity(coast, surface, u, v, radius, water);
+   const coastalInfluence=shelf?Math.max(shore,.66*linearSample(shelf,u,v)):shore;
+   data[y * width + x] = Math.round(255 * clamp(habitatAt(surface, u, v, resource.province, lat, patch, coastalInfluence)));
   }
  }
 }
 
-export function generateField(surface, resource, width = W, height = H, coast) {
+export function generateField(surface, resource, width = W, height = H, coast, generation) {
+ const rules = rulesFor(generation,resource.id);
+ const data = new Uint8Array(width * height);
+ if (!rules.richness) return data;
  const planet = surface.planet ?? (surface.source === 'Built-in overview' ? DAMIA_PLANET : null);
  const radius = validRadius(planet?.radiusKm) ? planet.radiusKm : 6371;
  const seed = String(planet?.seed || planet?.id || surface.name || 'world');
- const data = new Uint8Array(width * height);
- if (resource.count) paintDeposits(data, surface, resource, radius, seed, width, height);
- else paintHabitat(data, surface, resource, radius, seed, width, height, coast);
+ if (resource.count) paintDeposits(data, surface, resource, radius, seed, width, height, rules);
+ else paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules);
+ if (rules.richness !== 100) {
+  const richness = rules.richness/100;
+  for (let i=0;i<data.length;i++)data[i]=Math.min(255,Math.round(data[i]*richness));
+ }
  return data;
 }
 

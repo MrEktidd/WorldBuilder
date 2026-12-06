@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {exportArchive,importArchive} from '../src/projects/project-archive.js';
-import {defaultEdits, newProject, rasterFoundation, sourceFoundation,validateManifest,validateSourceFiles,MiB} from '../src/projects/project-schema.js';
+import {defaultEdits, newProject, rasterFoundation, sourceFoundation,validateEdits,validateManifest,validateSourceFiles,MiB} from '../src/projects/project-schema.js';
+import {LEGACY_RESOURCE_GENERATION} from '../src/resource-rules.js';
 import {makeRiver} from '../src/river-model.js';
 
 const surface={width:2,height:1,name:'Damia',source:'FMG full JSON',cells:2,rivers:0,notes:[],
@@ -12,6 +13,8 @@ const surface={width:2,height:1,name:'Damia',source:'FMG full JSON',cells:2,rive
  goods:{version:1,goods:[{i:1,name:'Gold'}],deposits:[{goodId:1,position:[0,0]}]}};
 
 const edits={...defaultEdits(),planet:{radius:8123,units:'mi'},labels:[['state:1',[14,15]]],
+ generation:{...defaultEdits().generation,rules:{layout:2,world:{frequency:120,size:70,richness:135},
+  overrides:{copper:{frequency:200,size:110,richness:190}}}},
  geology:[{profile:1,position:[0,0,1,.999]}],
  paint:[{resource:'gold',radius:.02,phase:1,centers:[[0,0,1]],breaks:[]}],
  rivers:[makeRiver('r1',[[1950,1000],[1970,1020]],{name:'Rebuilt river'})]};
@@ -39,6 +42,17 @@ test('a source archive retains the original cells and rivers independently of th
  assert.equal(await copy.files[0].text(),await fmg.text());
  assert.equal(await copy.files[1].text(),await rivers.text());
  assert.deepEqual(copy.edits.rivers,edits.rivers);
+});
+
+test('a legacy resource generator remains portable and invalid rules are rejected',async()=>{
+ const foundation=rasterFoundation(surface,'legacy-cache');
+ const project=newProject({surface,foundation});
+ const legacy={...edits,generation:{resources:LEGACY_RESOURCE_GENERATION}};
+ const copy=await importArchive(await exportArchive({project,foundation,edits:legacy}));
+ assert.deepEqual(copy.edits,legacy);
+ const invalid=structuredClone(edits);
+ invalid.generation.rules.overrides.copper.frequency=500;
+ assert.throws(()=>validateEdits(invalid),/resource generation rules/);
 });
 
 test('truncation, invalid check sums, and unsupported versions are rejected',async()=>{
