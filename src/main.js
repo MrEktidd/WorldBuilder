@@ -12,11 +12,12 @@ import {EFFECTS,MAX_GEOLOGY_ZONES} from './environment.js';
 import {GEOLOGY_PROFILES,geologyAtCenter} from './geology.js';
 import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terrainBlend,MIN_TERRAIN_RANGE,estimateTarget} from './terrain-camera.js';
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.1.77-r5';
+import {ResourceView} from './resource-view.js?v=0.1.78-r3';
 import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.78';
 import {stateAt} from './politics-model.js?v=0.1.78';
-import {WorldInspector} from './world-inspector.js?v=0.1.78';
+import {WorldInspector} from './world-inspector.js?v=0.1.78-r3';
+import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.77';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,sourceSurface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
@@ -32,6 +33,7 @@ const projects=new ProjectManager((message,error,detail)=>{
 });
 const politics = new PoliticsOverlay($('politics-overlay'), () => { dirty = true; });
 const politicalTooltip=$('political-tooltip');
+const nationResources=new NationResources();
 const entityInspector = new WorldInspector({
  onSelect: place => {
   cancelLabelDrag();
@@ -46,6 +48,13 @@ const entityInspector = new WorldInspector({
   dirty = true;
  },
  onFocus: focusPlace,
+ planetSettings: () => planet,
+ resourceReport: id => nationResources.report(id),
+ importedGoods: () => renderer.resourceView.byId,
+ onResource: (id,source) => {
+  document.querySelector('[data-mode="3"]').click();
+  renderer.resourceView.showResource(id,source);
+ },
  siteDetails: position => {
   if (!position || !surface) return [];
   const [lon, lat] = position;
@@ -58,7 +67,7 @@ const entityInspector = new WorldInspector({
   return rows;
  }
 });
-const planet=new PlanetSettings(profile=>{if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshSiteDetails();dirty=true;},message=>toast(message),settings=>projects.update({planet:settings}));
+const planet=new PlanetSettings(profile=>{if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshMeasurements();dirty=true;},message=>toast(message),settings=>projects.update({planet:settings}));
 const measure=new MeasurementTool({canvas,view,planet,surface:()=>surface,notify:message=>toast(message),onToggle:active=>{if(active){if(!surface||editor?.active){toast('Finish river editing first.');return false;}renderer?.resourceView.stopPainting();cancelLabelDrag();clearPoliticalHover();suspendTerrain();focusTarget=zoomTarget=null;spinning=false;$('spin').textContent='▷';}dirty=true;return true;}});
 const ruler=new ScaleRuler({canvas,view,planet,zoom,stopSpin:()=>{spinning=false;$('spin').textContent='▷';dirty=true;},terrain:terrainPicking});
 const DEFAULT_TERRAIN_TILT=60;
@@ -145,15 +154,17 @@ function updateTerrain(){
 }
 
 function motion(){lastMotion=performance.now();dirty=true}
-function prepareFields(s,settings,regenerateRivers=false){
+function prepareFields(s,settings,regenerateRivers,politicalGeography){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.1.76',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.1.78-r2',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){$('loading-detail').textContent=e.data.progress;return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
   };
   w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'));};
-  w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments,riverModel:s.riverModel,regenerateRivers,profile:s.riverModel?.length?planet.profileFor(s,settings):null});
+  const model=politicalGeography?s.politics:null;
+  w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments,riverModel:s.riverModel,regenerateRivers,profile:s.riverModel?.length?planet.profileFor(s,settings):null,
+   ownership:model?.ownership,stateCount:model?.states.length});
  });
 }
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500)}
@@ -180,10 +191,10 @@ function installSurface(source,fields,riverOnly=false){
  $('source-note').textContent=notes.join(' ')||'Derived surface cache. Original source data is unchanged.';
  dirty=true;
 }
-async function prepareProjectSurface(base,edits){
+async function prepareProjectSurface(base,edits,politicalGeography=false){
  const override=edits.rivers!==null;
  const working=override?{...base,data:base.data.slice(),riverModel:edits.rivers,rivers:edits.rivers.length,riverEdited:true}:base;
- const fields=await prepareFields(working,edits.planet,override);
+ const fields=await prepareFields(working,edits.planet,override,politicalGeography);
  if(fields.sourceRiver){
   applyRiverAlpha(working.data,fields.sourceRiver.alpha);
   working.riverSegments=fields.sourceRiver.segments;
@@ -194,11 +205,12 @@ async function prepareProjectSurface(base,edits){
 async function setSurface(record){
  $('import').disabled=true;$('edit-rivers').disabled=true;
  try{
-  const {working,fields}=await prepareProjectSurface(record.surface,record.edits);
+  const {working,fields}=await prepareProjectSurface(record.surface,record.edits,true);
   installSurface(working,fields);
   ruler.release();measure.toggle(false);planet.setSurface(working,record.edits.planet);
   options.geology=record.edits.geology;refreshGeology();
-  installPolitics(working.politics??null,record.edits.labels);
+  nationResources.setWorld(record.surface,fields.coast,record.edits);
+  installPolitics(working.politics??null,record.edits.labels,fields.nationGeography);
   renderer.resourceView.setSurface(record.surface,fields.coast,record.edits);
   latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};
   if(terrain){terrain.setSurface(surface,latestFields);terrain.profile=planet.profile();}
@@ -404,11 +416,12 @@ function refreshPoliticalControls() {
  dirty = true;
 }
 
-function installPolitics(model, labels = []) {
+function installPolitics(model, labels = [], geography) {
  cancelLabelDrag();
  clearPoliticalHover();
  politics.setModel(model, new Map(labels));
- entityInspector.setModel(model);
+ entityInspector.setModel(model,geography);
+ if(!model)nationResources.setWorld(null);
  renderer.politicalTint.setModel(model);
  $('politics-source').hidden = Boolean(model);
  $('politics-options').hidden = !model;
@@ -811,7 +824,12 @@ async function installRiverEdits(model){
 function initializeRenderer(){
  if(renderer)return;
  renderer=new GlobeRenderer(canvas);
- renderer.resourceView=new ResourceView(renderer.gl,renderer.program,()=>{dirty=true;},edits=>projects.update(edits),activateBrush);
+ renderer.resourceView=new ResourceView(renderer.gl,renderer.program,()=>{dirty=true;},edits=>{
+  projects.update(edits);
+  if(edits.generation)nationResources.reset();
+  else nationResources.clearReports();
+  entityInspector.refreshResources();
+ },activateBrush);
  try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}
  renderer.background.enabled=$('orbit-background-toggle').checked;
  renderer.background.restore().then(name=>{$('orbit-background-status').textContent=name;dirty=true;});

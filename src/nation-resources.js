@@ -1,0 +1,50 @@
+export class NationResources {
+ constructor(){
+  this.requests=new Map();
+  this.sequence=0;
+ }
+ setWorld(surface,coast,edits){
+  this.reset();
+  this.surface=surface;
+  this.coast=coast;
+  this.edits=edits;
+  this.slots=new Map((surface?.politics?.states??[]).map((state,index)=>[state.id,index+1]));
+ }
+ reset(){
+  this.worker?.terminate();
+  this.worker=null;
+  this.clearReports();
+ }
+ clearReports(){
+  for(const request of this.requests.values())request.resolve(null);
+  this.requests.clear();
+ }
+ report(stateId){
+  const model=this.surface?.politics;
+  const slot=this.slots?.get(stateId);
+  if(!slot||!model?.ownership.length)return Promise.resolve(null);
+  if(this.requests.has(slot))return this.requests.get(slot).promise;
+  if(!this.worker){
+   const worker=new Worker(new URL('./nation-resource-worker.js',import.meta.url),{type:'module'});
+   this.worker=worker;
+   worker.onmessage=({data})=>{
+    if(this.worker!==worker)return;
+    const request=this.requests.get(data.slot);
+    if(request?.id!==data.id)return;
+    if(data.error){
+     this.requests.delete(data.slot);
+     request?.resolve(null);
+    }else request?.resolve(data.result);
+   };
+   worker.onerror=()=>{if(this.worker===worker)this.reset();};
+   const {width,height,data,name,source,planet,goods}=this.surface;
+   worker.postMessage({surface:{width,height,data,ownership:model.ownership,name,source,planet,goods},coast:this.coast});
+  }
+  let resolve;
+  const promise=new Promise(done=>{resolve=done;});
+  const id=++this.sequence;
+  this.requests.set(slot,{id,promise,resolve});
+  this.worker.postMessage({slot,id,paint:this.edits.paint,generation:this.edits.generation});
+  return promise;
+ }
+}

@@ -5,6 +5,7 @@ import {buildLakeLevels} from './lake-levels.js';
 import {routeRiverNetwork} from './drainage.js';
 import {buildPoolAtlas} from './drainage-pools.js';
 import {makeDrainageSampler} from './drainage-sampler.js';
+import {measureNationGeography} from './nation-geography.js';
 
 self.onmessage=async({data})=>{
  try{
@@ -15,6 +16,7 @@ self.onmessage=async({data})=>{
    data.riverSegments=sourceRiver.segments;
   }
   const fields=buildRenderFields(data);
+  if(data.ownership?.length)fields.nationGeography=measureNationGeography(data,data.ownership,data.stateCount);
   fields.lakes=buildLakeLevels(data);
   const transfer=[fields.color.buffer,fields.relief.buffer,fields.climate.buffer,fields.coast.data.buffer,fields.temperature.data.buffer,fields.lakes.data.buffer];
   if(data.riverModel?.length&&data.profile){

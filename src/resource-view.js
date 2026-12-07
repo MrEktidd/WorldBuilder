@@ -1,6 +1,6 @@
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
 import {project,sample} from './geo.js';
-import {ResourcePainter} from './resource-painter.js?v=0.1.76';
+import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
 import {rulesFor,changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
 import {ResourceRulesDialog} from './resource-rules-dialog.js?v=0.1.77-r3';
 const $=id=>document.getElementById(id);
@@ -133,6 +133,17 @@ export class ResourceView {
   this.refresh();
  }
  setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled){this.failed.clear();this.refresh();}else{this.rules.close();this.stopPainting();}}
+ showResource(id,source){
+  if(source==='imported'){
+   this.imported.add(id);
+   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
+  }else{
+   this.selected.add(id);
+   if(source==='generated')this.generated.checked=true;
+   this.naturalFilters();
+  }
+  this.refresh();
+ }
  regenerate(generation,target,clearPaint){
   if(!this.surface)return false;
   const affected=changedResourceFields(RESOURCES,this.generation,generation);

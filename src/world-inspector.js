@@ -1,7 +1,11 @@
-import {WorldEntities} from './world-entities.js';
+import {WorldEntities} from './world-entities.js?v=0.1.78-r2';
+import {BIOMES} from './geo.js';
+import {unitKm} from './planet-model.js';
+import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
 
 const $ = id => document.getElementById(id);
 const pageSize = 40;
+const resourceById = new Map(RESOURCES.map(resource=>[resource.id,resource]));
 const formatPopulation = population => Math.round(population).toLocaleString();
 const make = (tag, text, className) => {
   const element = document.createElement(tag);
@@ -11,16 +15,20 @@ const make = (tag, text, className) => {
 };
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, siteDetails}) {
+  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
     this.focus = $('entity-focus');
     this.fold = $('entity-fold');
-    this.tabs = [$('entity-overview-tab'), $('entity-settlements-tab')];
+    this.tabs = [...$('entity-tabs').querySelectorAll('[role="tab"]')];
     this.onSelect = onSelect;
     this.onFocus = onFocus;
     this.siteDetails = siteDetails;
+    this.planetSettings = planetSettings;
+    this.resourceReport = resourceReport;
+    this.importedGoods = importedGoods;
+    this.onResource = onResource;
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.onFocus(this.selection);
@@ -31,7 +39,9 @@ export class WorldInspector {
       button.onkeydown = event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = this.tabs[event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index];
+        const count = this.tabs.length;
+        const step = event.key === 'ArrowLeft' ? -1 : 1;
+        const next = this.tabs[event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : (index + step + count) % count];
         this.openTab(next.dataset.tab);
         next.focus();
       };
@@ -64,9 +74,9 @@ export class WorldInspector {
     $('entity-resize').setAttribute('aria-valuenow', String(next));
   }
 
-  setModel(model) {
+  setModel(model, geography) {
     this.close();
-    this.directory = new WorldEntities(model);
+    this.directory = new WorldEntities(model,geography);
   }
 
   setCollapsed(collapsed) {
@@ -77,7 +87,7 @@ export class WorldInspector {
     if (!collapsed) $('entity-resize').setAttribute('aria-valuenow', String(this.panel.offsetWidth));
   }
 
-  select(place, fromPanel = false) {
+  select(place, fromPanel = false, tab = 'overview') {
     const key = this.directory.key(place);
     if (this.entry?.key === key) {
       this.setCollapsed(false);
@@ -88,7 +98,7 @@ export class WorldInspector {
       this.history.push(this.entry);
       if (this.history.length > 32) this.history.shift();
     }
-    this.entry = {key,tab:'overview',query:'',sort:'population',limit:pageSize,scroll:0};
+    this.entry = {key,tab,query:'',sort:'population',limit:pageSize,scroll:0};
     this.show(fromPanel);
   }
 
@@ -122,8 +132,15 @@ export class WorldInspector {
     if (returnFocus) $('globe').focus({preventScroll:true});
   }
 
-  refreshSiteDetails() {
-    if (this.selection?.type === 'burg' && !this.panel.hidden) this.render();
+  refreshMeasurements() {
+    if (this.panel.hidden || !['overview','geography'].includes(this.entry.tab)) return;
+    const scroll = this.body.scrollTop;
+    this.render();
+    this.body.scrollTop = scroll;
+  }
+
+  refreshResources() {
+    if (this.entry?.tab === 'resources' && !this.panel.hidden) this.render();
   }
 
   openTab(tab) {
@@ -156,8 +173,12 @@ export class WorldInspector {
       this.body.setAttribute('aria-labelledby','entity-name');
       this.body.removeAttribute('tabindex');
     }
-    this.body.replaceChildren(this.entry.tab === 'settlements' ? this.settlementList(record) :
-      state ? this.nationOverview(place) : this.settlementOverview(place));
+    let content;
+    if (this.entry.tab === 'settlements') content = this.settlementList(record);
+    else if (this.entry.tab === 'geography') content = this.nationGeography(record);
+    else if (this.entry.tab === 'resources') content = this.nationResources(record);
+    else content = state ? this.nationOverview(place) : this.settlementOverview(place);
+    this.body.replaceChildren(content);
   }
 
   statList(rows) {
@@ -173,10 +194,10 @@ export class WorldInspector {
     return list;
   }
 
-  placeButton(type, record, label = this.directory.name({type,record})) {
-    const button = make('button',label,'entity-link');
+  placeButton(type, record, tab = 'overview') {
+    const button = make('button',this.directory.name({type,record}),'entity-link');
     button.type = 'button';
-    button.onclick = () => this.select({type,record},true);
+    button.onclick = () => this.select({type,record},true,tab);
     return button;
   }
 
@@ -188,6 +209,17 @@ export class WorldInspector {
     const fragment = document.createDocumentFragment();
     const rows = [];
     if (population !== null) rows.push(['Population',formatPopulation(population)]);
+    const geography = this.directory.geography.get(record.id), planet = this.planetSettings();
+    if (geography) {
+      const area = geography.area * planet.radius ** 2;
+      rows.push(['Territory area','≈ ' + planet.area(area)]);
+      if (population !== null) {
+        const density = population * unitKm(planet.units) ** 2 / area;
+        const number = density > 0 && density < .01 ? '<' + (.01).toLocaleString() :
+          density.toLocaleString(undefined,{maximumFractionDigits:2});
+        rows.push(['Population density',number + ' / ' + planet.units + '²']);
+      }
+    }
     rows.push(['Settlements',settlements.length.toLocaleString()]);
     if (capital) rows.push(['Capital',this.placeButton('burg',capital)]);
     if (culture) rows.push(['State culture',culture]);
@@ -204,6 +236,111 @@ export class WorldInspector {
     }
     this.appendDescription(fragment,record);
     return fragment;
+  }
+
+  nationGeography(record) {
+    const geography = this.directory.geography.get(record.id);
+    if (!geography) return make('p','No land territory is mapped for this nation.');
+    const planet = this.planetSettings();
+    const rows = [
+      ['Territory area','≈ ' + planet.area(geography.area * planet.radius ** 2)],
+      ['Sea access',geography.coastal ? 'Coastal on atlas' : 'No coast on atlas']
+    ];
+    if (geography.minHeight !== null) {
+      const low = planet.elevation({height:geography.minHeight,type:1});
+      const high = planet.elevation({height:geography.maxHeight,type:1});
+      if (low !== null && high !== null) rows.push(['Elevation range',low===high?low:low+' – '+high]);
+      else {
+        const {minHeight,maxHeight} = geography;
+        rows.push(['Relative elevation',(minHeight===maxHeight?minHeight:minHeight+'–'+maxHeight) + ' / 100']);
+      }
+    }
+    const fragment = document.createDocumentFragment();
+    fragment.append(this.statList(rows));
+
+    const biomes = make('section',undefined,'entity-section');
+    biomes.append(make('h3','Biomes by land area'));
+    const list = make('ol',undefined,'entity-biomes');
+    const levels = Array.from(geography.biomes,(area,id) => ({area,id})).filter(({area})=>area>0)
+      .sort((a,b)=>b.area-a.area);
+    for (const {area,id} of levels) {
+      const share = area / geography.area;
+      const row = make('li');
+      const percent = share<.001 ? '<' + (.001).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}) :
+        share.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1});
+      const bar = make('div',undefined,'entity-biome-bar');
+      bar.style.setProperty('--biome-share',Math.min(1,share)*100+'%');
+      bar.setAttribute('aria-hidden','true');
+      row.append(make('span',id ? BIOMES[id] : 'Unclassified'),make('span',percent,'entity-biome-percent'),bar);
+      list.append(row);
+    }
+    biomes.append(list);
+
+    const neighbours = make('section',undefined,'entity-section');
+    const states = [...geography.neighbours].map(slot=>this.directory.model.states[slot-1]).filter(Boolean)
+      .sort((a,b)=>a.name.localeCompare(b.name));
+    neighbours.append(make('h3','Neighbouring states'));
+    if (states.length) {
+      const links = make('ul',undefined,'entity-neighbours');
+      for (const state of states) {
+        const row = make('li');
+        row.append(this.placeButton('state',state,'geography'));
+        links.append(row);
+      }
+      neighbours.append(links);
+    } else neighbours.append(make('p','No shared land borders on the atlas.','muted'));
+    fragment.append(biomes,neighbours,make('p','Estimates use the atlas grid and planet size. Unmapped areas can appear as ocean.','quality-note'));
+    return fragment;
+  }
+
+  nationResources(record) {
+    const panel = make('div');
+    const status = make('p','Checking resources in this territory…','muted');
+    status.setAttribute('role','status');
+    panel.append(status);
+    this.resourceReport(record.id).then(result=>{
+      if (!panel.isConnected) return;
+      if (!result) {
+        status.textContent = 'Resource data is unavailable for this territory.';
+        return;
+      }
+      const counted=(counts,catalog,unit)=>[...counts].map(([id,count])=>{
+        const resource=catalog.get(id);
+        return {id,name:resource?.name??id,value:count.toLocaleString()+' '+unit+(count===1?'':'s')};
+      }).sort((a,b)=>a.name.localeCompare(b.name));
+      const generated=result.generated.map(({id,share})=>({id,name:resourceById.get(id).name,
+        value:share<.001?'<'+(.001).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}):
+          share.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1})}));
+      panel.replaceChildren(
+        this.resourceSection('Original Azgaar deposits','imported',counted(result.imported,this.importedGoods(),'site')),
+        this.resourceSection('Painted resources','painted',counted(result.painted,resourceById,'stroke')),
+        this.resourceSection('Generated potential','generated',generated),
+        make('p','Generated percentages show the share of mapped land with potential of about 10/100 or higher. Select a resource to view its layer.','quality-note')
+      );
+    });
+    return panel;
+  }
+
+  resourceSection(title,source,rows) {
+    const section=make('section',undefined,'entity-section entity-resource-section');
+    section.append(make('h3',title));
+    if (!rows.length) {
+      section.append(make('p','None in mapped territory.','muted'));
+      return section;
+    }
+    const list=make('ul',undefined,'entity-settlement-list');
+    for(const {id,name,value} of rows){
+      const row=make('li');
+      const button=make('button',undefined,'entity-settlement');
+      button.type='button';
+      button.setAttribute('aria-label',name+' · '+value+' · Show on map');
+      button.append(make('span',name),make('span',value,'entity-row-population'));
+      button.onclick=()=>this.onResource(id,source);
+      row.append(button);
+      list.append(row);
+    }
+    section.append(list);
+    return section;
   }
 
   settlementOverview(place) {

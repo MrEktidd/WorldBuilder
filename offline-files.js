@@ -70,6 +70,11 @@ export const OFFLINE_FILES = [
  "./src/weather-map.js",
  "./src/world-entities.js",
  "./src/world-inspector.js",
+ "./src/nation-geography.js",
+ "./src/nation-resource-report.js",
+ "./src/nation-resource-worker.js",
+ "./src/nation-resources.js",
+ "./src/resource-brush-shape.js",
  "./assets/fonts/spectral-latin-600.woff2",
  "./assets/fonts/spectral-latin-ext-600.woff2"
 ];

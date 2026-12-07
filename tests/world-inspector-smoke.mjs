@@ -8,7 +8,7 @@ const fixture={
  pack:{
   vertices:[[120,49],[175,49],[220,49],[120,107],[175,107],[220,107]].map(p=>({p})),
   cells:[
-   {i:10,p:[138,64],v:[0,1,4,3],h:40,biome:6,state:7,culture:1,religion:1},
+   {i:10,p:[138,64],v:[0,1,4,3],h:40,biome:6,state:7,culture:1,religion:1,good:1},
    {i:11,p:[200,67],v:[1,2,5,4],h:46,biome:4,state:81}
   ],
   states:[
@@ -20,12 +20,13 @@ const fixture={
    {i:18,name:'Alder Mill',x:144,y:95,cell:10,state:7,population:1},
    {i:30,name:'Eastford',x:195,y:86,cell:11,state:81,population:1}
   ],
-  cultures:[{i:1,name:'Valley kin'}],religions:[{i:1,name:'Lantern faith'}]
+  cultures:[{i:1,name:'Valley kin'}],religions:[{i:1,name:'Lantern faith'}],
+  goods:[{i:1,name:'Moonstone',color:'#a170fa'}]
  }
 };
 
 export async function checkWorldInspector(browser,baseUrl='http://localhost:8080',capture) {
- const page=await browser.newPage({viewport:{width:1366,height:880},reducedMotion:'reduce',serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width:1366,height:880},locale:'en-US',reducedMotion:'reduce',serviceWorkers:'block'});
  const errors=[];
  page.setDefaultTimeout(30000);
  page.on('pageerror',error=>errors.push(error.message));
@@ -45,7 +46,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
  const click=async(lon,lat)=>page.mouse.click(...await screen(lon,lat));
  try{
   await page.goto(baseUrl);
-  await $('project-library').waitFor();
+  await page.locator('#project-library[aria-busy=false]').waitFor();
   await $('create-world-files').setInputFiles({name:'westmark.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready' &&
@@ -60,6 +61,47 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   assert.equal(await $('planet-altitude').textContent(),altitude,'Selection keeps the camera in place');
   assert.match(await content.textContent(),/Population\s*25,000/);
   assert.match(await content.textContent(),/Valley kin/);
+  const value=name=>content.getByText(name,{exact:true}).locator('..').locator('dd');
+  const area=async()=>Number((await value('Territory area').textContent()).replace(/[^\d.]/g,''));
+  const initialArea=await area();
+  assert.ok(initialArea>0);
+  assert.match(await value('Population density').textContent(), /km²/);
+  await $('planet-open').click();
+  await $('planet-units').selectOption('mi');
+  assert.match(await value('Population density').textContent(), /mi²/);
+  assert.ok(Math.abs(await area()/initialArea-1/1.609344**2)<.0001);
+  await $('planet-units').selectOption('km');
+  await $('planet-radius').fill('12000');
+  await $('planet-apply').click();
+  assert.ok(Math.abs(await area()/initialArea-(12000/6371)**2)<.0001);
+  await $('planet-restore').click();
+  await $('planet-close').click();
+  await panel.getByRole('tab',{name:'Overview'}).press('ArrowRight');
+  assert.equal(await panel.getByRole('tab',{name:'Geography'}).getAttribute('aria-selected'),'true');
+  assert.match(await content.textContent(),/Temperate deciduous forest\s*100%/);
+  assert.match(await content.textContent(),/Relative elevation\s*40 \/ 100/);
+  assert.match(await content.textContent(),/Coastal on atlas/);
+  await named('Eastvale').click();
+  await title('Eastvale');
+  assert.match(await content.textContent(),/Grassland\s*100%/);
+  await named('Back to previous entity').click();
+  await title('Kingdom of Westmark');
+  assert.equal(await panel.getByRole('tab',{name:'Geography'}).getAttribute('aria-selected'),'true');
+  await capture?.(page,'geography');
+  await panel.getByRole('tab',{name:'Resources'}).click();
+  const deposit=named('Moonstone · 1 site · Show on map');
+  await deposit.waitFor({timeout:60000});
+  assert.match(await content.textContent(),/Generated potential/);
+  await deposit.click();
+  await title('Kingdom of Westmark');
+  assert.equal(await $('mode-label').textContent(),'RESOURCES');
+  assert.equal(await page.locator('#resource-imported-filters input').isChecked(),true);
+  await page.getByRole('button',{name:'Paint Copper'}).click();
+  await click(-33,12);
+  await named('Copper · 1 stroke · Show on map').waitFor({timeout:60000});
+  await page.keyboard.press('Escape');
+  await page.locator('[data-mode="0"]').click();
+  await panel.getByRole('tab',{name:'Overview'}).click();
   await capture?.(page,'nation');
 
   const oldWidth=(await panel.boundingBox()).width;
