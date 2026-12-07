@@ -46,7 +46,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
  const click=async(lon,lat)=>page.mouse.click(...await screen(lon,lat));
  try{
   await page.goto(baseUrl);
-  await $('project-library').waitFor();
+  await page.locator('#project-library[aria-busy=false]').waitFor();
   await $('create-world-files').setInputFiles({name:'westmark.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready' &&
