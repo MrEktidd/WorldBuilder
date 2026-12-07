@@ -351,3 +351,14 @@ body.launcher-open{overflow:auto}
  #world-inspector #label-placement p,#world-inspector #label-placement:has(#label-reset[hidden]),
  #atlas-app:has(#world-inspector:not([hidden])) .view-hint{display:none}
 }
+
+.entity-biomes,.entity-neighbours{list-style:none;margin:0;padding:0}
+.entity-biomes{display:grid;gap:9px}
+.entity-biomes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.entity-biome-percent{color:var(--muted);font-variant-numeric:tabular-nums}
+.entity-biome-bar{grid-column:1/-1;height:3px;border-radius:4px;background:var(--line);overflow:hidden}
+.entity-biome-bar::before{content:"";display:block;width:var(--biome-share);height:100%;background:var(--accent)}
+.entity-neighbours li{padding:6px 4px;border-bottom:1px solid var(--line)}
+#entity-tabs{gap:4px;flex-wrap:wrap}
+#entity-tabs button{flex:1 0 auto}
+.entity-resource-section:first-child{margin-top:0}

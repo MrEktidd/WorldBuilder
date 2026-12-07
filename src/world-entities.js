@@ -10,10 +10,11 @@ function scaled(value, scale) {
 }
 
 export class WorldEntities {
-  constructor(model) {
+  constructor(model, geography = []) {
     this.model = model;
     this.states = new Map((model?.states ?? []).map(record => [record.id, record]));
     this.burgs = new Map((model?.burgs ?? []).map(record => [record.id, record]));
+    this.geography = new Map((model?.states ?? []).map((record,index) => [record.id, geography[index+1]]));
     this.settlements = new Map();
     for (const record of this.burgs.values()) {
       if (!this.settlements.has(record.stateId)) this.settlements.set(record.stateId, []);
