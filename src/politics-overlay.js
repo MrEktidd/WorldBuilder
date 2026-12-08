@@ -5,7 +5,7 @@ import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.78';
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const labelFont = size => `600 ${size}px Spectral, Georgia, serif`;
-const labelText = (record, type) => type === 'state' ? record.name.toLocaleUpperCase() : record.name;
+
 
 function sphericalEdges(model) {
   const boundaries = model?.boundaries ?? [];
@@ -89,10 +89,11 @@ function drawMarker(context, record, {x, y}, selected) {
 }
 
 export class PoliticsOverlay {
-  constructor(canvas, onFontReady) {
+  constructor(canvas, onFontReady, name=({record})=>record.name) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
     this.onFontReady = onFontReady;
+    this.name = name;
     this.setModel(null);
   }
 
@@ -111,7 +112,7 @@ export class PoliticsOverlay {
     this.stateById = new Map(this.states.map(state => [state.id, state]));
     this.burgById = new Map(this.burgs.map(burg => [burg.id, burg]));
     if (model) {
-      const text = this.states.map(state => labelText(state, 'state')).concat(this.burgs.map(burg => burg.name)).join(' ');
+      const text = this.states.map(state => state.name.toLocaleUpperCase()).concat(this.burgs.map(burg => burg.name)).join(' ');
       this.canvas.ownerDocument.fonts.load('600 12px Spectral', text).then(() => {
         if (this.model !== model) return;
         this.key = null;
@@ -238,7 +239,8 @@ export class PoliticsOverlay {
     const state = type === 'state';
     const selected = this.selected?.record === record;
     const {x, y} = point;
-    const text = labelText(record, type);
+    const name=this.name(place);
+    const text=state?name.toLocaleUpperCase():name;
     context.font = labelFont(state ? 10 : record.capital ? 10 : 10);
     const textWidth = Math.min(190, context.measureText(text).width);
     const candidates = positioned ? [[x - textWidth / 2, y - 8]] :

@@ -14,9 +14,9 @@ import {TerrainRenderer} from './terrain-3d-renderer.js';import {terrainPan,terr
 import {RiverEditor} from './river-editor.js';import {applyRiverAlpha} from './river-model.js';
 import {ResourceView} from './resource-view.js?v=0.1.78-r3';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.1.78';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.1.83';
 import {stateAt} from './politics-model.js?v=0.1.78';
-import {WorldInspector} from './world-inspector.js?v=0.1.82';
+import {WorldInspector} from './world-inspector.js?v=0.1.83';
 import {Studio} from './studio/studio.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.77';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
@@ -33,7 +33,7 @@ const projects=new ProjectManager((message,error,detail)=>{
  status.title=detail??message;
  $('project-backup').classList.toggle('backup-needed',error);
 });
-const politics = new PoliticsOverlay($('politics-overlay'), () => { dirty = true; });
+const politics = new PoliticsOverlay($('politics-overlay'), () => { dirty = true; },place=>entityInspector.directory.name(place,true));
 const politicalTooltip=$('political-tooltip');
 const nationResources=new NationResources();
 const entityInspector = new WorldInspector({
@@ -89,6 +89,7 @@ const studio = new Studio({
   const place=entityInspector.directory.get(key);
   if(place){entityInspector.select(place,true);if(focus)focusPlace(place);}
  },
+ namesChanged: ()=>{politics.key=null;clearPoliticalHover();updatePlaceResults();},
  refreshInspector: ()=>{if(entityInspector.selection)entityInspector.render();},
  resourceReport: id=>nationResources.report(id),
  showResource: (id,source)=>{
@@ -419,7 +420,7 @@ function updatePoliticalHover(event, location) {
  const state=label ? (label.type==='state'?label.record:politics.stateById.get(label.record.stateId)) :
   location && stateAt(politics.model,location.lon,location.lat);
  if(politics.hovered!==state){politics.hovered=state;dirty=true;}
- const name=label?.type==='burg'?label.record.name:state?.source.fullName||state?.name;
+ const name=label?.type==='burg'?entityInspector.directory.name(label):state?entityInspector.directory.name({type:'state',record:state}):null;
  politicalTooltip.hidden=!name;
  if(name){
   if(politicalTooltip.textContent!==name)politicalTooltip.textContent=name;
@@ -433,10 +434,11 @@ function updatePoliticalHover(event, location) {
 
 function updatePlaceResults() {
  const query = $('place-search').value.trim().toLocaleLowerCase();
- const matching = records => records.filter(record => record.position &&
-  [record.name, record.source.fullName].some(name => name?.toLocaleLowerCase().includes(query)));
- const states = matching(politics.states);
- const burgs = matching(politics.burgs);
+ const currentName=(type,record)=>entityInspector.directory.name({type,record});
+ const matching = (type,records) => records.filter(record => record.position &&
+  [currentName(type,record),record.name,record.source.fullName].some(name => name?.toLocaleLowerCase().includes(query)));
+ const states = matching('state',politics.states);
+ const burgs = matching('burg',politics.burgs);
  const results = $('place-results');
  results.replaceChildren(new Option(states.length || burgs.length ? 'Select a place…' : 'No matching places', ''));
  for (const [type, records] of [['state', states], ['burg', burgs]]) {
@@ -445,7 +447,7 @@ function updatePlaceResults() {
   group.label = type === 'state' ? 'States' : 'Burgs';
   for (const record of records.slice(0, 60)) {
    const state = type === 'burg' ? politics.stateById.get(record.stateId) : null;
-   const label = (record.source.fullName || record.name) + (state ? ' · ' + state.name : '');
+   const label = currentName(type,record) + (state ? ' · ' + currentName('state',state) : '');
    group.append(new Option(label, type + ':' + record.id));
   }
   results.append(group);

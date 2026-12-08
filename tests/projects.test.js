@@ -79,16 +79,15 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  const foundation=rasterFoundation(surface,'legacy-cache');
  const project=newProject({surface,foundation});
  const studio={
-  folders:[{id:'places',name:'Places'}],
   places:[{id:'coast',type:'region',name:'Bleeding Coast',position:[179,0],points:[[178,0],[-179,0],[179,1]]}],
   entities:[],
   articles:[
-   {id:'coast-note',title:'Coast',folder:'places',entity:'region:coast',position:[179,0],blocks:[
+   {id:'coast-note',title:'Coast',parent:'west-note',entity:'region:coast',position:[179,0],blocks:[
     {id:'1',type:'article',ref:'west-note'},
-    {id:'2',type:'gallery',images:[{alt:'Coast sketch',src:'data:image/png;base64,YWJj'}]},
+    {id:'2',type:'gallery',images:[{id:'sketch',alt:'Coast sketch',src:new Blob(['abc'],{type:'image/png'})}]},
     {id:'3',type:'text',content:['A <strong>weathered</strong> coast.']}
    ]},
-   {id:'west-note',title:'Western kingdom',folder:null,entity:'state:1',position:[1,2],blocks:[
+   {id:'west-note',title:'Western kingdom',parent:null,entity:'state:1',position:[1,2],blocks:[
     {id:'4',type:'population',ref:'state:1'}
    ]}
   ],
@@ -97,13 +96,14 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  };
  const file=await exportArchive({project,foundation,edits:{...edits,studio}});
  const restored=await importArchive(file);
- assert.equal(restored.project.modules.studio,1);
+ assert.equal(restored.project.modules.studio,2);
  assert.deepEqual(restored.edits.studio,studio);
+ assert.equal(await restored.edits.studio.articles[0].blocks[1].images[0].src.text(),'abc');
  const invalid=structuredClone(studio);
  invalid.articles[0].blocks[1].images[0].src='data:image/svg+xml;base64,YWJj';
- assert.throws(()=>validateEdits({...edits,studio:invalid}),/studio data/);
+ assert.throws(()=>validateEdits({...edits,studio:invalid}),/article data/);
  invalid.articles[0].blocks[1]=invalid.articles[0].blocks[0];
- assert.throws(()=>validateEdits({...edits,studio:invalid}),/studio data/);
+ assert.throws(()=>validateEdits({...edits,studio:invalid}),/article data/);
 });
 
 test('a 0.1.78 archive opens with an empty studio and retains its authored map edits',async()=>{
@@ -121,10 +121,60 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.1.82');
- assert.equal(upgradedManifest.modules.studio,1);
+ assert.equal(upgradedManifest.appVersion,'0.1.83');
+ assert.equal(upgradedManifest.modules.studio,2);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;
  entries['manifest.json']=new TextEncoder().encode(JSON.stringify(required));
  await assert.rejects(importArchive(new Blob([zipSync(entries)])),/Missing studio\/world.json/);
+});
+
+test('0.1.82 archives turn folders into parent articles and extract embedded images',async()=>{
+ const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
+ const foundation=rasterFoundation(surface,'legacy-cache');
+ const project=newProject({surface,foundation});
+ const entries=unzipSync(new Uint8Array(await (await exportArchive({project,foundation,edits})).arrayBuffer()));
+ const encoder=new TextEncoder();
+ const manifest=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
+ manifest.modules.studio=1;
+ manifest.appVersion='0.1.82';
+ const legacy={...defaultEdits().studio,folders:[{id:'places',name:'Places'}],articles:[
+  {id:'folder-0',title:'West',folder:'places',entity:null,position:null,blocks:[
+   {id:'gallery',type:'gallery',images:[{alt:'Coast',src:'data:image/png;base64,YWJj'}]}
+  ]}
+ ]};
+ entries['manifest.json']=encoder.encode(JSON.stringify(manifest));
+ entries['studio/world.json']=encoder.encode(JSON.stringify(legacy));
+ const result=await importArchive(new Blob([zipSync(entries)]));
+ const [parent,child]=result.edits.studio.articles;
+ assert.equal(parent.title,'Places');
+ assert.equal(parent.blocks.length,0);
+ assert.equal(child.id,'folder-0');
+ assert.notEqual(parent.id,child.id);
+ assert.equal(child.parent,parent.id);
+ assert.equal(await child.blocks[0].images[0].src.text(),'abc');
+});
+
+test('large deep libraries validate and a text edit rewrites only its article row',async()=>{
+ const {writeStudioRows,unpackStudioRows}=await import('../src/studio/storage.js');
+ const articles=Array.from({length:12000},(_,i)=>({
+  id:'a'+i,title:'Article '+i,parent:i?'a'+(i-1):null,entity:null,position:null,blocks:[]
+ }));
+ const blob=new Blob([new Uint8Array(6*MiB)],{type:'image/png'});
+ articles[0].blocks=Array.from({length:510},(_,index)=>({id:'b'+index,type:'text',content:['Page content']}));
+ articles[0].blocks.push({id:'gallery',type:'gallery',images:Array.from({length:9},(_,index)=>({id:'image'+index,alt:'Illustration',src:blob}))});
+ const studio={...defaultEdits().studio,articles};
+ validateEdits({...edits,studio});
+ const rows=new Map();
+ writeStudioRows(studio,undefined,(id,value)=>rows.set(id,value),id=>rows.delete(id));
+ assert.equal(unpackStudioRows(rows).articles.length,12000);
+ const next={...studio,articles:articles.map((article,index)=>index===0?{...article,title:'Renamed'}:article)};
+ const writes=[];
+ writeStudioRows(next,studio,(id,value)=>{writes.push(id);rows.set(id,value);},id=>rows.delete(id));
+ assert.deepEqual(writes,['studio:article:a0']);
+ const restored=unpackStudioRows(rows);
+ assert.equal(restored.articles[0].title,'Renamed');
+ assert.equal(restored.articles[0].blocks.at(-1).images[0].src.size,6*MiB);
+ const cyclic={...studio,articles:[{...articles[0],parent:articles.at(-1).id},...articles.slice(1)]};
+ assert.throws(()=>validateEdits({...edits,studio:cyclic}),/ancestor/);
 });

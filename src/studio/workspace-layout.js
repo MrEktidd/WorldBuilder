@@ -1,3 +1,4 @@
+import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
 
@@ -9,6 +10,11 @@ export class WorkspaceLayout {
   this.app=$('atlas-app');
   this.onChange=onChange;
   this.nav=[...document.querySelectorAll('[data-workspace]')];
+  const glyphs={atlas:'globe',library:'article',data:'data',history:'clock',settings:'settings'};
+  for(const button of this.nav){
+   const placeholder=button.querySelector('[aria-hidden]');
+   if(placeholder)placeholder.replaceChildren(icon(glyphs[button.dataset.workspace]));
+  }
   this.panels=[...$('sidebar').querySelectorAll('[data-panel]')];
   for (const control of this.nav) {
    control.onclick=()=>this.navigate(control.dataset.workspace,

@@ -53,9 +53,9 @@ export class WorldEntities {
     return rural !== null && urban !== null && Number.isFinite(rural + urban) ? rural + urban : null;
   }
 
-  name(place) {
+  name(place,short=false) {
     return this.authored(this.key(place))?.name ??
-      (place.type === 'state' ? place.record.source.fullName || place.record.name : place.record.name);
+      (place.type === 'state' && !short ? place.record.source.fullName || place.record.name : place.record.name);
   }
 
   affiliation(kind, id) {

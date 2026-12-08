@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.82"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.82"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.83"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.83"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="WorldBuilder project manager">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>world<span class="accent">builder</span><small>PROJECT MANAGER</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.1.82</p>
+  <p>Local library <span>·</span> Alpha 0.1.83</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -74,7 +74,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.82</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><input id="files" type="file" accept=".json,.geojson" hidden><button id="project-backup" type="button">Export .world</button></div></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.83</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><input id="files" type="file" accept=".json,.geojson" hidden><button id="project-backup" type="button">Export .world</button></div></header>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Atlas</small></button><button class="rail-btn" type="button" data-workspace="library" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▤</span><small>Library</small></button><button class="rail-btn" type="button" data-workspace="data" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▦</span><small>World Data</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>History</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
 <aside class="sidebar studio-sidebar" id="sidebar" aria-label="Workspace panel">
  <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse workspace panel" aria-label="Collapse workspace panel">«</button></header>
@@ -90,7 +90,7 @@
   <div class="section data"><div class="section-title">SOURCE DATA</div><div class="data-line"><span>Source</span><strong id="source">Built-in overview</strong></div><div class="data-line"><span>Cells</span><strong id="cell-count">100,173</strong></div><div class="data-line"><span>Surface</span><strong id="resolution">192 × 96</strong></div><div class="data-line"><span>Rivers</span><strong id="river-count">Not loaded</strong></div><p id="source-note" class="note">Import the original FMG JSON or cell GeoJSON for a detailed surface. Add river GeoJSON for exact river geometry.</p></div>
  </section>
  <section data-panel="library" hidden>
-  <div class="studio-actions"><button id="studio-new-article" type="button" class="primary">＋ Article</button><button id="studio-new-folder" type="button">＋ Folder</button></div>
+  <div class="studio-actions"><button id="studio-new-article" type="button" class="primary">＋ Article</button></div>
   <input id="studio-library-filter" type="search" placeholder="Filter articles…" aria-label="Filter articles">
   <div id="studio-library"></div>
  </section>
@@ -114,6 +114,7 @@
 <main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="river-overlay" aria-hidden="true" hidden></canvas><div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button></div>
  <div class="map-tool-group">
   <button type="button" id="show-layers" aria-controls="studio-layers" aria-expanded="false">Layers</button>
+  <button type="button" class="studio-tool" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">Measure</button>
   <button type="button" id="studio-tools-toggle" aria-controls="studio-tools" aria-expanded="false">Tools</button>
   <button type="button" id="studio-resource-toggle" aria-controls="studio-resource-panel" aria-expanded="false" hidden>Filters</button>
   <button type="button" id="studio-map-actions" aria-label="Map actions at view center" title="Map actions at view center">✦</button>
@@ -130,7 +131,7 @@
  </div>
 </div>
 </div>
- <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" class="studio-tool" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">Measure</button><button type="button" class="studio-tool" id="edit-rivers" title="River editor" aria-label="River editor" aria-pressed="false">River editor</button><button type="button" class="studio-tool" id="terrain-settings" title="Terrain settings" aria-label="Terrain settings" aria-controls="terrain-panel" aria-expanded="false" hidden>Terrain settings</button><button type="button" id="studio-draw-region">Draw region</button></div></div>
+ <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" class="studio-tool" id="edit-rivers" title="River editor" aria-label="River editor" aria-pressed="false">River editor</button><button type="button" class="studio-tool" id="terrain-settings" title="Terrain settings" aria-label="Terrain settings" aria-controls="terrain-panel" aria-expanded="false" hidden>Terrain settings</button><button type="button" id="studio-draw-region">Draw region</button></div></div>
  <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter color means higher estimated resource potential.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><div id="resource-paint-mode" class="resource-paint-mode" hidden><strong>Painting <span id="resource-paint-name"></span></strong><p>Click or drag. Alt-drag to orbit. Esc to stop.</p></div><button id="resource-undo-paint" type="button" hidden>Undo paint stroke</button><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
 </div>
 </div>
@@ -188,15 +189,22 @@
  <div id="studio-article-scroll">
   <div class="studio-document">
    <div id="studio-article-meta"></div>
+   <div id="studio-article-cover" hidden></div>
    <input id="studio-article-title" placeholder="Untitled article" aria-label="Article title" maxlength="120">
    <div id="studio-format" role="toolbar" aria-label="Article tools">
     <button type="button" data-format="bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
     <button type="button" data-format="italic" title="Italic" aria-label="Italic"><em>I</em></button>
     <button type="button" data-format="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">☷</button>
+    <button type="button" data-format="underline" title="Underline" aria-label="Underline"><u>U</u></button>
+    <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list">1.</button>
+    <button type="button" data-format="quote" title="Quote" aria-label="Quote">❝</button>
+    <button type="button" id="studio-mention" title="Mention an article or entity" aria-label="Insert mention">@</button>
     <button type="button" id="studio-insert" title="Insert a block (/)">＋ Insert</button>
     <button type="button" id="studio-article-settings">Properties</button>
    </div>
    <div id="studio-blocks"></div>
+   <div class="studio-document-actions"><button type="button" id="studio-add-child">＋ Subarticle</button><button type="button" id="studio-move-article">Move article</button></div>
+   <div id="studio-subarticles" class="studio-backlinks"></div>
    <div id="studio-backlinks" class="studio-backlinks"></div>
   </div>
  </div>
@@ -222,8 +230,8 @@
     "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.1.69",
     "./src/environment-shader.js": "./src/environment-shader.js?v=0.1.69",
     "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.69",
-    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.82",
-    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.82",
+    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.83",
+    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.83",
     "./src/renderer.js": "./src/renderer.js?v=0.1.77",
     "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.69",
     "./src/shader.js": "./src/shader.js?v=0.1.77",
@@ -241,4 +249,4 @@
     "./src/weather-map.js": "./src/weather-map.js?v=0.1.69"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.82-r2"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.1.83"></script></body></html>

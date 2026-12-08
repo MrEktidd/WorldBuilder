@@ -19,7 +19,6 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   await $('studio-insert').click();
   await action(...names);
  };
- const library=()=>$('sidebar').getByRole('button',{name:'＋ Article'});
  const input=label=>$('studio-dialog').getByLabel(label,{exact:true});
  const ready=()=>page.waitForFunction(()=>!document.getElementById('atlas-app').hidden &&
   document.getElementById('status').textContent==='Atlas ready' &&
@@ -67,19 +66,34 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   assert.equal(await text.locator('img,script').count(),0);
 
   await page.locator('[data-workspace=library]').click();
-  await control('＋ Folder').click();
-  await input('Name').fill('Field notes');
-  await control('Create').click();
-  await library().click();
+  await control('Add subarticle to Westmark handbook').click();
   await input('Title').fill('Coastal dispatch');
-  await input('Folder').selectOption({label:'Field notes'});
+  await input('Tags (comma separated)').fill('coast, dispatch');
+  await input('Cover image').setInputFiles({name:'cover.png',mimeType:'image/png',
+   buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3eUAAAAASUVORK5CYII=','base64')});
   await control('Create article').click();
+  await $('studio-article-cover').locator('img').waitFor();
+  await $('studio-article-meta').getByRole('button',{name:'Westmark handbook',exact:true}).waitFor();
+  await text.press('@');
+  await input('Insert mention').fill('Westmark');
+  await $('studio-dialog').getByRole('button',{name:'Westmark handbook Article',exact:true}).click();
+  await text.locator('[data-wb-kind="article"]').getByText('Westmark handbook').waitFor();
+  await control('Move Coastal dispatch').click();
+  await $('studio-dialog').getByRole('button',{name:'Library root Top level',exact:true}).click();
+  const tree=$('studio-library');
+  const parent=tree.locator('.studio-library-row').filter({hasText:'Westmark handbook'});
+  const child=tree.locator('.studio-library-row').filter({hasText:'Coastal dispatch'});
+  await child.dragTo(parent);
+  await $('studio-article-meta').getByRole('button',{name:'Westmark handbook',exact:true}).waitFor();
   await insert('Links','Article link');
   await input('Insert article link').fill('Westmark');
   await $('studio-dialog').getByRole('button',{name:'Westmark handbook Article',exact:true}).click();
   await $('studio-blocks').getByRole('button',{name:'Westmark handbook',exact:true}).click();
   await $('studio-backlinks').getByRole('button',{name:'Coastal dispatch',exact:true}).waitFor();
   assert.equal(await $('studio-tabs').locator('.studio-tab').count(),2);
+  const initialWidth=(await $('studio-article').boundingBox()).width;
+  await page.getByRole('separator',{name:'Resize docked article'}).press('ArrowLeft');
+  assert.ok((await $('studio-article').boundingBox()).width>initialWidth);
   await $('studio-presentation').selectOption('floating');
   await control('Pin window position').click();
   await control('Unpin window position').waitFor();
@@ -103,6 +117,9 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   await input('Population').fill('42000');
   await $('studio-dialog').getByRole('button',{name:'Save',exact:true}).click();
   await $('entity-name').getByText('Westmark Crownlands').waitFor();
+  await page.locator('[data-workspace=atlas]').click();
+  await $('place-search').fill('Crownlands');
+  assert.match(await $('place-results').textContent(),/Westmark Crownlands/);
   await $('entity-content').getByRole('button',{name:'Open article',exact:true}).click();
   await page.getByText('42,000 inhabitants',{exact:true}).waitFor();
   await control('Undo studio change').click();
@@ -145,6 +162,12 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   await $('projects-back').click();
   await $('world-archive-file').setInputFiles(archive);
   await ready();
+  await page.keyboard.press('Control+k');
+  await input('Search world').fill('Coastal dispatch');
+  await $('studio-dialog').getByRole('button',{name:'Coastal dispatch Article',exact:true}).click();
+  await $('studio-article-meta').getByRole('button',{name:'Westmark handbook',exact:true}).waitFor();
+  await $('studio-article-cover').locator('img').waitFor();
+  await text.locator('[data-wb-kind="article"]').getByText('Westmark handbook').waitFor();
   await page.keyboard.press('Control+k');
   await input('Search world').fill('Saltwatch');
   await $('studio-dialog').getByRole('button',{name:'Saltwatch Location',exact:true}).click();

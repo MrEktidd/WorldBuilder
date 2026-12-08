@@ -1,7 +1,11 @@
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.82';
-import {emptyStudio,MAX_STUDIO_BYTES} from '../studio/model.js';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.83';
+import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js';
+import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js';
+
+const mediaPath=id=>'studio/media/'+id;
+const mediaEntry=/^studio\/media\/[A-Za-z0-9_-]{1,128}$/;
 
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -41,7 +45,15 @@ function archiveEntries(record) {
  Object.assign(manifest,{modules:MODULES,appVersion:APP_VERSION});
  if(foundation.type==='source')manifest.sourceNames=foundation.files.map(file=>file.name);
  const files=new Map([['manifest.json',json(manifest)]]);
- for(const [key,path] of Object.entries(properties))files.set(path,json(edits[key]));
+ for(const [key,path] of Object.entries(properties)){
+  if(key!=='studio'){files.set(path,json(edits[key]));continue;}
+  const articles=edits.studio.articles.map(article=>splitArticle(article,(id,blob)=>{
+   const name=mediaPath(id);
+   if(files.has(name))throw Error('Duplicate article image ID.');
+   files.set(name,blob);
+  }));
+  files.set(path,json({...edits.studio,articles}));
+ }
  if(thumbnail)files.set('assets/thumbnail.webp',thumbnail);
  if(foundation.type==='source'){
   const [geography,rivers]=foundation.files;
@@ -64,7 +76,7 @@ export async function exportArchive(record, progress=()=>{}) {
  const entries=archiveEntries(record);
  const length=data=>data.byteLength??data.size;
  const total=[...entries.values()].reduce((sum,data)=>sum+length(data),0);
- if(total>MAX_ARCHIVE||[...entries.values()].some(data=>length(data)>MAX_ENTRY))throw Error('This world exceeds the supported archive size.');
+ if(entries.size>65535||total>MAX_ARCHIVE||[...entries.values()].some(data=>length(data)>MAX_ENTRY))throw Error('This world exceeds the supported archive size.');
  const chunks=[];
  let error,finished=false,completed=0;
  const zip=new Zip((err,data,final)=>{
@@ -101,7 +113,7 @@ async function directory(blob){
  if(end.getUint32(0,true)!==0x06054b50||end.getUint16(20,true)!==0||
   end.getUint16(4,true)||end.getUint16(6,true))throw Error('Invalid world archive directory.');
  const count=end.getUint16(10,true),size=end.getUint32(12,true),offset=end.getUint32(16,true);
- if(!count||count>allowed.size||count!==end.getUint16(8,true)||offset+size!==blob.size-22||size>1024*1024)throw Error('Invalid world archive directory.');
+ if(!count||count!==end.getUint16(8,true)||offset+size!==blob.size-22||size>16*MiB)throw Error('Invalid world archive directory.');
  const dir=new DataView(await blob.slice(offset,offset+size).arrayBuffer()),entries=new Map();
  let at=0,total=0;
  for(let i=0;i<count;i++){
@@ -112,7 +124,7 @@ async function directory(blob){
   const next=at+46+nameLength+extra+comment;
   if(next>size||local+30>offset||![0,8].includes(method)||(flags&1)||original>MAX_ENTRY)throw Error('Invalid world archive entry.');
   const name=decoder.decode(new Uint8Array(dir.buffer,at+46,nameLength));
-  if(!allowed.has(name)||entries.has(name))throw Error('Unsupported or duplicate world archive entry.');
+  if((!allowed.has(name)&&!mediaEntry.test(name))||entries.has(name))throw Error('Unsupported or duplicate world archive entry.');
   total+=original;
   if(total>MAX_ARCHIVE)throw Error('Expanded world archive is too large.');
   entries.set(name,{method,crc,compressed,original,local,limit:offset});
@@ -152,7 +164,29 @@ export async function importArchive(blob,progress=()=>{}){
  for(const [key,path] of Object.entries(properties)){
   if(key==='studio'){
    if(!project.modules.studio){edits.studio=emptyStudio();continue;}
-   if(entries.get(path)?.original>MAX_STUDIO_BYTES)throw Error('WorldBuilder studio data is too large.');
+   const studio=await readJson(path);
+   if(project.modules.studio===1){
+    validateStudio(studio,true);
+    edits.studio=upgradeStudio(studio);
+   }else{
+    if(!Array.isArray(studio?.articles))throw Error('Invalid studio articles.');
+    const images=new Map();
+    for(const [name,entry] of entries){
+     if(!mediaEntry.test(name))continue;
+     if(entry.original>MAX_IMAGE_SIZE)throw Error('An article image is too large.');
+     images.set(name,await read(name));
+    }
+    const articles=studio.articles.map(article=>hydrateArticle(article,(id,type)=>{
+     const name=mediaPath(id);
+     const bytes=images.get(name);
+     if(!bytes||!IMAGE_TYPES.has(type))throw Error('Missing or invalid article image.');
+     images.delete(name);
+     return new Blob([bytes],{type});
+    }));
+    if(images.size)throw Error('Unexpected article images.');
+    edits.studio={...studio,articles};
+   }
+   continue;
   }
   edits[key]=await readJson(path);
  }
