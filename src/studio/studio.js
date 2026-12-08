@@ -71,6 +71,7 @@ export class Studio {
   this.library.reset(layout.expandedArticles);
   this.library.index(this.data.articles);
   this.reindex();
+  this.api.namesChanged();
   this.updateArticlePins();
   this.editor.mount(layout);
   this.refresh();
