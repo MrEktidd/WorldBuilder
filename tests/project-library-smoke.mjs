@@ -97,6 +97,14 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   assert.equal(await generatedCopper.isChecked(),true);
   assert.equal(await originalCopper.isChecked(),false,'Imported goods start unchecked independently of generated resources');
   await originalCopper.check();
+  const resources=page.locator('[data-mode="3"]');
+  const filters=page.locator('#studio-resource-panel');
+  await resources.click();
+  await filters.waitFor({state:'hidden'});
+  assert.equal(await resources.getAttribute('aria-pressed'),'true');
+  await resources.click();
+  await filters.waitFor({state:'visible'});
+  assert.equal(await originalCopper.isChecked(),true,'Closing filters retains resource selections');
   await page.locator('#resource-generated').uncheck();
   await page.getByRole('button',{name:'Paint Copper',exact:true}).click();
   const box=await page.locator('#globe').boundingBox();

@@ -56,7 +56,7 @@ const entityInspector = new WorldInspector({
  resourceReport: id => nationResources.report(id),
  importedGoods: () => renderer.resourceView.byId,
  onResource: (id,source) => {
-  document.querySelector('[data-mode="3"]').click();
+  setMapMode(3,true);
   renderer.resourceView.showResource(id,source);
  },
  siteDetails: position => {
@@ -780,7 +780,11 @@ function setMapMode(mode,openFilters=false){
  dirty=true;
  studio.remember();
 }
-for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>setMapMode(+button.dataset.mode,true);
+for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{
+ const mode=Number(button.dataset.mode);
+ if(mode===3&&options.mode===3)studio.layout.popover($('studio-resource-panel').hidden?'studio-resource-toggle':null);
+ else setMapMode(mode,true);
+};
 function selectMapTool(){
  if(editor?.active){
   if(editor.busy||!editor.discard())return false;
