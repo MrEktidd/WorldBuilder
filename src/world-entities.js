@@ -10,7 +10,8 @@ function scaled(value, scale) {
 }
 
 export class WorldEntities {
-  constructor(model, geography = []) {
+  constructor(model, geography = [], authored = () => null) {
+    this.authored = authored;
     this.model = model;
     this.states = new Map((model?.states ?? []).map(record => [record.id, record]));
     this.burgs = new Map((model?.burgs ?? []).map(record => [record.id, record]));
@@ -41,7 +42,9 @@ export class WorldEntities {
     return this.burgs.get(state.source.capital) ?? this.settlements.get(state.id)?.find(burg => burg.capital);
   }
 
-  population(place) {
+  population(place, sourceOnly = false) {
+    const authored = this.authored(this.key(place))?.population;
+    if (!sourceOnly && authored != null) return authored;
     const {type, record} = place;
     const urbanScale = this.model?.populationScale;
     if (type === 'burg') return scaled(record.source.population, urbanScale);
@@ -51,7 +54,8 @@ export class WorldEntities {
   }
 
   name(place) {
-    return place.type === 'state' ? place.record.source.fullName || place.record.name : place.record.name;
+    return this.authored(this.key(place))?.name ??
+      (place.type === 'state' ? place.record.source.fullName || place.record.name : place.record.name);
   }
 
   affiliation(kind, id) {

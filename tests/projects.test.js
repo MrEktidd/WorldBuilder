@@ -74,3 +74,57 @@ test('source imports reserve room for authored edits in portable exports',()=>{
  assert.throws(()=>validateSourceFiles([{size:384*MiB},{size:192*MiB+1}]),/576 MiB/);
  assert.throws(()=>validateSourceFiles([{size:384*MiB+1}]),/384 MiB/);
 });
+
+test('portable studio data preserves authored IDs, anchors, media, and relationships',async()=>{
+ const foundation=rasterFoundation(surface,'legacy-cache');
+ const project=newProject({surface,foundation});
+ const studio={
+  folders:[{id:'places',name:'Places'}],
+  places:[{id:'coast',type:'region',name:'Bleeding Coast',position:[179,0],points:[[178,0],[-179,0],[179,1]]}],
+  entities:[],
+  articles:[
+   {id:'coast-note',title:'Coast',folder:'places',entity:'region:coast',position:[179,0],blocks:[
+    {id:'1',type:'article',ref:'west-note'},
+    {id:'2',type:'gallery',images:[{alt:'Coast sketch',src:'data:image/png;base64,YWJj'}]},
+    {id:'3',type:'text',content:['A <strong>weathered</strong> coast.']}
+   ]},
+   {id:'west-note',title:'Western kingdom',folder:null,entity:'state:1',position:[1,2],blocks:[
+    {id:'4',type:'population',ref:'state:1'}
+   ]}
+  ],
+  overrides:[{id:'state:1',name:'Western kingdom',population:3200,notes:'A new name',related:['region:coast']}],
+  events:[{id:'treaty',title:'Treaty',date:'32',notes:'The first treaty.',article:'west-note'}]
+ };
+ const file=await exportArchive({project,foundation,edits:{...edits,studio}});
+ const restored=await importArchive(file);
+ assert.equal(restored.project.modules.studio,1);
+ assert.deepEqual(restored.edits.studio,studio);
+ const invalid=structuredClone(studio);
+ invalid.articles[0].blocks[1].images[0].src='data:image/svg+xml;base64,YWJj';
+ assert.throws(()=>validateEdits({...edits,studio:invalid}),/studio data/);
+ invalid.articles[0].blocks[1]=invalid.articles[0].blocks[0];
+ assert.throws(()=>validateEdits({...edits,studio:invalid}),/studio data/);
+});
+
+test('a 0.1.78 archive opens with an empty studio and retains its authored map edits',async()=>{
+ const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
+ const foundation=rasterFoundation(surface,'legacy-cache');
+ const project=newProject({surface,foundation});
+ const file=await exportArchive({project,foundation,edits});
+ const entries=unzipSync(new Uint8Array(await file.arrayBuffer()));
+ const legacy=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
+ legacy.appVersion='0.1.78';
+ delete legacy.modules.studio;
+ delete entries['studio/world.json'];
+ entries['manifest.json']=new TextEncoder().encode(JSON.stringify(legacy));
+ const restored=await importArchive(new Blob([zipSync(entries)]));
+ assert.deepEqual(restored.edits,edits);
+ const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
+ const upgradedManifest=(await importArchive(upgraded)).project;
+ assert.equal(upgradedManifest.appVersion,'0.1.82');
+ assert.equal(upgradedManifest.modules.studio,1);
+ const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
+ required.modules.studio=1;
+ entries['manifest.json']=new TextEncoder().encode(JSON.stringify(required));
+ await assert.rejects(importArchive(new Blob([zipSync(entries)])),/Missing studio\/world.json/);
+});

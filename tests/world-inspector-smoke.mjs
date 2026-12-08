@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 
-const fixture={
+export const inspectorFixture={
  info:{mapName:'Westmark atlas',width:360,height:180,mapId:'westmark',seed:'145'},
  mapCoordinates:{lonW:-180,lonT:360,latN:90,latT:180},
  settings:{populationRate:1000,urbanization:2},
@@ -48,7 +48,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await $('create-world-files').setInputFiles({name:'westmark.json',mimeType:'application/json',
-   buffer:Buffer.from(JSON.stringify(fixture))});
+   buffer:Buffer.from(JSON.stringify(inspectorFixture))});
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready' &&
    !document.getElementById('projects-back').disabled,null,{timeout:60000});
   await panel.waitFor({state:'hidden'});
@@ -66,6 +66,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   const initialArea=await area();
   assert.ok(initialArea>0);
   assert.match(await value('Population density').textContent(), /km²/);
+  await page.locator('[data-workspace=settings]').click();
   await $('planet-open').click();
   await $('planet-units').selectOption('mi');
   assert.match(await value('Population density').textContent(), /mi²/);
@@ -76,6 +77,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   assert.ok(Math.abs(await area()/initialArea-(12000/6371)**2)<.0001);
   await $('planet-restore').click();
   await $('planet-close').click();
+  await page.locator('[data-workspace=atlas]').click();
   await panel.getByRole('tab',{name:'Overview'}).press('ArrowRight');
   assert.equal(await panel.getByRole('tab',{name:'Geography'}).getAttribute('aria-selected'),'true');
   assert.match(await content.textContent(),/Temperate deciduous forest\s*100%/);
@@ -147,10 +149,13 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   await $('label-reset').waitFor();
   await $('label-reset').click();
 
+  await $('show-layers').click();
   await $('politics-borders').uncheck();
   await $('politics-labels').uncheck();
+  await $('show-layers').click();
   for(const [mode,west] of [[1,false],[2,true],[3,false],[0,true]]){
    await page.locator('[data-mode="'+mode+'"]').click();
+   if(mode===3)await $('studio-resource-toggle').click();
    await click(west?-36:4,19);
    await title(west?'Kingdom of Westmark':'Eastvale');
   }
@@ -160,7 +165,9 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
    const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
    return data.some((value,index)=>index%4===3&&value>0);
   });
+  await $('show-layers').click();
   await $('politics-labels').check();
+  await $('show-layers').click();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await click(-13,15);
   await title('Westport');

@@ -1,11 +1,21 @@
-# WorldBuilder — Alpha 0.1.78
+# WorldBuilder — Alpha 0.1.82
 
-A local-first planetary atlas for original worlds. The first milestone is a browser-native WebGL 2 globe, not a complete worldbuilding editor.
+A local-first worldbuilding studio for original worlds. Explore an Azgaar map as a WebGL globe and build a linked library of articles, places, entities, and events around it.
 
 ## Run
 Serve the repository root with any static HTTP server, e.g. `python -m http.server 8080`, and open http://localhost:8080. No build step or API key is needed. For GitHub Pages select **Settings → Pages → Deploy from a branch → main / (root)**.
 
 The project launcher opens first. **Create from Azgaar** accepts Full JSON and optional Rivers GeoJSON. Cells GeoJSON also works as a source. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
+
+## Worldbuilding studio
+
+The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity.
+
+- **Right-click the globe** for the radial actions. Create an article at the clicked coordinates, save a location, start drawing a region, inspect the map, or paint a resource. The ✦ button opens the same menu at the map center on touch devices. Shift+F10 opens it from the focused globe. Arrow keys move between actions and Esc returns to the previous ring.
+- **Library** holds folders and open article tabs. Write in docked, floating, or focus view. Floating articles can be moved, resized, pinned in place, and minimized. Right-click an article block, use **Insert**, or type `/` in an empty text block to add links, media, tables, layouts, or live blocks.
+- **World Data** includes Azgaar nations, settlements, cultures, religions, resources, and available river guides, plus custom entities and places. The inspector’s **Article** tab connects lore and relationships to a nation or settlement. Authored names and populations are stored alongside the Azgaar foundation. Linked population, geography, and resource blocks read the current world data.
+- **History** stores dated events and optional links to articles. Add a Timeline block to surface these events inside an article. **Ctrl or Command + K** searches across the world.
+- Studio edits autosave and have session undo and redo. River editing and resource brush strokes have their existing controls. Camera position, open tabs, and panel settings are remembered locally per world. **Export .world** includes authored folders, articles and images, places, entity overrides and relationships, and events. Archives from the earlier project library open with an empty studio.
 
 ## Architecture
 - `src/geo.js`: spherical coordinate conversion, picking, sampling.
@@ -14,14 +24,15 @@ The project launcher opens first. **Create from Azgaar** accepts Full JSON and o
 - `src/preview.js`: compact bootstrap world data.
 - `src/projects/`: project schemas, IndexedDB library, migration, autosave, checkpoints and portable archives.
 - `src/surface-cache.js`: reader for the previous single-world storage.
-- `src/theme.css`: shared tokens, shell, panels, controls.
+- `src/theme.css` and `src/studio/studio.css`: shared styles, workspace shell, panels and controls.
+- `src/studio/`: world library, article editor, radial actions, authored entities, map overlays and workspace layout.
 - `src/main.js`: UI orchestration and camera interaction.
 
-Satellite and 3D terrain share procedural textures and optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. Future milestones should add terrain editing, tile streaming, and geographically anchored articles and relationships.
+Satellite and 3D terrain share procedural textures and optional CC0 ground-material photographs. This is an approximation, not actual satellite photography. Relative FMG elevation is not physical height, the planet radius is not yet defined, and zoom uses local mesh displacement over the loaded surface without streaming higher-resolution tiles. Source longitude covers 352.7°; remaining longitude is ocean in the preview. Terrain editing and tile streaming are future milestones.
 
 ## States and burgs
 
-Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Toggle **Borders**, **Labels**, and **Azgaar state colors** independently.
+Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Toggle **Borders**, **Labels**, and **Azgaar state colors** independently under **Layers**.
 
 Click a label to highlight it, then drag the text to its new position on the globe. **Reset label position** in the inspector restores the default placement. Positions are saved locally per world. The original Azgaar records, settlement markers, and state borders keep their imported coordinates.
 
@@ -183,13 +194,13 @@ The launcher supports independent worlds, editable names and descriptions, autom
 
 A project has a versioned manifest, a foundation and independently saved authored modules. For new Azgaar imports the foundation contains the original Full JSON, including topology, and any original Rivers GeoJSON. The map raster is a replaceable cache. The bundled overview and migrated old caches use a raster foundation, since the old cache could not reconstruct the original topology. The app leaves the old storage intact and migrates the latest detailed save and any independently recoverable overview edits. If you have the original Azgaar export, Manage → Copy with original source makes a separate project with its topology and the recovered edits. The committed world records keep their resource generation version.
 
-A `.world` file is a compressed ZIP. It carries the manifest, foundation, planetary settings, edited rivers, paint, label positions, geology, and thumbnail. Derived rendering textures and the local checkpoint history stay outside the portable file. The archive worker checks structure, size, checksums, and format versions. An imported file gets a fresh local project ID after its foundation is validated. The current limits are 384 MiB per file and 640 MiB for the expanded archive. Creating a project from Azgaar limits the combined source files to 576 MiB, leaving room for authored edits. Browser storage availability varies and an exported copy is a portable backup. After the app shell caches over HTTPS or localhost, you can reopen the library and export projects offline.
+A `.world` file is a compressed ZIP. It carries the manifest, foundation, planetary settings, edited rivers, paint, label positions, geology, authored studio data, and thumbnail. Derived rendering textures and the local checkpoint history stay outside the portable file. The archive worker checks structure, size, checksums, and format versions. An imported file gets a fresh local project ID after its foundation is validated. The current limits are 384 MiB per file and 640 MiB for the expanded archive. Creating a project from Azgaar limits the combined source files to 576 MiB, leaving room for authored edits. Browser storage availability varies and an exported copy is a portable backup. After the app shell caches over HTTPS or localhost, you can reopen the library and export projects offline.
 
 The archive uses [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) for offline ZIP compression and decompression, distributed with its [MIT license](src/vendor/fflate-LICENSE.txt).
 
 ## 0.1.77 — Generative Rules
 
-Open **Resources → Generative Rules** to adjust frequency, size and richness. Under **Advanced**, choose an individual resource and enable custom rules to override the world defaults. **Regeneration mode** lets you apply rules and keep your paint, reroll locations and keep your paint, or reroll locations and clear every painted stroke. Original Azgaar deposits are kept in every mode. **Regenerate resources** opens a confirmation before replacing generated fields or clearing paint. **Load previous rules** restores generation settings during the same atlas session. Applied rules and layout seeds save with the project and travel in its `.world` archive.
+Open **Resources → Filters → Generative Rules** to adjust frequency, size and richness. Under **Advanced**, choose an individual resource and enable custom rules to override the world defaults. **Regeneration mode** lets you apply rules and keep your paint, reroll locations and keep your paint, or reroll locations and clear every painted stroke. Original Azgaar deposits are kept in every mode. **Regenerate resources** opens a confirmation before replacing generated fields or clearing paint. **Load previous rules** restores generation settings during the same atlas session. Applied rules and layout seeds save with the project and travel in its `.world` archive.
 
 Fish potential blends the ocean depth input across neighboring cells into broad shelf gradients. Lake potential and shoreline masking continue to follow the imported geography.
 

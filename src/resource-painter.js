@@ -261,6 +261,11 @@ export class ResourcePainter {
   this.invalidate();
   return true;
  }
+ paintAt(resource, point, distance) {
+  this.strokes.push({resource,radius:brushRadius(distance),centers:[vector(point)],phase:Math.random()*2*Math.PI,breaks:[]});
+  this.save();
+  this.invalidate();
+ }
  undo() {
   if (!this.strokes.length || this.stroke) return;
   this.strokes.pop();

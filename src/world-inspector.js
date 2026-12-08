@@ -1,4 +1,4 @@
-import {WorldEntities} from './world-entities.js?v=0.1.78-r2';
+import {WorldEntities} from './world-entities.js?v=0.1.82';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
@@ -15,7 +15,7 @@ const make = (tag, text, className) => {
 };
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource}) {
+  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, articleContent}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -29,19 +29,22 @@ export class WorldInspector {
     this.resourceReport = resourceReport;
     this.importedGoods = importedGoods;
     this.onResource = onResource;
+    this.authored = authored;
+    this.articleContent = articleContent;
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.onFocus(this.selection);
     this.fold.onclick = () => this.setCollapsed(this.panel.dataset.collapsed !== 'true');
     $('entity-close').onclick = () => this.close(true);
-    this.tabs.forEach((button, index) => {
+    this.tabs.forEach(button => {
       button.onclick = () => this.openTab(button.dataset.tab);
       button.onkeydown = event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const count = this.tabs.length;
+        const visible = this.tabs.filter(tab=>!tab.hidden);
+        const count = visible.length;
         const step = event.key === 'ArrowLeft' ? -1 : 1;
-        const next = this.tabs[event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : (index + step + count) % count];
+        const next = visible[event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : (visible.indexOf(button) + step + count) % count];
         this.openTab(next.dataset.tab);
         next.focus();
       };
@@ -76,7 +79,7 @@ export class WorldInspector {
 
   setModel(model, geography) {
     this.close();
-    this.directory = new WorldEntities(model,geography);
+    this.directory = new WorldEntities(model,geography,this.authored);
   }
 
   setCollapsed(collapsed) {
@@ -91,6 +94,7 @@ export class WorldInspector {
     const key = this.directory.key(place);
     if (this.entry?.key === key) {
       this.setCollapsed(false);
+      if (tab !== this.entry.tab && tab !== 'overview') this.openTab(tab);
       return;
     }
     if (this.entry) {
@@ -157,26 +161,22 @@ export class WorldInspector {
     $('entity-name').textContent = this.directory.name(place);
     const color = record.source.color ?? this.directory.states.get(record.stateId)?.source.color;
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
-    $('entity-tabs').hidden = !state;
+    $('entity-tabs').setAttribute('aria-label',state?'Nation information':'Settlement information');
     for (const tab of this.tabs) {
+      tab.hidden = !state && !['overview','article'].includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
     }
     const activeTab = this.tabs.find(tab => tab.dataset.tab === this.entry.tab);
-    if (state) {
-      this.body.setAttribute('role','tabpanel');
-      this.body.setAttribute('aria-labelledby',activeTab.id);
-      this.body.tabIndex = 0;
-    } else {
-      this.body.removeAttribute('role');
-      this.body.setAttribute('aria-labelledby','entity-name');
-      this.body.removeAttribute('tabindex');
-    }
+    this.body.setAttribute('role','tabpanel');
+    this.body.setAttribute('aria-labelledby',activeTab.id);
+    this.body.tabIndex = 0;
     let content;
     if (this.entry.tab === 'settlements') content = this.settlementList(record);
     else if (this.entry.tab === 'geography') content = this.nationGeography(record);
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
+    else if (this.entry.tab === 'article') content = this.articleContent(this.directory.key(place),make('div',undefined,'studio-entity-lore'));
     else content = state ? this.nationOverview(place) : this.settlementOverview(place);
     this.body.replaceChildren(content);
   }
