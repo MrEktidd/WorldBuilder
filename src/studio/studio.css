@@ -418,7 +418,7 @@
 #world-import-status { min-height:1.6em; }
 #world-import-status:not(.studio-form-error) { color:#a9e9d9; }
 @media (max-width:380px) {
- #atlas-app .brand .logo { display:none; }
+ #atlas-app .brand > span:not(.logo) { display:none; }
  .world-import-option { grid-template-columns:1fr; }
  .world-import-option button { grid-column:1;grid-row:auto;justify-self:start; }
 }
