@@ -4,6 +4,7 @@ import {checkProjectLibrary} from './project-library-smoke.mjs';
 import {checkWorldInspector} from './world-inspector-smoke.mjs';
 import {checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
 import {checkStudio} from './studio-smoke.mjs';
+import {checkSourceImport} from './source-import-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
 const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -25,5 +26,6 @@ try{
  await checkStudio(browser,baseUrl);
  await checkWorldData(browser,baseUrl);
  await checkCellsGeoJSON(browser,baseUrl);
+ await checkSourceImport(browser,baseUrl);
  await checkOfflineWorldData(browser,process.env.WORLDBUILDER_OFFLINE_TEST_URL??baseUrl);
 }finally{await browser.close();}

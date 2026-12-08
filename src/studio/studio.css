@@ -401,3 +401,24 @@
 .settlement-form label:has([name=name],[name=notes],[name=article]),.settlement-form :is(.studio-actions,.studio-form-error,.quality-note,.settlement-location-action) { grid-column:1/-1; }
 .settlement-location-action { justify-self:start;margin:0 0 3px; }
 .settlement-form .studio-actions { position:sticky;bottom:0;padding:8px 0;background:#111923; }
+
+#import { border:1px solid var(--line); }
+#world-import-source { margin-bottom:5px;overflow-wrap:anywhere; }
+.world-import-options { display:grid;gap:8px;margin:14px 0 8px; }
+.world-import-option {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:start;
+ border:1px solid var(--line);border-radius:6px;padding:10px;
+}
+.world-import-option h3 { margin:0;font-size:13px; }
+.world-import-option p { grid-column:1;color:var(--muted);font-size:12px; }
+.world-import-option button {
+ grid-column:2;grid-row:1/3;align-self:center;
+ padding:6px 9px;border:1px solid #3d615e;border-radius:5px;color:var(--accent);
+}
+#world-import-status { min-height:1.6em; }
+#world-import-status:not(.studio-form-error) { color:#a9e9d9; }
+@media (max-width:380px) {
+ #atlas-app .brand .logo { display:none; }
+ .world-import-option { grid-template-columns:1fr; }
+ .world-import-option button { grid-column:1;grid-row:auto;justify-self:start; }
+}
