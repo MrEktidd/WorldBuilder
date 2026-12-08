@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.84"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.84"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.84"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.84-import"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="WorldBuilder project manager">
  <header class="project-header">
@@ -74,7 +74,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.84</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><input id="files" type="file" accept=".json,.geojson" hidden><button id="project-backup" type="button">Export .world</button></div></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.84</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Atlas</small></button><button class="rail-btn" type="button" data-workspace="library" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▤</span><small>Library</small></button><button class="rail-btn" type="button" data-workspace="data" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▦</span><small>World Data</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>History</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
 <aside class="sidebar studio-sidebar" id="sidebar" aria-label="Workspace panel">
  <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse workspace panel" aria-label="Collapse workspace panel">«</button></header>
@@ -116,7 +116,7 @@
    <button id="world-storage-refresh" type="button" class="studio-chip">Recalculate</button>
   </details>
   <label class="studio-opacity">Article opacity <output id="studio-opacity-value">94%</output><input id="studio-opacity" type="range" min="82" max="100" value="94"></label>
-  <div class="studio-actions"><button type="button" class="studio-tool" id="planet-open" title="Planet settings" aria-label="Planet settings" aria-expanded="false">Planet settings</button><button id="import" type="button" title="Import Rivers GeoJSON into this world">Import rivers</button></div>
+  <div class="studio-actions"><button type="button" class="studio-tool" id="planet-open" title="Planet settings" aria-label="Planet settings" aria-expanded="false">Planet settings</button><button id="import-settings" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import world data</button></div>
   <div class="section"><details class="environment-controls"><summary>Environment</summary><label class="toggle"><span>Terrain shadows</span><input id="shadows" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Ambient occlusion</span><input id="occlusion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Forest canopy</span><input id="vegetation" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Animated water</span><input id="waterMotion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Valley fog</span><input id="fog" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cliffs, dunes, salt flats and rapids</span><input id="landforms" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Planetary day and night</span><input id="celestial" type="checkbox"><span class="switch"></span></label><div id="sun-position" hidden><label class="effect-range" for="sun-longitude">Sun longitude <output id="sun-longitude-value">0°</output></label><input id="sun-longitude" type="range" min="-180" max="180" value="0"><label class="effect-range" for="sun-latitude">Sun latitude <output id="sun-latitude-value">15°</output></label><input id="sun-latitude" type="range" min="-80" max="80" value="15"></div></details></div><div class="section"><div class="section-title">RENDERING</div><label class="toggle"><span>Terrain diagnostics</span><input id="diagnostics-toggle" type="checkbox"><span class="switch"></span></label><label class="quality-control" for="quality"><span>Graphics quality</span><select id="quality"><option value="auto">Adaptive</option><option value="high">High</option><option value="performance">Performance</option></select></label><p class="quality-note">Adaptive reduces render resolution while moving and restores it when still.</p><label class="toggle"><span>Photographic materials</span><input type="checkbox" id="terrain-photos" checked><span class="switch"></span></label><p class="quality-note" id="terrain-material-status">Loads as you zoom in</p><details class="environment-controls forest-controls"><summary>Living landscapes</summary><label class="toggle"><span>3D forest meshes</span><input id="forest3d" type="checkbox" checked><span class="switch"></span></label><label class="quality-control"><span>Forest quality</span><select id="forest-quality"><option value="auto">Adaptive</option><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></label><label class="effect-range" for="forest-density">Visual density <output id="forest-density-value">100%</output></label><input id="forest-density" type="range" min="0" max="100" step="5" value="100"><label class="toggle"><span>Undergrowth and deadwood</span><input id="forestProps" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Foliage wind</span><input id="forestWind" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Leaf translucency</span><input id="forestTranslucency" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Vegetation shadows</span><input id="forestShadows" type="checkbox" checked><span class="switch"></span></label></details><div class="orbit-background-controls"><label class="toggle"><span>Orbital background</span><input id="orbit-background-toggle" type="checkbox" checked><span class="switch"></span></label><div class="river-buttons"><button id="orbit-background-choose">Choose image</button><button id="orbit-background-reset">Reset</button></div><input id="orbit-background-file" type="file" accept="image/webp,image/png,image/jpeg,image/avif" hidden><p class="quality-note" id="orbit-background-status">Procedural stars</p></div></div>
  </section>
  <div id="studio-sidebar-resize" role="separator" aria-label="Resize workspace panel" aria-orientation="vertical" aria-valuemin="220" aria-valuemax="420" aria-valuenow="274" tabindex="0"></div>
@@ -225,6 +225,29 @@
  </div>
 </section>
 <button type="button" id="studio-resume" hidden></button>
+<dialog id="world-import-dialog" class="studio-dialog" aria-labelledby="world-import-title">
+ <header><h2 id="world-import-title">Import world data</h2><form method="dialog"><button type="submit" aria-label="Close import panel">×</button></form></header>
+ <p id="world-import-source"></p>
+ <p class="muted">Geography imports open an updated copy with your saved edits. The original world keeps its source and checkpoints.</p>
+ <div class="world-import-options">
+  <section class="world-import-option">
+   <h3>Azgaar Full JSON</h3><p>Import or refresh terrain, cells, and named civilizations.</p>
+   <button type="button" data-world-import="import-full-file">Choose Full JSON</button>
+   <input id="import-full-file" type="file" accept=".json" hidden>
+  </section>
+  <section class="world-import-option">
+   <h3>Cells GeoJSON</h3><p>Import or refresh geography from cell polygons. Links to imported civilizations may become unavailable.</p>
+   <button type="button" data-world-import="import-cells-file">Choose Cells GeoJSON</button>
+   <input id="import-cells-file" type="file" accept=".geojson,.json" hidden>
+  </section>
+  <section class="world-import-option">
+   <h3>Rivers GeoJSON</h3><p>Update river guides in this world. Replacing edited rivers requires confirmation.</p>
+   <button type="button" data-world-import="files">Choose Rivers GeoJSON</button>
+   <input id="files" type="file" accept=".geojson,.json" hidden>
+  </section>
+ </div>
+ <p id="world-import-status" role="status"></p>
+</dialog>
 <dialog id="studio-dialog" class="studio-dialog" aria-labelledby="studio-dialog-title"><header><h2 id="studio-dialog-title"></h2><form method="dialog"><button type="submit" aria-label="Close dialog">×</button></form></header><div id="studio-dialog-body"></div></dialog>
 <footer><span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="importmap">
 {
@@ -249,12 +272,12 @@
     "./src/politics-model.js": "./src/politics-model.js?v=0.1.84",
     "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.1.84",
     "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.1.84",
-    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.1.84",
+    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.1.84-import",
     "./src/studio/article-editor.js": "./src/studio/article-editor.js?v=0.1.84",
     "./src/studio/dialog.js": "./src/studio/dialog.js?v=0.1.84",
     "./src/studio/model.js": "./src/studio/model.js?v=0.1.84",
     "./src/studio/storage.js": "./src/studio/storage.js?v=0.1.84",
-    "./src/studio/studio.js": "./src/studio/studio.js?v=0.1.84",
+    "./src/studio/studio.js": "./src/studio/studio.js?v=0.1.84-import",
     "./src/world-entities.js": "./src/world-entities.js?v=0.1.84",
     "./src/world-inspector.js": "./src/world-inspector.js?v=0.1.84",
     "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.84",
@@ -276,4 +299,4 @@
     "./src/weather-map.js": "./src/weather-map.js?v=0.1.69"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.84"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.1.84-import"></script></body></html>

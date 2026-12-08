@@ -7,6 +7,8 @@ Serve the repository root with any static HTTP server, e.g. `python -m http.serv
 
 The project launcher opens first. **Create from Azgaar** accepts Full JSON and optional Rivers GeoJSON. Cells GeoJSON also works as a source. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
 
+In an open world, choose **Import** beside Save to update its sources. Full JSON and Cells GeoJSON open an updated copy with your saved edits and any retained river source. The original project keeps its geography and checkpoints. Rivers GeoJSON updates the open world's guides.
+
 ## Worldbuilding studio
 
 The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity.

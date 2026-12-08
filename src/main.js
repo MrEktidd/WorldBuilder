@@ -1,5 +1,5 @@
 import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.84';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.84';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.84-import';
 import {ProjectLauncher} from './projects/project-launcher.js';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -19,21 +19,21 @@ import {stateAt} from './politics-model.js?v=0.1.84';
 import {WorldInspector} from './world-inspector.js?v=0.1.84';
 import {CellInspector} from './world/cell-inspector.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {Studio} from './studio/studio.js?v=0.1.84';
+import {Studio} from './studio/studio.js?v=0.1.84-import';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.84';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('studio-add-settlement')){
+if(!document.getElementById('world-import-dialog')){
  const current=new URL(location.href);
- if(!current.searchParams.has('release')){
-  current.searchParams.set('release','0.1.84');
+ if(current.searchParams.get('release')!=='0.1.84-import'){
+  current.searchParams.set('release','0.1.84-import');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
 }
 
 const workspaceLayers=['clouds','atmosphere','sunlight','grid','rivers','politics-borders','politics-labels','politics-colors','cell-boundaries'];
-const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,sourceSurface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
+const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
 let labelDrag = null, mapRight = null;
 let atlasActive = false, openingAtlas = false;
@@ -281,7 +281,7 @@ function installSurface(source,fields,riverOnly=false){
   renderer.updateRiverLayer(active,fields.riverAtlas,fields.poolAtlas);
   terrain?.updateRiverLayer(active);
  }else renderer.setSurface(active,fields);
- sourceSurface=source;surface=active;
+ surface=active;
  $('river-count').textContent=active.rivers?active.rivers.toLocaleString():'Not loaded';
  const notes=[...active.notes];
  if(!active.cellData)notes.push('Source cell inspection and cell-based map themes require Full JSON or Cells GeoJSON.');
@@ -945,27 +945,76 @@ $('terrain-photos').onchange=e=>{
  dirty=true;
 };
 
-$('import').onclick=()=>$('files').click();
-$('files').onchange=async event=>{
- const file=event.target.files[0];
- event.target.value='';
- if(!file||!projects.active||openingAtlas)return;
- if(file.size>384*1024*1024){toast('Choose a Rivers GeoJSON file smaller than 384 MB.');return;}
- if(sourceSurface?.riverEdited&&!confirm('Replace the current river edits with these guides?'))return;
- openingAtlas=true;
- $('projects-back').disabled=true;$('import').disabled=true;$('edit-rivers').disabled=true;
+const importDialog=$('world-import-dialog');
+const importStatus=$('world-import-status');
+let importing=false;
+function openImport(){
+ const {active}=projects;
+ if(!active||openingAtlas||editor.active||importDialog.open)return;
+ const {foundation,edits}=active;
+ const [geography,rivers]=foundation.files??[];
+ const source=geography?'Current geography · '+geography.name:'Current geography · '+active.surface.source;
+ const guides=edits.rivers!==null?' · River edits active':rivers?' · Rivers guide · '+rivers.name:'';
+ $('world-import-source').textContent=source+guides;
+ importStatus.textContent='';
+ importStatus.classList.remove('studio-form-error');
+ importDialog.showModal();
+}
+$('import').onclick=$('import-settings').onclick=openImport;
+importDialog.addEventListener('cancel',event=>{if(importing)event.preventDefault();});
+for(const button of importDialog.querySelectorAll('[data-world-import]')){
+ button.onclick=()=>$(button.dataset.worldImport).click();
+}
+for(const [id,kind] of [['import-full-file','full'],['import-cells-file','cells'],['files','rivers']]){
+ $(id).onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(file)updateWorldSource(file,kind);
+ };
+}
+async function updateWorldSource(file,kind){
+ const {active}=projects;
+ if(!active||openingAtlas||editor.active)return;
+ const rivers=kind==='rivers';
+ if(rivers&&active.edits.rivers!==null&&!confirm('Replace the current river edits with these guides?'))return;
+ importing=openingAtlas=true;
+ for(const button of importDialog.querySelectorAll('button'))button.disabled=true;
+ $('projects-back').disabled=$('import').disabled=$('edit-rivers').disabled=true;
  $('loading').hidden=false;
- $('loading-detail').textContent='Reading river guides…';
- renderer.resourceView.stopPainting();cancelLabelDrag();suspendTerrain();zoomTarget=null;
+ importStatus.classList.remove('studio-form-error');
+ const progress=message=>{importStatus.textContent=$('loading-detail').textContent=message;};
+ progress(rivers?'Reading river guides…':'Reading world geography…');
  try {
-  const guides=await importRiverGuides(file,message=>{$('loading-detail').textContent=message;});
-  await installRiverEdits(guides);
- }catch(error){toast(error.message);}
- finally{
-  openingAtlas=false;$('loading').hidden=true;
-  $('projects-back').disabled=false;$('import').disabled=false;$('edit-rivers').disabled=false;
+  await projects.flush();
+  if(rivers){
+   if(file.size>384*1024*1024)throw Error('Choose a Rivers GeoJSON file up to 384 MiB.');
+   const guides=await importRiverGuides(file,progress);
+   renderer.resourceView.stopPainting();cancelLabelDrag();suspendTerrain();zoomTarget=null;
+   await installRiverEdits(guides);
+   await projects.flush();
+  }else{
+   const record=await workspace.copyWithGeography(active,file,kind,progress);
+   studio.saveLayout(record.project.id);
+   studio.unmount();
+   await mountProject(record);
+  }
+  if(importDialog.open){
+   importDialog.close();
+   requestAnimationFrame(()=>$('import').focus());
+  }
+  toast(rivers?'River guides updated.':'Opened the updated source copy.');
+ }catch(error){
+  if(importDialog.open){
+   importStatus.classList.add('studio-form-error');
+   importStatus.textContent=error.message;
+  }else toast(error.message);
+ }finally{
+  importing=openingAtlas=false;
+  for(const button of importDialog.querySelectorAll('button'))button.disabled=false;
+  $('loading').hidden=true;
+  $('projects-back').disabled=$('import').disabled=$('edit-rivers').disabled=false;
  }
-};
+}
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;editor?.draw();}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
 let last=0,weatherTime=0,riverTime=0;
@@ -1076,6 +1125,7 @@ function initializeRenderer(){
 
 async function mountProject(record){
  openingAtlas=true;
+ cancelAnimationFrame(frameRequest);
  renderer?.resourceView.clearWorld();
  launcher.hide();
  $('loading').hidden=false;
@@ -1169,7 +1219,7 @@ $('projects-back').onclick=async()=>{
    renderer.setSurface(blank,fields);
    terrain?.setSurface(blank,fields);
   }
-  surface=sourceSurface=latestFields=null;
+  surface=latestFields=null;
   await launcher.show();
  }catch(error){toast(error.message);}
  finally{$('projects-back').disabled=false;}

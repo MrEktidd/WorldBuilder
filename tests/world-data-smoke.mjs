@@ -247,7 +247,7 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
   const missing=await page.evaluate(async()=>{
-   const key=(await caches.keys()).find(name=>name.endsWith('0.1.84'));
+   const key=(await caches.keys()).find(name=>name.endsWith('0.1.84-import'));
    if(!key)return ['release cache'];
    const cache=await caches.open(key);
    const required=['src/world/cell-data.js','src/world/thematic-worker.js',
@@ -300,10 +300,13 @@ export async function checkCellsGeoJSON(browser,baseUrl){
   assert.match(inspector,/CultureUnresolved · 12/);
   const river={type:'Feature',geometry:{type:'LineString',coordinates:[[-32,11],[-31.5,10.8]]},
    properties:{id:31,name:'Offshore guide'}};
+  await page.getByRole('button',{name:'Import',exact:true}).click();
+  await page.getByRole('dialog',{name:'Import world data'}).getByRole('button',{name:'Choose Rivers GeoJSON'}).waitFor();
   await page.locator('#files').setInputFiles({name:'optional-rivers.geojson',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify({type:'FeatureCollection',features:[river]}))});
   await page.waitForFunction(()=>document.querySelector('#river-count').textContent==='1'&&
    !document.querySelector('#projects-back').disabled,null,{timeout:60000});
+  await page.getByRole('dialog',{name:'Import world data'}).waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('PASS: standalone Cells GeoJSON, combined population density, unresolved civilization IDs and Rivers GeoJSON.');
  }finally{await page.close();}

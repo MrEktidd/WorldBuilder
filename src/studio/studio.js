@@ -97,7 +97,7 @@ export class Studio {
   this.settlementEditor.cancel();
  }
 
- layoutKey(){return 'worldbuilder.studio.layout.'+this.world.project.id;}
+ layoutKey(id=this.world.project.id){return 'worldbuilder.studio.layout.'+id;}
 
  remember() {
   if(!this.world)return;
@@ -105,12 +105,12 @@ export class Studio {
   this.layoutTimer=setTimeout(()=>this.saveLayout(),300);
  }
 
- saveLayout() {
+ saveLayout(id) {
   if(!this.world)return;
   const {section,opacity,width}=this.layout;
   const editor=this.editor;
   try{
-   localStorage.setItem(this.layoutKey(),JSON.stringify({
+   localStorage.setItem(this.layoutKey(id),JSON.stringify({
     section,opacity,width,expanded:this.layout.expanded(),presentation:editor.root.dataset.mode,
     tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
     expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,camera:this.api.camera()

@@ -61,6 +61,32 @@ export class ProjectWorkspace {
   store.cacheSurface(foundation.id,surface).catch(()=>{});
   await this.mount(record);
  }
+ async copyWithGeography(previous,file,kind,progress){
+  const files=[file,...(previous.foundation.files?.slice(1)??[])];
+  validateSourceFiles(files);
+  const {surface,sourceFiles}=await importGeography(files,progress);
+  validateRaster(surface);
+  const foundation=sourceFoundation(sourceFiles,surface);
+  const full=kind==='full';
+  if(foundation.provider!==(full?'azgaar':'cells-geojson'))
+   throw Error(full?'Choose an Azgaar Full JSON export.':'Choose a Cells GeoJSON export.');
+  const current=previous.surface.planet, incoming=surface.planet;
+  if(full&&current?.id&&current.id!==incoming?.id&&
+   (!current.seed||current.seed!==incoming?.seed||previous.surface.name!==surface.name))
+   throw Error('This Full JSON appears to belong to a different world. Use Worlds to import it as a separate project.');
+  const {edits}=previous;
+  const suffix=' (source copy)';
+  const previousName=previous.project.name;
+  const name=previousName.endsWith(suffix)?previousName:previousName.slice(0,100-suffix.length)+suffix;
+  const project=newProject({surface,foundation,name,
+   description:previous.project.description});
+  project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
+  const record={project,foundation,edits,surface};
+  progress('Saving the updated copy…');
+  await store.createProject(record);
+  store.cacheSurface(foundation.id,surface).catch(()=>{});
+  return record;
+ }
  async demo(){
   const surface={...await loadPreview(),planet:DAMIA_PLANET};
   const foundation=rasterFoundation(surface,'damia-overview');
