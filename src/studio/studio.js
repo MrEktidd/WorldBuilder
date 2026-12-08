@@ -1,14 +1,15 @@
 import {BIOMES} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
-import {toGeographic} from '../river-model.js';
 import {articleImage} from './storage.js';
 import {ArticleLibrary} from './library.js';
 import {ArticleEditor} from './article-editor.js';
 import {StudioDialog,$,button,entryButton,node} from './dialog.js';
 import {RadialMenu} from './radial.js';
 import {MapOverlay,regionCenter} from './map-overlay.js';
+import {WorldDatabase} from './world-database.js';
+import {SettlementEditor} from './settlement-editor.js';
 import {WorkspaceLayout} from './workspace-layout.js';
-import {ARTICLE_ICONS,emptyStudio,ENTITY_NAMES,findEntries,MAX_REGION_POINTS,relatedArticles,validateArticle,validateStudio} from './model.js';
+import {ARTICLE_ICONS,emptyStudio,ENTITY_NAMES,MAX_REGION_POINTS,relatedArticles,validateArticle,validateStudio} from './model.js';
 
 const uuid=()=>crypto.randomUUID();
 const count=value=>Math.round(value).toLocaleString();
@@ -18,7 +19,6 @@ const field=(label,name,value='',max=120)=>({label,name,value,max});
 const populationField=value=>({label:'Population',name:'population',type:'number',value:value??''});
 const required=property=>({...property,required:true});
 const articleTitle=article=>article?.title??'Untitled article';
-const matches=(text,term)=>text.toLocaleLowerCase().includes(term);
 const cleanName=value=>{if(!value)throw Error('Enter a name.');return value;};
 const visibleLimit=100;
 
@@ -41,8 +41,9 @@ export class Studio {
   this.library=new ArticleLibrary(this);
   $('studio-new-entity').onclick=()=>this.entityForm();
   $('studio-new-event').onclick=()=>this.eventForm();
-  $('studio-data-filter').oninput=()=>this.renderDirectory();
-  $('studio-data-kind').onchange=()=>this.renderDirectory();
+  this.database=new WorldDatabase(this);
+  for(const action of ['undo','redo'])$('studio-data-'+action).onclick=()=>this.replay(action==='redo');
+  this.settlementEditor=new SettlementEditor(this);
   $('studio-markers').onchange=()=>{this.api.redraw();this.remember();};
   for(const [key,name] of Object.entries(ENTITY_NAMES))$('studio-data-kind').add(new Option(name,key));
   for(const control of document.querySelectorAll('[data-search]'))control.onclick=()=>this.search();
@@ -65,6 +66,7 @@ export class Studio {
   this.activePlace=null;
 
   $('studio-library-filter').value=$('studio-data-filter').value=$('studio-data-kind').value='';
+  this.database.reset();
   let layout={};
   try{layout=JSON.parse(localStorage.getItem(this.layoutKey())??'{}')??{};}catch{}
   this.layout.mount(layout);
@@ -92,6 +94,7 @@ export class Studio {
   $('studio-resume').hidden=true;
   this.layout.popover();
   this.cancelRegion();
+  this.settlementEditor.cancel();
  }
 
  layoutKey(){return 'worldbuilder.studio.layout.'+this.world.project.id;}
@@ -117,7 +120,7 @@ export class Studio {
 
  article(id){return this.library.byId.get(id);}
  entry(id){return this.byId.get(id)??this.articlePins.get(id);}
- override(id){return this.overrides?.get(id);}
+ override(id){return this.api.sources().directory.override(id);}
 
  change(patch,{group,editing=false,article}={}) {
   const next={...this.data,...patch};
@@ -145,16 +148,17 @@ export class Studio {
   if(editing==='content'&&article)this.library.updateContent(data.articles,article);
   else this.library.index(data.articles);
   this.api.save(data);
+  this.api.sources().directory.data=data;
   if((old.articles!==data.articles&&editing!=='content')||old.places!==data.places){
    this.updateArticlePins();
    this.api.redraw();
   }
-  if(old.places!==data.places||old.entities!==data.entities||old.overrides!==data.overrides){
+  if(old.places!==data.places||old.entities!==data.entities||old.overrides!==data.overrides||old.settlements!==data.settlements){
    this.reindex();
-   if(old.overrides!==data.overrides)this.api.namesChanged();
+   if(old.overrides!==data.overrides||old.settlements!==data.settlements)this.api.namesChanged();
    this.api.redraw();
   }
-  this.refresh(editing);
+  this.refresh(editing,old.articles===data.articles);
  }
 
  replay(redo=false) {
@@ -165,15 +169,20 @@ export class Studio {
   this.apply(from.pop());
  }
 
- refresh(editing=false) {
-  $('studio-undo').disabled=!this.history.length;
-  $('studio-redo').disabled=!this.future.length;
+ refresh(editing=false,referencesOnly=false) {
+  for(const prefix of ['studio-','studio-data-']){
+   $(prefix+'undo').disabled=!this.history.length;
+   $(prefix+'redo').disabled=!this.future.length;
+  }
   if(editing==='content')return;
   this.renderLibrary();
   const {editor}=this;
   editor.renderTabs();
   if(editor.active&&!editor.current)editor.close();
-  else if(editor.current&&!editing)editor.render();
+  else if(editor.current&&!editing){
+   if(referencesOnly)editor.refreshReferences();
+   else editor.render();
+  }
   if(editing)return;
   this.renderDirectory();
   this.renderPlaces();
@@ -191,37 +200,11 @@ export class Studio {
 
  reindex() {
   if(!this.world)return;
-  this.overrides=new Map(this.data.overrides.map(record=>[record.id,record]));
   const {surface,directory,goods}=this.api.sources();
-  const make=(type,id,name,position=null,record=null,kind=ENTITY_NAMES[type])=>{
-   const key=type+':'+id, override=this.override(key);
-   return {id:key,type,name:override?.name??name,kind,position,record,search:[name,override?.notes].filter(Boolean).join(' ')};
-  };
-  const imported=[];
-  for(const [type,records] of [['state',directory.states],['burg',directory.burgs]]){
-   for(const record of records.values())imported.push(make(type,record.id,directory.name({type,record}),record.position,record));
-  }
-  for(const [type,list] of [['culture',surface.politics?.cultures],['religion',surface.politics?.religions]]){
-   for(const [id,name] of Object.entries(list??{}))if(name)imported.push(make(type,id,name));
-  }
-  for(const river of surface.riverModel??[]){
-   imported.push(make('river',river.id,river.name,toGeographic(river.nodes[Math.floor(river.nodes.length/2)]),river));
-  }
-  const places=this.data.places.map(place=>make(place.type,place.id,place.name,place.position,place));
-  const entities=this.data.entities.map(entity=>make('custom',entity.id,entity.name,entity.position,entity,entity.kind||'Entity'));
-  const resources=RESOURCES.map(resource=>make('resource',resource.id,resource.name,null,resource));
-  const firstDeposit=new Map();
-  for(const deposit of surface.goods?.deposits??[]){
-   const id=String(deposit.goodId);
-   if(!firstDeposit.has(id))firstDeposit.set(id,deposit.position);
-  }
-  const deposits=Array.from(goods?.values()??[],good=>{
-   const entry=make('good',good.id,good.name,firstDeposit.get(good.id),good);
-   entry.search+=' deposit';
-   return entry;
-  });
-  this.entries=[...places,...imported,...entities,...resources,...deposits];
-  this.byId=new Map(this.entries.map(entry=>[entry.id,entry]));
+  directory.update(surface,this.data,goods);
+  this.byId=directory.entries;
+  this.entries=[...this.byId.values()];
+  $('studio-removed-settlements').hidden=!directory.removed.size;
  }
 
  updateArticlePins() {
@@ -263,10 +246,7 @@ export class Studio {
  }
 
  renderDirectory() {
-  const type=$('studio-data-kind').value;
-  const source=type?this.entries.filter(entry=>entry.type===type):this.entries;
-  const entries=findEntries(source,$('studio-data-filter').value,visibleLimit+1);
-  this.list($('studio-data'),entries,entry=>this.openEntity(entry),'No matching entities.');
+  this.database.render();
  }
 
  list(container,entries,open,empty) {
@@ -321,12 +301,18 @@ export class Studio {
 
  entityForm(id) {
   const entry=this.entry(id);
+  if(entry?.type==='burg'){this.settlementEditor.open(id);return;}
   const previous=this.override(id)??newOverride(id??'custom:'+uuid());
   const entity=entry?.type==='custom'?entry.record:null;
   const fields=[required(field('Name','name',entry?.name)),populationField(previous.population??this.population(entry)),
    {...field('Notes','notes',previous.notes,5000),type:'textarea'}];
+  if(entry?.type==='state'){
+   fields.push({label:'Population basis when left blank',name:'populationMode',value:previous.populationMode??'imported',
+    choices:[['imported','Imported total'],['calculated','Imported rural + current settlements']]});
+   if(previous.populationMode==='calculated'&&previous.population===null)fields[1].value='';
+  }
   if(!entry||entity)fields.splice(1,0,field('Type','kind',entity?.kind,70));
-  this.dialog.form(entry?'Edit '+entry.kind.toLowerCase():'New entity',fields,({name,kind,population,notes})=>{
+  this.dialog.form(entry?'Edit '+entry.kind.toLowerCase():'New entity',fields,({name,kind,population,notes,populationMode})=>{
    cleanName(name);
    const patch={};
    if(!entry||entity){
@@ -336,7 +322,9 @@ export class Studio {
    const sourcePopulation=this.population(entry,true);
    const edited=population===''?null:Number(population);
    patch.overrides=setRow(this.data.overrides,previous.id,{
-    ...previous,name:entry&&!entity?name:null,population:edited===sourcePopulation?null:edited,notes
+    ...previous,name:entry&&!entity?name:null,
+    population:previous.population==null&&edited===sourcePopulation?null:edited,notes,
+    ...(populationMode?{populationMode}:{})
    });
    this.change(patch);
   },entry?'Save':'Create entity',entity?{
@@ -367,6 +355,7 @@ export class Studio {
    if(event.notes)row.append(node('p','',event.notes));
    const article=this.article(event.article);
    if(article)row.append(button(article.title,()=>this.editor.open(article.id),'studio-chip'));
+   else if(event.article)row.append(node('span','studio-missing','Linked article unavailable'));
    list.append(row);
   }
   if(!events.length)list.append(node('p','studio-empty','No events in this world yet.'));
@@ -376,11 +365,10 @@ export class Studio {
 
  population(entry,source=false) {
   if(!entry)return null;
-  const authored=this.override(entry.id)?.population;
-  if(!source&&authored!=null)return authored;
   const directory=this.api.sources().directory;
   const place=directory.get(entry.id);
-  return place?directory.population(place,true):null;
+  if(place)return directory.population(place,source);
+  return source?null:this.override(entry.id)?.population??null;
  }
 
  openEntity(entry,focus=false) {
@@ -407,20 +395,26 @@ export class Studio {
   this.dialog.show(entry.name,body);
  }
 
+ openEntityArticle(entry) {
+  const main=this.data.articles.find(article=>article.entity===entry.id);
+  if(main)this.editor.open(main.id);
+  else this.articleForm(null,{title:entry.name,entity:entry.id,position:entry.type==='burg'?null:entry.position});
+ }
+
  entityLore(key,container,inDialog=false) {
   const entry=this.entry(key);
   if(!entry)return container;
   const dismiss=()=>{if(inDialog)this.dialog.dialog.close();};
   const override=this.override(key);
-  if(override?.notes)container.append(node('p','studio-entity-notes',override.notes));
+  const notes=entry.type==='burg'?entry.record.notes:override?.notes;
+  if(notes)container.append(node('p','studio-entity-notes',notes));
   const actions=node('div','studio-actions');
   const main=this.data.articles.find(article=>article.entity===key);
   actions.append(button(main?'Open article':'Create linked article',()=>{
    dismiss();
-   if(main)this.editor.open(main.id);
-   else this.articleForm(null,{title:entry.name,entity:key,position:entry.position});
+   this.openEntityArticle(entry);
   },'primary'));
-  actions.append(button('Edit '+entry.kind.toLowerCase(),()=>{
+  if(entry.type!=='burg'||inDialog)actions.append(button('Edit '+entry.kind.toLowerCase(),()=>{
    dismiss();
    if(entry.type==='marker'||entry.type==='region')this.placeForm(entry.type,entry.position,entry.record.points,entry.record);
    else this.entityForm(key);
@@ -446,14 +440,14 @@ export class Studio {
    group.append(node('h3','','Related entities'));
    for(const id of override.related){
     const related=this.entry(id);
-    if(!related)continue;
     const row=node('div','studio-relation');
-    row.append(button(related.name,()=>{dismiss();this.openEntity(related);},'studio-chip'));
+    if(related)row.append(button(related.name,()=>{dismiss();this.openEntity(related);},'studio-chip'));
+    else row.append(node('span','studio-missing','Unresolved entity · '+id));
     const remove=button('×',()=>{
      this.change({overrides:setRow(this.data.overrides,key,{...override,related:override.related.filter(ref=>ref!==id)})});
      if(inDialog)this.openEntity(this.entry(key));
     },'studio-icon');
-    remove.setAttribute('aria-label','Remove link to '+related.name);
+    remove.setAttribute('aria-label','Remove link to '+(related?.name??id));
     row.append(remove);
     group.append(row);
    }
@@ -537,9 +531,11 @@ export class Studio {
    return {name:group,glyph:'resource',children};
   });
   const placeActions=[
+   {name:'Create settlement',glyph:'plus',run:()=>{if(this.api.startPlacement())this.settlementEditor.open(null,position);}},
    {name:'Add location',glyph:'place',run:()=>this.placeForm('marker',position)},
    {name:'Draw region',glyph:'region',run:()=>this.beginRegion(position)}
   ];
+  if(target?.type==='burg')placeActions.push({name:'Edit settlement',glyph:'inspect',run:()=>this.settlementEditor.open(target.id)});
   if(target?.type==='marker'||target?.type==='region'){
    placeActions.push({name:'Edit '+target.kind.toLowerCase(),glyph:'inspect',run:()=>this.placeForm(target.type,target.position,target.record.points,target.record)});
   }
@@ -552,6 +548,7 @@ export class Studio {
     const selected=target?.type==='article'?this.entry(entity):target;
     if(selected)this.openEntity(selected);else this.api.inspect(position);
    }},
+   {name:'Inspect cell',glyph:'inspect',run:()=>this.api.inspect(position)},
    {name:'Center here',glyph:'focus',run:()=>this.focusLocation(position)}
   ],origin);
  }
@@ -570,6 +567,7 @@ export class Studio {
 
  beginRegion(position) {
   if(!this.api.startRegion())return;
+  this.settlementEditor.cancel();
   this.draft=position?[position]:[];
   $('studio-markers').checked=true;
   $('globe').focus({preventScroll:true});
@@ -615,14 +613,15 @@ export class Studio {
  keydown(event) {
   if(!this.world||event.defaultPrevented)return;
   if(event.key==='Escape'&&!this.dialog.dialog.open&&this.radial.root.hidden){
-   if(this.draft){event.preventDefault();this.cancelRegion();}
+   if(this.settlementEditor.pick){event.preventDefault();this.settlementEditor.cancel(true);}
+   else if(this.draft){event.preventDefault();this.cancelRegion();}
    else if(this.layout.menu){event.preventDefault();this.layout.popover();}
    return;
   }
   if(!(event.ctrlKey||event.metaKey)||document.querySelector('dialog[open]'))return;
   const key=event.key.toLowerCase();
   if(key==='k'){event.preventDefault();this.radial.close(false);this.search();}
-  const editing=event.target.closest?.('input, textarea, [contenteditable]');
+  const editing=event.target.closest?.('input, textarea, [contenteditable],select,.studio-article[data-editing=true]');
   if(!editing&&(key==='z'||key==='y')){
    event.preventDefault();
    if(this.draft&&key==='z'&&!event.shiftKey){this.draft.pop();this.regionStatus();}

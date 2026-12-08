@@ -1,8 +1,8 @@
-import {OFFLINE_FILES} from './offline-files.js';
+import {OFFLINE_FILES} from './offline-files.js?v=0.1.84';
 
 const scope=self.registration.scope;
 const PREFIX='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
-const CACHE=PREFIX+'0.1.83';
+const CACHE=PREFIX+'0.1.84';
 
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -31,6 +31,11 @@ self.addEventListener('fetch',event=>{
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
   const key=navigation?new URL('./index.html',scope).href:request;
+  const shell=navigation||path.startsWith('src/');
+  if(shell){
+   const installed=await cache.match(key,{ignoreSearch:true});
+   if(installed)return installed;
+  }
   try{
    const response=await fetch(request);
    // Keep the installed shell intact while a newer release is arriving.

@@ -1,0 +1,124 @@
+import {DENSITY_STOPS,THEMATIC_FIELDS,UNKNOWN_COLOR,UNASSIGNED_COLOR,thematicColor} from './thematic-data.js';
+
+const $=id=>document.getElementById(id);
+const names={state:'Political',culture:'Cultures',religion:'Religions',population:'Population density'};
+export class ThematicMap {
+ constructor(onChange,open){
+  this.onChange=onChange;
+  this.open=open;
+  this.mode=0;
+  this.request=0;
+  this.select=$('thematic-selection');
+  this.select.onchange=()=>this.switch(this.mode,this.directory,this.radius);
+  $('thematic-open').onclick=()=>this.open(this.kind+':'+this.select.value);
+ }
+
+ reset(cells,politics){
+  this.worker?.terminate();
+  this.worker=null;
+  this.cells=cells;
+  this.politics=politics;
+  this.key=null;
+  this.image=null;
+  this.selectionKind=null;
+  this.values=new Map();
+  this.request++;
+  for(const option of $('atlas-thematic-mode').options){
+   const kind=THEMATIC_FIELDS[option.value];
+   if(kind)option.disabled=!this.supported(kind);
+  }
+ }
+
+ get texture(){return this.key?.startsWith(this.kind+'/')?this.image:null;}
+
+ supported(kind) {
+  return Boolean(kind==='state'&&this.politics?.ownership.length||
+   this.cells?.columns[kind]&&(kind!=='population'||this.cells.populationScale!==null));
+ }
+
+ switch(mode,directory,radius){
+  this.mode=mode;
+  this.directory=directory;
+  this.radius=radius;
+  this.kind=THEMATIC_FIELDS[mode];
+  $('thematic-legend').hidden=!this.kind;
+  if(!this.kind)return;
+  const {kind,cells}=this, supported=this.supported(kind);
+  $('thematic-title').textContent=names[kind];
+  $('thematic-status').textContent=supported?'':'This world has no source data for this view.';
+  const rasterPolitics=kind==='state'&&!cells?.columns.state&&supported;
+  const field=kind!=='population'&&supported&&!rasterPolitics;
+  this.select.hidden=!field;
+  if(field){
+   if(!this.values.has(kind)){
+    const weights=new Map();
+    for(const [index,value] of cells.columns[kind].entries()){
+     const area=cells.areas[index];
+     if(value>0&&cells.kinds[index]!==0&&cells.kinds[index]!==2)weights.set(value,(weights.get(value)??0)+(area>0?area:0));
+    }
+    this.values.set(kind,[...weights.keys()].sort((a,b)=>weights.get(b)-weights.get(a)||a-b));
+   }
+   const previous=this.selectionKind===kind?this.select.value:'';
+   const options=this.values.get(kind).map(id=>[id,directory.entry(kind+':'+id)?.name??'Unresolved · '+id]);
+   options.sort((a,b)=>a[1].localeCompare(b[1]));
+   this.select.replaceChildren(new Option('All '+names[kind].toLowerCase(),''),...options.map(([id,name])=>new Option(name,id)));
+   this.select.value=previous;
+  }
+  this.selectionKind=kind;
+  const selected=field&&this.select.value!==''?Number(this.select.value):null;
+  const colors=Object.fromEntries([...directory.entries.values()].filter(entry=>entry.type===kind)
+   .map(entry=>[entry.record.id??entry.record.i,entry.record.source?.color??entry.record.color]));
+  const key=[kind,selected,kind==='population'?radius:''].join('/');
+  $('thematic-open').hidden=!field||!selected||!directory.entry(kind+':'+selected);
+  this.renderLegend(kind,selected,colors,field);
+  if(rasterPolitics)$('thematic-note').textContent='Imported territory · atlas raster';
+  if(!supported||rasterPolitics||key===this.key)return;
+  this.key=key;
+  this.image=null;
+  $('thematic-status').textContent='Preparing map…';
+  if(!this.worker){
+   this.worker=new Worker(new URL('./thematic-worker.js',import.meta.url),{type:'module'});
+   this.worker.postMessage({cells});
+   this.worker.onmessage=({data})=>{
+    if(data.request!==this.request)return;
+    if(data.error){this.failed();return;}
+    this.image=data;
+    $('thematic-status').textContent='';
+    this.onChange();
+   };
+   this.worker.onerror=()=>this.failed();
+  }
+  this.worker.postMessage({request:++this.request,settings:{kind,radius,selected,colors}});
+  this.onChange();
+ }
+
+ failed(){
+  this.key=null;
+  this.worker?.terminate();
+  this.worker=null;
+  $('thematic-status').textContent='This thematic view could not be prepared.';
+  this.onChange();
+ }
+
+ renderLegend(kind,selected,colors,field){
+  const legend=$('thematic-keys');
+  legend.replaceChildren();
+  const swatch=(label,color)=>{
+   const item=document.createElement('span'),square=document.createElement('i');
+   square.style.backgroundColor=color;
+   item.append(square,label);
+   legend.append(item);
+  };
+  if(kind==='population'){
+   for(const [value,color] of DENSITY_STOPS)swatch(String(value)+(value===500?'+':''),color);
+   $('thematic-note').textContent=this.cells?.format==='geojson'?
+    'People/km² · exported population includes settlements.':'People/km² · imported rural population with settlements excluded.';
+  }else{
+   const visible=selected?[selected]:field?this.values.get(kind).slice(0,5):[];
+   for(const id of visible)swatch(this.directory.entry(kind+':'+id)?.name??'Unresolved · '+id,thematicColor(kind,id,colors[id]));
+   swatch('Unassigned',UNASSIGNED_COLOR);
+   $('thematic-note').textContent='Imported territory';
+  }
+  swatch('Missing data',UNKNOWN_COLOR);
+ }
+}

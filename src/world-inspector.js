@@ -1,4 +1,4 @@
-import {WorldEntities} from './world-entities.js?v=0.1.83';
+import {WorldEntities} from './world-entities.js?v=0.1.84';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
@@ -15,7 +15,7 @@ const make = (tag, text, className) => {
 };
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, articleContent}) {
+  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, articleContent, editSettlement, openEntity}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -31,6 +31,8 @@ export class WorldInspector {
     this.onResource = onResource;
     this.authored = authored;
     this.articleContent = articleContent;
+    this.openEntity = openEntity;
+    $('entity-edit-settlement').onclick=()=>editSettlement(this.entry.key);
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.onFocus(this.selection);
@@ -107,8 +109,10 @@ export class WorldInspector {
   }
 
   goBack() {
-    const entry = this.history.pop();
-    if (!entry) return;
+    let entry=this.history.pop();
+    while(entry&&!this.directory.get(entry.key))entry=this.history.pop();
+    this.back.disabled=!this.history.length;
+    if(!entry)return;
     this.entry = entry;
     this.show(true);
   }
@@ -136,6 +140,17 @@ export class WorldInspector {
     if (returnFocus) $('globe').focus({preventScroll:true});
   }
 
+  refreshSelection() {
+    if(!this.entry)return;
+    const place=this.directory.get(this.entry.key);
+    if(!place){this.close();return;}
+    const scroll=this.body.scrollTop;
+    this.selection=place;
+    this.focus.disabled=!place.record.position;
+    this.render();
+    this.body.scrollTop=scroll;
+  }
+
   refreshMeasurements() {
     if (this.panel.hidden || !['overview','geography'].includes(this.entry.tab)) return;
     const scroll = this.body.scrollTop;
@@ -156,7 +171,8 @@ export class WorldInspector {
   render() {
     const place = this.selection, state = place.type === 'state';
     const {record} = place;
-    const kind = state ? record.source.form || record.source.formName || 'Nation' : record.capital ? 'Capital' : 'Settlement';
+    const kind = state ? record.source.form || record.source.formName || 'Nation' : record.type || (record.capital ? 'Capital' : 'Settlement');
+    $('entity-edit-settlement').hidden=state;
     $('entity-kind').textContent = kind;
     $('entity-name').textContent = this.directory.name(place);
     const color = record.source.color ?? this.directory.states.get(record.stateId)?.source.color;
@@ -209,6 +225,12 @@ export class WorldInspector {
     const fragment = document.createDocumentFragment();
     const rows = [];
     if (population !== null) rows.push(['Population',formatPopulation(population)]);
+    const details=this.directory.populationDetails(place);
+    rows.push(['Population basis',details.provenance[0].toUpperCase()+details.provenance.slice(1)]);
+    if(details.provenance==='calculated'){
+      rows.push(['Imported rural population',details.rural===null?'Unknown':formatPopulation(details.rural)],
+        ['Current settlement population',details.urban===null?'Unknown':formatPopulation(details.urban)]);
+    }
     const geography = this.directory.geography.get(record.id), planet = this.planetSettings();
     if (geography) {
       const area = geography.area * planet.radius ** 2;
@@ -222,7 +244,9 @@ export class WorldInspector {
     }
     rows.push(['Settlements',settlements.length.toLocaleString()]);
     if (capital) rows.push(['Capital',this.placeButton('burg',capital)]);
-    if (culture) rows.push(['State culture',culture]);
+    if (culture) rows.push(['State culture',this.entityReference('culture',record.source.culture)]);
+    const dominant=this.directory.dominance.get(record.id);
+    if(dominant?.religion)rows.push(['Dominant religion',this.entityReference('religion',dominant.religion)]);
     fragment.append(this.statList(rows));
     if (settlements.length) {
       const block = make('section',undefined,'entity-section');
@@ -278,7 +302,7 @@ export class WorldInspector {
 
     const neighbours = make('section',undefined,'entity-section');
     const states = [...geography.neighbours].map(slot=>this.directory.model.states[slot-1]).filter(Boolean)
-      .sort((a,b)=>a.name.localeCompare(b.name));
+      .sort((a,b)=>this.directory.name({type:'state',record:a}).localeCompare(this.directory.name({type:'state',record:b})));
     neighbours.append(make('h3','Neighbouring states'));
     if (states.length) {
       const links = make('ul',undefined,'entity-neighbours');
@@ -343,24 +367,39 @@ export class WorldInspector {
     return section;
   }
 
+  entityReference(type,id) {
+    if(id===0)return 'Unassigned';
+    const entry=this.directory.entry(type+':'+id);
+    if(!entry)return 'Unresolved · '+id;
+    const control=make('button',entry.name,'entity-link');
+    control.type='button';
+    control.onclick=()=>this.openEntity(entry);
+    return control;
+  }
+
   settlementOverview(place) {
     const {record} = place, population = this.directory.population(place);
     const parent = this.directory.states.get(record.stateId);
     const rows = [];
     if (parent) rows.push(['Nation',this.placeButton('state',parent)]);
+    else if(record.stateId!=null)rows.push(['Nation',this.entityReference('state',record.stateId)]);
     if (population !== null) rows.push(['Population',formatPopulation(population)]);
     rows.push(...this.siteDetails(record.position));
-    for (const [kind,label] of [['cultures','Culture'],['religions','Religion']]) {
-      const key = label.toLowerCase();
-      const name = this.directory.affiliation(kind,record[key+'Id'] ?? record.source[key]);
-      if (name) rows.push([label,name]);
+    if(record.capital)rows.push(['Capital','Yes']);
+    if(record.populationSource==='authored'||record.imported&&population!==null)
+      rows.push(['Population basis',record.populationSource==='authored'?'Authored':'Imported']);
+    for(const [kind,label] of [['province','Province'],['culture','Culture'],['religion','Religion']]){
+      const id=record[kind+'Id'];
+      if(id!=null)rows.push([label,this.entityReference(kind,id)]);
     }
+    if(record.port!=null)rows.push(['Port',record.port?'Yes':'No']);
+    if(record.walls!=null)rows.push(['Fortification',record.walls?'Yes':'No']);
     const fragment = document.createDocumentFragment();
     if (rows.length) fragment.append(this.statList(rows));
     const traits = [
       ['port','Port'],['walls','Walls'],['citadel','Citadel'],
       ['temple','Temple'],['plaza','Plaza'],['shanty','Outskirts']
-    ].filter(([key]) => record.source[key]).map(([,label]) => label);
+    ].filter(([key]) => ['port','walls'].includes(key)?record[key]:record.source[key]).map(([,label]) => label);
     if (traits.length) {
       const block = make('section',undefined,'entity-section');
       const tags = make('ul',undefined,'entity-traits');
@@ -404,7 +443,7 @@ export class WorldInspector {
       const query = this.entry.query.trim().toLocaleLowerCase();
       const filtered = query ? source.filter(record => record.name.toLocaleLowerCase().includes(query)) : source;
       status.textContent = filtered.length ? filtered.length.toLocaleString() + (filtered.length === 1 ? ' settlement' : ' settlements') :
-        list.length ? 'No settlements match.' : 'No imported settlements.';
+        list.length ? 'No settlements match.' : 'No settlements.';
       rows.replaceChildren();
       this.addSettlementRows(rows,filtered.slice(0,this.entry.limit));
       if (filtered.length > this.entry.limit) {

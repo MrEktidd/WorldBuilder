@@ -1,6 +1,7 @@
 import {project} from './geo.js';
+import {settlementId} from './world/settlements.js';
 import {vector} from './planet-model.js';
-import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.78';
+import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.84';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -107,10 +108,8 @@ export class PoliticsOverlay {
     this.hits = [];
     this.edges = sphericalEdges(model);
     this.states = [...(model?.states ?? [])].sort((a, b) => b.area - a.area);
-    this.burgs = [...(model?.burgs ?? [])].sort((a, b) =>
-      Number(b.capital) - Number(a.capital) || (b.source.population || 0) - (a.source.population || 0));
     this.stateById = new Map(this.states.map(state => [state.id, state]));
-    this.burgById = new Map(this.burgs.map(burg => [burg.id, burg]));
+    this.setSettlements(model?.burgs??[]);
     if (model) {
       const text = this.states.map(state => state.name.toLocaleUpperCase()).concat(this.burgs.map(burg => burg.name)).join(' ');
       this.canvas.ownerDocument.fonts.load('600 12px Spectral', text).then(() => {
@@ -119,6 +118,14 @@ export class PoliticsOverlay {
         this.onFontReady();
       }).catch(() => {}); // The serif fallback remains available if a font cannot load.
     }
+  }
+
+  setSettlements(records) {
+    this.burgs=[...records].sort((a,b)=>Number(Boolean(b.capital))-Number(Boolean(a.capital))||
+      Number(!b.imported&&Boolean(b.edit))-Number(!a.imported&&Boolean(a.edit))||
+      (b.population??-1)-(a.population??-1));
+    this.burgById=new Map(this.burgs.map(record=>[record.id,record]));
+    this.key=null;
   }
 
   hit(x, y) {
@@ -208,20 +215,21 @@ export class PoliticsOverlay {
     const drawLabel = (place, position) => {
       const {type, record} = place;
       const marker = type === 'burg' ? screen(record.position) : null;
-      if (position && marker) {
+      const independentMarker=marker&&(position||record.edit&&(!record.imported||Object.hasOwn(record.edit,'position')));
+      if (independentMarker) {
         drawMarker(context, record, marker, this.selected?.record === record);
         this.hits.push({...place, marker});
         boxes.push({left: marker.x - 5, top: marker.y - 5, right: marker.x + 5, bottom: marker.y + 5});
       }
       const point = screen(position ?? record.position);
-      if (point) this.drawLabel(context, place, point, position ? null : marker, Boolean(position), boxes, width, height);
+      if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height);
     };
     const limit = view.distance < 1.25 ? this.burgs.length :
       view.distance < 2 ? Math.max(40, Math.ceil(this.burgs.length * .3)) : 18;
     if (this.selected) drawLabel(this.selected, this.preview ?? this.placement(this.selected));
     for (const [key, position] of this.positions) {
       const [type, id] = key.split(':');
-      const record = (type === 'state' ? this.stateById : this.burgById).get(Number(id));
+      const record = (type === 'state' ? this.stateById : this.burgById).get(type==='state'?Number(id):settlementId(id));
       if (record && this.selected?.record !== record) drawLabel({type, record}, position);
     }
     for (const [type, records] of [['state', this.states], ['burg', this.burgs]]) {

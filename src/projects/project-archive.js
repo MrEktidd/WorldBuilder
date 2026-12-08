@@ -1,8 +1,8 @@
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.83';
-import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js';
-import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.84';
+import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.84';
+import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.84';
 
 const mediaPath=id=>'studio/media/'+id;
 const mediaEntry=/^studio\/media\/[A-Za-z0-9_-]{1,128}$/;
@@ -47,12 +47,13 @@ function archiveEntries(record) {
  const files=new Map([['manifest.json',json(manifest)]]);
  for(const [key,path] of Object.entries(properties)){
   if(key!=='studio'){files.set(path,json(edits[key]));continue;}
-  const articles=edits.studio.articles.map(article=>splitArticle(article,(id,blob)=>{
+  const studio=upgradeStudio(edits.studio);
+  const articles=studio.articles.map(article=>splitArticle(article,(id,blob)=>{
    const name=mediaPath(id);
    if(files.has(name))throw Error('Duplicate article image ID.');
    files.set(name,blob);
   }));
-  files.set(path,json({...edits.studio,articles}));
+  files.set(path,json({...studio,articles}));
  }
  if(thumbnail)files.set('assets/thumbnail.webp',thumbnail);
  if(foundation.type==='source'){
@@ -60,7 +61,7 @@ function archiveEntries(record) {
   files.set('sources/geography.json',geography);
   if(rivers)files.set('sources/rivers.geojson',rivers);
  } else {
-  const {data,temperature,riverSegments,politics,...meta}=foundation.raster;
+  const {data,temperature,riverSegments,politics,cellData,...meta}=foundation.raster;
   const {ownership,boundaries,...political}=politics??{};
   if(politics)meta.politics=political;
   const arrays={data,temperature,riverSegments,ownership,boundaries};
@@ -70,13 +71,31 @@ function archiveEntries(record) {
  return files;
 }
 
+const length=data=>data.byteLength??data.size;
+
+function usage(entries) {
+ let total=0,largest=0;
+ for(const value of entries.values()){
+  total+=length(value);
+  largest=Math.max(largest,length(value));
+ }
+ return {total,largest,count:entries.size,limit:MAX_ARCHIVE,entryLimit:MAX_ENTRY,maxEntries:65535};
+}
+
+export function archiveUsage(record) {
+ return usage(archiveEntries(record));
+}
+
 export async function exportArchive(record, progress=()=>{}) {
  validateManifest(record.project);
  validateEdits(record.edits);
  const entries=archiveEntries(record);
- const length=data=>data.byteLength??data.size;
- const total=[...entries.values()].reduce((sum,data)=>sum+length(data),0);
- if(entries.size>65535||total>MAX_ARCHIVE||[...entries.values()].some(data=>length(data)>MAX_ENTRY))throw Error('This world exceeds the supported archive size.');
+ const {total,largest,count,maxEntries}=usage(entries);
+ if(count>maxEntries||total>MAX_ARCHIVE||largest>MAX_ENTRY){
+  const size=(total/MiB).toFixed(1), entry=(largest/MiB).toFixed(1);
+  throw Error('This world exceeds the portable archive limits. Expanded size: '+size+
+   ' / 640 MiB. Largest entry: '+entry+' / 384 MiB. Files: '+count+' / '+maxEntries+'.');
+ }
  const chunks=[];
  let error,finished=false,completed=0;
  const zip=new Zip((err,data,final)=>{
@@ -170,6 +189,7 @@ export async function importArchive(blob,progress=()=>{}){
     edits.studio=upgradeStudio(studio);
    }else{
     if(!Array.isArray(studio?.articles))throw Error('Invalid studio articles.');
+    if(project.modules.studio===3&&!Array.isArray(studio.settlements))throw Error('Invalid studio settlements.');
     const images=new Map();
     for(const [name,entry] of entries){
      if(!mediaEntry.test(name))continue;
@@ -184,7 +204,7 @@ export async function importArchive(blob,progress=()=>{}){
      return new Blob([bytes],{type});
     }));
     if(images.size)throw Error('Unexpected article images.');
-    edits.studio={...studio,articles};
+    edits.studio=upgradeStudio({...studio,articles});
    }
    continue;
   }

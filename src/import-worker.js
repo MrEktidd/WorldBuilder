@@ -1,7 +1,8 @@
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
-import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.78';
+import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.84';
+import {buildCellData,cellRings,cellTransfers} from './world/cell-data.js';
 import {importGoods} from './resource-model.js?v=0.1.72';
 const W=4096,H=2048;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -34,11 +35,16 @@ function poly(data, points, elevation, biome, type, temperature = null, temp = 0
  }
 }
 function line(data,points){for(let j=1;j<points.length;j++){const a=points[j-1],b=points[j];const d=Math.ceil(Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])));if(d>W/2)continue;for(let k=0;k<=d;k++){const t=d?k/d:0,x=Math.round(a[0]+(b[0]-a[0])*t),y=Math.round(a[1]+(b[1]-a[1])*t);if(x>=0&&x<W&&y>=0&&y<H)data[(y*W+x)*4+3]=255;}}}
-function fromFMG(j){
- const s=make(j.info.mapName||'Imported world','FMG full JSON'),p=j.pack;
+function fmgCoordinates(j){
+ const p=j.pack;
  const geo=j.mapCoordinates||j.settings?.options?.map?.geography?.coordinates,w=j.info.width,h=j.info.height;
  if(!geo||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0||!['lonW','lonT','latN','latT'].every(key=>Number.isFinite(geo[key]))||!Array.isArray(p.vertices)||!p.cells?.length||!Array.isArray(p.cells))throw Error('Invalid FMG full export');
- const geographic=([x,y])=>[geo.lonW+x/w*geo.lonT,geo.latN-y/h*geo.latT];
+ return ([x,y])=>[geo.lonW+x/w*geo.lonT,geo.latN-y/h*geo.latT];
+}
+function fromFMG(j){
+ const s=make(j.info.mapName||'Imported world','FMG full JSON'),p=j.pack;
+ const geographic=fmgCoordinates(j);
+ s.cellData=buildCellData(j,geographic);
  const pos=point=>xy(...geographic(point));
  s.goods=importGoods(j,geographic);
  const politics=importPolitics(p,geographic,W,H);
@@ -47,19 +53,22 @@ function fromFMG(j){
   importPoliticalDetails(s.politics,j.settings??{},p);
  }
  const ownership=politics?.model.ownership.length?politics.model.ownership:null;
- const grid=j.grid?.cells;
- for(const c of p.cells){
+ const vertices=p.vertices.some((v,i)=>v?.i!=null&&v.i!==i)?new Map(p.vertices.map((v,i)=>[v?.i??i,v?.p])):null;
+ const vertex=id=>vertices?vertices.get(id):p.vertices[id]?.p;
+ const centers=p.cells.some((c,i)=>c.i!=null&&c.i!==i)?new Map(p.cells.map((c,i)=>[c.i??i,c.p])):null;
+ const center=id=>centers?centers.get(id):p.cells[id]?.p;
+ for(const [index,c] of p.cells.entries()){
   const type=c.h>=20?1:p.features?.[c.f]?.type==='lake'?2:0;
-  const value=c.temp??grid?.temp?.[c.g]??grid?.[c.g]?.temp;
+  const value=s.cellData.columns.temperature?.[index];
   const temp=type===1&&typeof value==='number'&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
   if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
   const state=type===1?politics?.slots.get(c.state)??0:0;
-  poly(s.data,c.v.map(i=>pos(p.vertices[i].p)),clamp(c.h,0,100),c.biome||0,type,s.temperature,temp,ownership,state);
+  poly(s.data,(c.v??[]).map(vertex).filter(Boolean).map(pos),clamp(c.h,0,100),c.biome||0,type,s.temperature,temp,ownership,state);
  }
  s.planet=derivePlanet(j);s.cells=p.cells.length;s.riverModel=[];
  for(const r of p.rivers||[]){
   if(!r?.cells)continue;
-  const points=r.cells.map(i=>p.cells[i]?.p).filter(Boolean).map(pos);
+  const points=r.cells.map(center).filter(Boolean).map(pos);
   const record=makeRiver(r.i??r.id??'river-'+s.riverModel.length,points,r);
   if(record.nodes.length>=2)s.riverModel.push(record);
  }
@@ -67,11 +76,29 @@ function fromFMG(j){
  s.notes.push('River centerlines approximated from FMG cell centers. Import river GeoJSON for exact paths.');
  return s;
 }
-function fromCells(j,name){const s=make(name,'Cell GeoJSON');for(const f of j.features){if(f.geometry?.type!=='Polygon')continue;const p=f.properties||{},type=p.type==='lake'?2:p.type==='ocean'?0:1;const v=Number(p.height)||0;const h=type===1?18+Math.sqrt(Math.max(0,v/3.28084)):clamp(19+v/100,0,19);
- const value=p.temperature??p.temp;
- const temp=type===1&&typeof value==='number'&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
- if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
- poly(s.data,f.geometry.coordinates[0].map(p=>xy(...p)),clamp(Math.round(h),0,100),p.biome||0,type,s.temperature,temp);s.cells++;}s.riverModel=[];s.notes.push('GeoJSON elevations are approximated from exported height values; full FMG JSON is preferred.');return s}
+function fromCells(json,name){
+ const s=make(name,'Cell GeoJSON');
+ const data=s.cellData=buildCellData(json);
+ for(let index=0;index<data.ids.length;index++){
+  const type=data.kinds[index];
+  if(type===255)continue;
+  const v=data.columns.elevation?.[index]??0, h=type===1?
+   18+Math.sqrt(Math.max(0,v/3.28084)):clamp(19+v/100,0,19);
+  const value=data.columns.temperature?.[index];
+  const temp=type===1&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
+  if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
+  const rings=cellRings(data,index);
+  if(!rings.length)continue;
+  const start=Math.floor((data.bounds[index*4]+180)/360),end=Math.floor((data.bounds[index*4+2]+180)/360);
+  for(let turn=start;turn<=end;turn++){
+   const points=Array.from({length:rings[0].length/2},(_,i)=>xy(rings[0][i*2]-360*turn,rings[0][i*2+1]));
+   poly(s.data,points,Number.isFinite(h)?clamp(Math.round(h),0,100):0,data.columns.biome?.[index]||0,type,s.temperature,temp);
+  }
+ }
+ s.cells=data.ids.length;s.riverModel=[];
+ s.notes.push('GeoJSON elevations are approximated from exported height values; full FMG JSON is preferred.');
+ return s;
+}
 function refreshRivers(s){const {segments,alpha}=deriveRivers(s.riverModel,s.width,s.height);applyRiverAlpha(s.data,alpha);s.riverSegments=segments;s.rivers=s.riverModel.length;s.riverEdited=false;}
 function addRivers(s,j){s.riverModel=fromGeoJSON(j);refreshRivers(s);s.notes=s.notes.filter(n=>!n.startsWith('River centerlines')&&!n.startsWith('River paths from GeoJSON'));s.notes.push('Editable river paths from GeoJSON; visual widths estimated from discharge.');}
 self.onmessage=async ({data})=>{
@@ -84,11 +111,11 @@ self.onmessage=async ({data})=>{
    postMessage({progress:'Reading '+file.name});
    if(!/\.geojson$|\.json$/i.test(file.name))throw Error('Choose an Azgaar Full JSON or a compatible GeoJSON export.');
    const json=JSON.parse(await file.text());
-   if(json.pack&&json.info){
+   if(json?.pack&&json.info){
     if(full||cells)throw Error('Choose one geography export per world.');
     full={json,file};
-   }else if(json.type==='FeatureCollection'&&Array.isArray(json.features)){
-    const type=json.features.find(feature=>feature.geometry)?.geometry.type;
+   }else if(json?.type==='FeatureCollection'&&Array.isArray(json.features)){
+    const type=json.features.find(feature=>feature?.geometry)?.geometry.type;
     if(type==='Polygon'){
      if(full||cells)throw Error('Choose one geography export per world.');
      cells={json,file};
@@ -98,18 +125,29 @@ self.onmessage=async ({data})=>{
     }else throw Error('Unsupported GeoJSON geometry.');
    }else throw Error('Unsupported world export.');
   }
-  if(task&&data.riversOnly&&(full||cells||!rivers))throw Error('Choose Rivers GeoJSON. To import another geography, create a new world.');
+  if(task&&data.riversOnly){
+   if(full||cells||!rivers)throw Error('Choose Rivers GeoJSON. To import another geography, create a new world.');
+   postMessage({result:fromGeoJSON(rivers.json)});
+   return;
+  }
+  if(task&&data.cellsOnly){
+   postMessage({progress:'Indexing retained source cells'});
+   const cellData=full?buildCellData(full.json,fmgCoordinates(full.json)):cells?buildCellData(cells.json):null;
+   if(!cellData)throw Error('The retained source has no geographical cells.');
+   postMessage({result:cellData},cellTransfers(cellData));
+   return;
+  }
   postMessage({progress:'Rasterizing world geography'});
   let surface;
   if(full)surface=fromFMG(full.json);
   else if(cells)surface=fromCells(cells.json,cells.file.name.replace(/\s+Cells.*|\.geojson$/i,''));
-  const base=task?data.base:current;
+  const base=task?null:current;
   if(!surface&&rivers&&base)surface={...base,data:base.data.slice(),notes:[...base.notes]};
   if(!surface)throw Error('Choose an Azgaar Full JSON or Cells GeoJSON geography export.');
   if(rivers)addRivers(surface,rivers.json);
   if(task){
    const sourceFiles=[(full??cells)?.file,rivers?.file].filter(Boolean);
-   postMessage({result:{surface,sourceFiles}},[surface.data.buffer]);
+   postMessage({result:{surface,sourceFiles}},[surface.data.buffer,...(surface.cellData?cellTransfers(surface.cellData):[])]);
   }else{
    current=surface;
    const copy=surface.data.slice();

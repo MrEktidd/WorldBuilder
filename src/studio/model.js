@@ -1,3 +1,5 @@
+import {validSettlementEdits} from '../world/settlements.js';
+
 export const MAX_BLOCK_HTML = 64 * 1024;
 export const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 export const IMAGE_TYPES = new Set(['image/png','image/jpeg','image/webp','image/gif']);
@@ -6,6 +8,7 @@ export const MAX_REGION_POINTS = 150;
 
 export const ENTITY_NAMES = Object.freeze({
  state:'Nation', burg:'Settlement', culture:'Culture', religion:'Religion', river:'River',
+ province:'Province', market:'Market', route:'Route', feature:'Geographical feature',
  marker:'Location', region:'Region', custom:'Entity', resource:'Resource', good:'Azgaar resource'
 });
 export const RICH_BLOCKS = new Set(['text','heading','table','columns','stat']);
@@ -17,7 +20,7 @@ export const BLOCK_NAMES = Object.freeze({
 });
 
 export function emptyStudio() {
- return {articles:[],places:[],entities:[],overrides:[],events:[]};
+ return {articles:[],places:[],entities:[],overrides:[],events:[],settlements:[]};
 }
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -86,9 +89,14 @@ export function validateStudio(studio, legacy=false) {
     place.points.length >= 3 && place.points.length <= MAX_REGION_POINTS && place.points.every(validPosition)))) &&
   rows(studio.entities,2500,entity=>object(entity) && id(entity.id) && title(entity.name) &&
    string(entity.kind,70) && (entity.position === null || validPosition(entity.position))) &&
+  (studio.settlements===undefined||validSettlementEdits(studio.settlements)) &&
   rows(studio.overrides,10000,entity=>object(entity) && entityKey(entity.id) &&
    (entity.name === null || title(entity.name)) && population(entity.population) &&
-   string(entity.notes,5000) && relations(entity.related)) &&
+   string(entity.notes,5000) && relations(entity.related) &&
+   (entity.populationMode===undefined||entity.id.startsWith('state:')&&['imported','calculated'].includes(entity.populationMode)) &&
+   (entity.alternateNames===undefined||Array.isArray(entity.alternateNames)&&entity.alternateNames.every(title)) &&
+   (entity.properties===undefined||object(entity.properties)&&Object.values(entity.properties).every(value=>
+    value===null||typeof value==='boolean'||Number.isFinite(value)||string(value,5000)))) &&
   rows(studio.events,2500,event=>object(event) && id(event.id) && title(event.title) &&
    string(event.date,80) && string(event.notes,5000) && (event.article === null || id(event.article)));
  if (!valid)throw Error('Invalid WorldBuilder studio data.');

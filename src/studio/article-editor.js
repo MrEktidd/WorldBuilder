@@ -35,8 +35,10 @@ export class ArticleEditor {
   this.blocks.addEventListener('click',event=>{
    const chip=event.target.closest('[data-wb-kind]');
    if(!chip)return;
-   if(chip.dataset.wbKind==='article')this.open(chip.dataset.wbRef);
-   else studio.openEntity(studio.entry(chip.dataset.wbRef));
+   const {wbKind,wbRef}=chip.dataset;
+   if(wbKind==='article'&&studio.article(wbRef))this.open(wbRef);
+   else if(wbKind==='entity'&&studio.entry(wbRef))studio.openEntity(studio.entry(wbRef));
+   else this.repairMention(chip);
   });
   document.addEventListener('selectionchange',()=>{
    const range=getSelection()?.rangeCount?getSelection().getRangeAt(0):null;
@@ -380,7 +382,8 @@ export class ArticleEditor {
    if(entity)meta.append(button(entity.name,()=>this.studio.openEntity(entity),'studio-chip'));
    else meta.append(node('span','studio-missing','Linked entity unavailable'));
   }
-  if(article.position)meta.append(button('Show on map',()=>this.studio.focusLocation(article.position),'studio-chip'));
+  const position=article.position??this.studio.entry(article.entity)?.position;
+  if(position)meta.append(button('Show on map',()=>this.studio.focusLocation(position),'studio-chip'));
  }
 
  renderBacklinks() {
@@ -420,14 +423,7 @@ export class ArticleEditor {
     editable.setAttribute('aria-label',BLOCK_NAMES[block.type]+(block.content.length>1?' '+(index+1):''));
     editable.dataset.placeholder=block.type==='text'?'Write here or press /…':block.type==='heading'?'Heading':'';
     editable.append(richFragment(html));
-    for(const chip of editable.querySelectorAll('[data-wb-kind]')){
-     const ref=chip.dataset.wbRef;
-     const name=chip.dataset.wbKind==='article'?this.studio.article(ref)?.title:this.studio.entry(ref)?.name;
-     chip.textContent=name??chip.textContent;
-     chip.title='Open '+chip.textContent;
-     chip.setAttribute('role','link');
-     chip.tabIndex=0;
-    }
+    this.refreshMentions(editable);
     editable.onpaste=pasteRich;
     editable.ondrop=event=>event.preventDefault();
     editable.oninput=event=>{
@@ -474,12 +470,14 @@ export class ArticleEditor {
    const article=studio.article(block.ref);
    card.append(button(entryName(article),()=>this.open(block.ref),'studio-link-block'));
    card.lastChild.disabled=!article;
+   if(!article)this.appendRepair(card,block);
    return;
   }
   if(block.type==='entity'){
    const entry=studio.entry(block.ref);
    card.append(button(entry?.name??'Linked entity unavailable',()=>studio.openEntity(entry),'studio-link-block'));
    card.lastChild.disabled=!entry;
+   if(!entry)this.appendRepair(card,block);
    return;
   }
   if(block.type==='map'){
@@ -493,11 +491,58 @@ export class ArticleEditor {
   }
   const entity=studio.entry(block.ref);
   if(entity)card.append(button(entity.name,()=>studio.openEntity(entity),'studio-chip'));
+  else this.appendRepair(card,block);
   const detail=node('p','studio-live-text',block.type==='resources'?'Loading report…':'');
   card.append(detail);
   const result=studio.liveValue(block.type,entity);
   if(typeof result==='string')detail.textContent=result;
   else result.then(value=>{detail.textContent=value;}).catch(()=>{detail.textContent='Report unavailable.';});
+ }
+
+ referenceEntries(type) {
+  if(type==='article')return this.studio.articleEntries().filter(entry=>entry.id!==this.active);
+  return this.studio.entries.filter(entry=>!LIVE_BLOCKS.has(type)||entry.type==='state'||
+   (type==='population'&&['burg','custom'].includes(entry.type)));
+ }
+
+ appendRepair(card,block) {
+  card.append(button('Replace reference',()=>{
+   this.studio.dialog.pick('Replace reference',this.referenceEntries(block.type),entry=>this.changeBlock(block.id,{ref:entry.id}));
+  },'studio-chip'));
+ }
+
+ repairMention(chip) {
+  const {wbKind}=chip.dataset, article=this.active;
+  const block=chip.closest('[data-block]')?.dataset.block;
+  const editable=chip.closest('[contenteditable]');
+  if(!block||!editable)return;
+  this.studio.dialog.pick('Replace mention',this.referenceEntries(wbKind),entry=>{
+   if(this.active!==article||!chip.isConnected)return;
+   chip.replaceWith(mention(wbKind,entry.id,entry.name));
+   editable.dispatchEvent(new Event('input',{bubbles:true}));
+   this.render(block);
+  });
+ }
+
+ refreshMentions(container) {
+  for(const chip of container.querySelectorAll('[data-wb-kind]')){
+   const {wbKind,wbRef}=chip.dataset;
+   const name=wbKind==='article'?this.studio.article(wbRef)?.title:this.studio.entry(wbRef)?.name;
+   if(name&&name!==chip.textContent)chip.textContent=name;
+   chip.title=name?'Open '+name:'Link unavailable · select to repair';
+   chip.classList.toggle('studio-mention-missing',!name);
+   if(name)chip.removeAttribute('aria-label');
+   else chip.setAttribute('aria-label',chip.textContent+' · unavailable, select to repair');
+   chip.setAttribute('role','link');
+   chip.tabIndex=0;
+  }
+ }
+
+ refreshReferences() {
+  if(this.rendered!==this.active){this.render();return;}
+  this.metadata();
+  this.refreshMentions(this.blocks);
+  this.refreshCards();
  }
 
  refreshCards() {
@@ -556,9 +601,7 @@ export class ArticleEditor {
    ],entry=>add({position:entry.position}));
    return;
   }
-  const entries=type==='article'?this.studio.articleEntries().filter(entry=>entry.id!==article.id):
-   this.studio.entries.filter(entry=>!LIVE_BLOCKS.has(type)||entry.type==='state'||(type==='population'&&['burg','custom'].includes(entry.type)));
-  this.studio.dialog.pick('Insert '+BLOCK_NAMES[type].toLowerCase(),entries,entry=>add({ref:entry.id}));
+  this.studio.dialog.pick('Insert '+BLOCK_NAMES[type].toLowerCase(),this.referenceEntries(type),entry=>add({ref:entry.id}));
  }
 
  addImages(block) {
