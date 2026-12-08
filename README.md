@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.82
+# WorldBuilder — Alpha 0.1.83
 
 A local-first worldbuilding studio for original worlds. Explore an Azgaar map as a WebGL globe and build a linked library of articles, places, entities, and events around it.
 
@@ -12,10 +12,11 @@ The project launcher opens first. **Create from Azgaar** accepts Full JSON and o
 The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity.
 
 - **Right-click the globe** for the radial actions. Create an article at the clicked coordinates, save a location, start drawing a region, inspect the map, or paint a resource. The ✦ button opens the same menu at the map center on touch devices. Shift+F10 opens it from the focused globe. Arrow keys move between actions and Esc returns to the previous ring.
-- **Library** holds folders and open article tabs. Write in docked, floating, or focus view. Floating articles can be moved, resized, pinned in place, and minimized. Right-click an article block, use **Insert**, or type `/` in an empty text block to add links, media, tables, layouts, or live blocks.
+- **Library** is a tree of articles. Use a blank parent to organize a subject or write an overview above its subarticles. Use **＋ Subarticle** in an article or the **+** at its Library row. Drag an article onto its new parent or use **Move article** to find the destination by name. Deleting a parent moves its immediate children up one level. Properties holds templates for new articles and cover, icon, and tag controls.
+- **Writing** supports docked, floating, and focus views. Drag the left edge of a docked article to resize it. Type `@` at the start of a word to mention a page or world entity. Right-click a block, use **Insert**, or type `/` in an empty block for tables, galleries, or live world data.
 - **World Data** includes Azgaar nations, settlements, cultures, religions, resources, and available river guides, plus custom entities and places. The inspector’s **Article** tab connects lore and relationships to a nation or settlement. Authored names and populations are stored alongside the Azgaar foundation. Linked population, geography, and resource blocks read the current world data.
 - **History** stores dated events and optional links to articles. Add a Timeline block to surface these events inside an article. **Ctrl or Command + K** searches across the world.
-- Studio edits autosave and have session undo and redo. River editing and resource brush strokes have their existing controls. Camera position, open tabs, and panel settings are remembered locally per world. **Export .world** includes authored folders, articles and images, places, entity overrides and relationships, and events. Archives from the earlier project library open with an empty studio.
+- Studio edits autosave and have session undo and redo. River editing and resource brush strokes have their existing controls. Camera position, open tabs, and panel settings are remembered locally per world. **Export .world** includes nested articles and images, places, entity overrides and relationships, and events. Worlds and backups from 0.1.82 convert folders into blank parent articles. Earlier archives open with an empty studio. Article counts and nesting depth have no fixed app limit. Local storage follows the browser’s quota and portable backups follow the archive size limit.
 
 ## Architecture
 - `src/geo.js`: spherical coordinate conversion, picking, sampling.

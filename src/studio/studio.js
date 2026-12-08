@@ -1,12 +1,14 @@
 import {BIOMES} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {toGeographic} from '../river-model.js';
+import {articleImage} from './storage.js';
+import {ArticleLibrary} from './library.js';
 import {ArticleEditor} from './article-editor.js';
 import {StudioDialog,$,button,entryButton,node} from './dialog.js';
 import {RadialMenu} from './radial.js';
 import {MapOverlay,regionCenter} from './map-overlay.js';
 import {WorkspaceLayout} from './workspace-layout.js';
-import {emptyStudio,ENTITY_NAMES,findEntries,MAX_REGION_POINTS,relatedArticles,validateStudio} from './model.js';
+import {ARTICLE_ICONS,emptyStudio,ENTITY_NAMES,findEntries,MAX_REGION_POINTS,relatedArticles,validateArticle,validateStudio} from './model.js';
 
 const uuid=()=>crypto.randomUUID();
 const count=value=>Math.round(value).toLocaleString();
@@ -31,16 +33,14 @@ export class Studio {
   this.overlay=new MapOverlay($('studio-map-overlay'));
   this.data=emptyStudio();
   this.articlePins=new Map();
+  this.articleText=new WeakMap();
   this.entries=[];
   this.byId=new Map();
   this.history=[];
   this.future=[];
-  this.folderOpen=new Set();
-  $('studio-new-article').onclick=()=>this.articleForm();
-  $('studio-new-folder').onclick=()=>this.folderForm();
+  this.library=new ArticleLibrary(this);
   $('studio-new-entity').onclick=()=>this.entityForm();
   $('studio-new-event').onclick=()=>this.eventForm();
-  $('studio-library-filter').oninput=()=>this.renderLibrary();
   $('studio-data-filter').oninput=()=>this.renderDirectory();
   $('studio-data-kind').onchange=()=>this.renderDirectory();
   $('studio-markers').onchange=()=>{this.api.redraw();this.remember();};
@@ -63,12 +63,15 @@ export class Studio {
   this.future=[];
   this.group=null;
   this.activePlace=null;
-  this.folderOpen.clear();
+
   $('studio-library-filter').value=$('studio-data-filter').value=$('studio-data-kind').value='';
   let layout={};
   try{layout=JSON.parse(localStorage.getItem(this.layoutKey())??'{}')??{};}catch{}
   this.layout.mount(layout);
+  this.library.reset(layout.expandedArticles);
+  this.library.index(this.data.articles);
   this.reindex();
+  this.api.namesChanged();
   this.updateArticlePins();
   this.editor.mount(layout);
   this.refresh();
@@ -85,6 +88,7 @@ export class Studio {
   this.editor.minimize(false);
   this.editor.active=null;
   this.editor.rendered=null;
+  this.editor.releaseImages();
   $('studio-resume').hidden=true;
   this.layout.popover();
   this.cancelRegion();
@@ -105,20 +109,19 @@ export class Studio {
   try{
    localStorage.setItem(this.layoutKey(),JSON.stringify({
     section,opacity,width,expanded:this.layout.expanded(),presentation:editor.root.dataset.mode,
-    tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,window:editor.windowPosition,size:editor.windowSize,
-    markers:$('studio-markers').checked,camera:this.api.camera()
+    tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
+    expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,camera:this.api.camera()
    }));
   }catch{}
  }
 
- article(id){return this.data.articles.find(article=>article.id===id);}
- folder(id){return this.data.folders.find(folder=>folder.id===id);}
+ article(id){return this.library.byId.get(id);}
  entry(id){return this.byId.get(id)??this.articlePins.get(id);}
  override(id){return this.overrides?.get(id);}
 
- change(patch,{group,editing=false}={}) {
+ change(patch,{group,editing=false,article}={}) {
   const next={...this.data,...patch};
-  try{validateStudio(next);}
+  try{if(article)validateArticle(article);else validateStudio(next);}
   catch(error){
    if(this.dialog.dialog.open)throw error;
    this.notify(error.message);
@@ -132,13 +135,15 @@ export class Studio {
   this.group=group;
   this.changedAt=now;
   this.future=[];
-  this.apply(next,editing);
+  this.apply(next,editing,article);
   return true;
  }
 
- apply(data,editing=false) {
+ apply(data,editing=false,article) {
   const old=this.data;
   this.data=data;
+  if(editing==='content'&&article)this.library.updateContent(data.articles,article);
+  else this.library.index(data.articles);
   this.api.save(data);
   if((old.articles!==data.articles&&editing!=='content')||old.places!==data.places){
    this.updateArticlePins();
@@ -146,6 +151,7 @@ export class Studio {
   }
   if(old.places!==data.places||old.entities!==data.entities||old.overrides!==data.overrides){
    this.reindex();
+   if(old.overrides!==data.overrides)this.api.namesChanged();
    this.api.redraw();
   }
   this.refresh(editing);
@@ -178,8 +184,9 @@ export class Studio {
  patchArticle(id,patch,group,editing) {
   const article=this.article(id);
   if(!article)return false;
-  return this.change({articles:setRow(this.data.articles,id,{...article,...patch})},
-   {group:group?id+':'+group:undefined,editing:editing?(group==='title'?'title':'content'):false});
+  const next={...article,...patch};
+  return this.change({articles:setRow(this.data.articles,id,next)},
+   {group:group?id+':'+group:undefined,editing:editing?(group==='title'?'title':'content'):false,article:patch.parent===undefined?next:undefined});
  }
 
  reindex() {
@@ -192,7 +199,7 @@ export class Studio {
   };
   const imported=[];
   for(const [type,records] of [['state',directory.states],['burg',directory.burgs]]){
-   for(const record of records.values())imported.push(make(type,record.id,record.source.fullName||record.name,record.position,record));
+   for(const record of records.values())imported.push(make(type,record.id,directory.name({type,record}),record.position,record));
   }
   for(const [type,list] of [['culture',surface.politics?.cultures],['religion',surface.politics?.religions]]){
    for(const [id,name] of Object.entries(list??{}))if(name)imported.push(make(type,id,name));
@@ -228,10 +235,17 @@ export class Studio {
  articleEntries(fullText=false) {
   return this.data.articles.map(article=>({
    id:article.id,name:article.title,kind:'Article',
-   search:[this.folder(article.folder)?.name,this.entry(article.entity)?.name,
-    fullText?article.blocks.flatMap(block=>block.content??[]).join(' ').replace(/<[^>]*>/g,' '):''].join(' '),
+   search:[this.article(article.parent)?.title,this.entry(article.entity)?.name,...(article.tags??[]),
+    fullText?this.searchableText(article.blocks):''].join(' '),
    open:()=>this.editor.open(article.id)
   }));
+ }
+
+ searchableText(blocks) {
+  if(!this.articleText.has(blocks)){
+   this.articleText.set(blocks,blocks.flatMap(block=>block.content??[]).join(' ').replace(/<[^>]*>/g,' '));
+  }
+  return this.articleText.get(blocks);
  }
 
  search() {
@@ -241,41 +255,7 @@ export class Studio {
   ],entry=>entry.open(),'Find articles, places, resources and events…');
  }
 
- renderLibrary() {
-  const container=$('studio-library');
-  const term=$('studio-library-filter').value.trim().toLocaleLowerCase();
-  const entries=this.data.articles.filter(article=>matches(article.title,term)||matches(this.folder(article.folder)?.name??'',term));
-  const groups=new Map();
-  for(const article of entries){
-   const folder=this.folder(article.folder)?.id??null;
-   if(!groups.has(folder))groups.set(folder,[]);
-   groups.get(folder).push(article);
-  }
-  const renderArticle=article=>{
-   const control=button('',()=>this.editor.open(article.id),'studio-library-row');
-   control.append(node('i','', '▤'),node('span','',article.title));
-   if(article.id===this.editor.active)control.setAttribute('aria-current','true');
-   return control;
-  };
-  const fragment=document.createDocumentFragment();
-  for(const folder of this.data.folders){
-   const articles=groups.get(folder.id)??[];
-   if(term&&!articles.length&&!matches(folder.name,term))continue;
-   const details=node('details','studio-folder');
-   details.open=Boolean(term)||this.folderOpen.has(folder.id);
-   details.ontoggle=()=>{
-    if(term||!details.isConnected)return;
-    if(details.open)this.folderOpen.add(folder.id);else this.folderOpen.delete(folder.id);
-   };
-   const summary=node('summary','');
-   summary.append(node('span','',folder.name),node('small','',String(articles.length)));
-   details.append(summary,button('Folder settings',()=>this.folderForm(folder.id),'studio-folder-settings'),...articles.map(renderArticle));
-   fragment.append(details);
-  }
-  fragment.append(...(groups.get(null)??[]).map(renderArticle));
-  if(!fragment.childNodes.length)fragment.append(node('p','studio-empty',term?'No matching articles.':'Create your first article or right-click the globe to link one to a place.'));
-  container.replaceChildren(fragment);
- }
+ renderLibrary() {this.library.render();}
 
  renderPlaces() {
   this.list($('studio-places'),this.entries.filter(entry=>entry.type==='marker'||entry.type==='region'),
@@ -296,43 +276,47 @@ export class Studio {
   if(entries.length>visibleLimit)container.append(node('p','studio-empty','Refine your search to see more results.'));
  }
 
- folderForm(id) {
-  const folder=this.folder(id);
-  this.dialog.form(folder?'Folder settings':'New folder',[required(field('Name','name',folder?.name))],({name})=>{
-   const next={id:id??uuid(),name:cleanName(name)};
-   this.folderOpen.add(next.id);
-   this.change({folders:setRow(this.data.folders,next.id,next)});
-  },folder?'Save':'Create',folder?{
-   label:'Remove folder',
-   run:()=>this.change({folders:this.data.folders.filter(item=>item.id!==id),
-    articles:this.data.articles.map(article=>article.folder===id?{...article,folder:null}:article)})
-  }:null);
- }
-
  articleForm(id,context={}) {
   const article=this.article(id);
-  const choices=[['','Library root'],...this.data.folders.map(folder=>[folder.id,folder.name])];
   const entry=this.entry(context.entity??article?.entity);
   const fields=[
    required(field('Title','title',article?.title??context.title)),
-   {label:'Folder',name:'folder',value:article?.folder??'',choices}
+   {label:'Icon',name:'icon',value:article?.icon??ARTICLE_ICONS[0],choices:ARTICLE_ICONS.map(icon=>[icon,icon])},
+   field('Tags (comma separated)','tags',article?.tags?.join(', '),500),
+   {label:'Cover image',name:'cover',type:'file',accept:'image/png,image/jpeg,image/webp,image/gif'}
   ];
+  if(!article)fields.push({label:'Template',name:'template',value:'',choices:[
+   ['','Blank'],['place','Place'],['person','Person'],['faction','Faction']
+  ]});
+  if(article?.cover)fields.push({label:'Current cover',name:'keepCover',value:'keep',choices:[['keep','Keep'],['clear','Remove']]});
   if(entry||article?.position)fields.push({label:'Map and entity links',name:'anchor',value:'keep',choices:[['keep','Keep current links'],['clear','Remove links']]});
-  this.dialog.form(article?'Article properties':'New article',fields,({title,folder,anchor})=>{
-   const next={id:id??uuid(),title:cleanName(title),folder:folder||null,
+  this.dialog.form(article?'Article properties':'New article',fields,({title,tags,icon,cover,keepCover,anchor,template})=>{
+   const next={...article,id:id??uuid(),title:cleanName(title),parent:article?.parent??context.parent??null,
+    icon,tags:[...new Set(tags.split(',').map(tag=>tag.trim()).filter(Boolean))],
     entity:anchor==='clear'?null:article?.entity??context.entity??null,
     position:anchor==='clear'?null:article?.position??context.position??null,
-    blocks:article?.blocks??[{id:uuid(),type:'text',content:['']}]};
-   if(folder)this.folderOpen.add(folder);
-   if(this.change({articles:setRow(this.data.articles,next.id,next)})){
+    blocks:article?.blocks??this.template(template)};
+   if(cover?.[0])next.cover=articleImage(cover[0]);
+   else if(keepCover==='clear')delete next.cover;
+   if(this.change({articles:setRow(this.data.articles,next.id,next)},{article:article?next:undefined})){
     this.dialog.dialog.close();
     this.editor.open(next.id,!article);
-    this.renderLibrary();
    }
   },article?'Save':'Create article',article?{
    label:'Delete article',
-   run:()=>this.change({articles:this.data.articles.filter(item=>item.id!==id)})
+   run:()=>this.change({articles:this.data.articles.filter(item=>item.id!==id)
+    .map(item=>item.parent===id?{...item,parent:article.parent}:item)})
   }:null);
+ }
+
+ template(kind) {
+  const headings={
+   place:['Overview','Geography','People','History'],
+   person:['Background','Relationships','Motivations'],
+   faction:['Overview','Organization','Economy','Relationships']
+  }[kind];
+  const text=()=>({id:uuid(),type:'text',content:['']});
+  return headings?headings.flatMap(title=>[{id:uuid(),type:'heading',content:[title]},text()]):[text()];
  }
 
  entityForm(id) {

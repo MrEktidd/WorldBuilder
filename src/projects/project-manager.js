@@ -17,8 +17,8 @@ export function runWorker(path, data, progress=()=>{}){
 }
 
 export const importGeography=(files,progress,base)=>runWorker('../import-worker.js?v=0.1.78',{files,base,riversOnly:Boolean(base)},progress);
-export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.82',{archive},progress);
-export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.82',{record},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.83',{archive},progress);
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.83',{record},progress);
 
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
@@ -28,6 +28,7 @@ export class ProjectManager {
  }
  use(record){
   this.active=record;
+  this.savedStudio=record.edits.studio;
   this.status('All changes saved locally',false);
  }
  update(patch){
@@ -55,7 +56,8 @@ export class ProjectManager {
    const meta={planet:{radiusKm:radius}};
    if(active.thumbnail)meta.thumbnail=active.thumbnail;
    try{
-    active.project=await store.saveEdits(active.project.id,active.project.revision,patch,meta);
+    active.project=await store.saveEdits(active.project.id,active.project.revision,patch,meta,this.savedStudio);
+    if(patch.studio)this.savedStudio=patch.studio;
    }catch(error){
     this.pending={...patch,...this.pending};
     this.status('Changes not saved. Export a backup.',true,error.message);

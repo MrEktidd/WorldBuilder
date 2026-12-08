@@ -1,4 +1,5 @@
 import {APP_VERSION,MODULES,defaultEdits} from './project-schema.js';
+import {ARTICLE_ROW,IMAGE_ROW,INDEX_ROW,unpackStudioRows,upgradeStudio,writeStudioRows} from '../studio/storage.js';
 
 const DATABASE = 'worldbuilder-projects';
 const STORES = ['projects','foundations','edits','caches','checkpoints','system'];
@@ -12,10 +13,12 @@ const request = req => new Promise((resolve, reject) => {
 
 function open() {
  return new Promise((resolve,reject) => {
-  const req = indexedDB.open(DATABASE,1);
+  const req = indexedDB.open(DATABASE,2);
   req.onblocked = () => reject(Error('World storage is blocked by another tab.'));
   req.onerror = () => reject(req.error);
-  req.onupgradeneeded = () => {
+  req.onupgradeneeded = event => {
+   // Older app shells must reopen with the current code before writing partitioned studio data.
+   if(event.oldVersion!==0)return;
    const db=req.result;
    db.createObjectStore('projects',{keyPath:'id'}).createIndex('foundation','foundationId');
    db.createObjectStore('foundations',{keyPath:'id'});
@@ -51,13 +54,20 @@ export async function transaction(names, mode, operation) {
  } finally {db.close();}
 }
 
-function putEdits(store, projectId, patch) {
- for(const [module,value] of Object.entries(patch)) store.put({projectId,module,value});
+function putEdits(store, projectId, patch,previousStudio) {
+ const put=(module,value)=>store.put({projectId,module,value});
+ const remove=module=>store.delete([projectId,module]);
+ for(const [module,value] of Object.entries(patch)){
+  if(module==='studio')writeStudioRows(upgradeStudio(value),previousStudio,put,remove);
+  else put(module,value);
+ }
 }
 
 async function getEdits(store, id) {
  const rows=await request(store.index('project').getAll(id));
- return {...defaultEdits(),...Object.fromEntries(rows.map(({module,value})=>[module,value]))};
+ const values=new Map(rows.map(({module,value})=>[module,value]));
+ const studio=unpackStudioRows(values);
+ return {...defaultEdits(),...Object.fromEntries(rows.filter(({module})=>!module.startsWith('studio:')).map(({module,value})=>[module,value])),studio};
 }
 
 export function listProjects() {
@@ -117,7 +127,7 @@ async function existing(store,id) {
  return project;
 }
 
-export function saveEdits(id,revision,patch,metadata = {}) {
+export function saveEdits(id,revision,patch,metadata = {},previousStudio) {
  return transaction(['projects','edits','checkpoints'],'readwrite',async ({projects,edits,checkpoints})=>{
   const current=await existing(projects,id);
   if(current.revision!==revision)throw Error('This world changed in another tab. Export this session as a backup before reopening.');
@@ -130,7 +140,9 @@ export function saveEdits(id,revision,patch,metadata = {}) {
     planet:current.planet,edits:await getEdits(edits,id)});
    next.recoveredAt=now.toISOString();
   }
-  putEdits(edits,id,patch);
+  const hasIndex=patch.studio&&await request(edits.getKey([id,INDEX_ROW]));
+  const prior=hasIndex?(previousStudio??(await getEdits(edits,id)).studio):undefined;
+  putEdits(edits,id,patch,prior);
   projects.put(next);
   return next;
  });
@@ -217,7 +229,9 @@ export function restoreCheckpoint(id,checkpointId) {
   const target=await request(stores.checkpoints.get([id,checkpointId]));
   if(!target)throw Error('This checkpoint no longer exists.');
   await checkpoint(stores,project,'Before last restore','before-restore');
-  putEdits(stores.edits,id,target.edits);
+  const keys=await request(stores.edits.index('project').getAllKeys(id));
+  for(const key of keys)if(key[1].startsWith(ARTICLE_ROW)||key[1].startsWith(IMAGE_ROW)||key[1]===INDEX_ROW)stores.edits.delete(key);
+  putEdits(stores.edits,id,{...defaultEdits(),...target.edits});
   stores.projects.put({...project,planet:target.planet,revision:project.revision+1,modifiedAt:new Date().toISOString()});
  });
 }

@@ -1,21 +1,20 @@
-import {BLOCK_NAMES,MAX_ARTICLE_BLOCKS,MAX_BLOCK_HTML,MAX_IMAGE_SIZE,RICH_BLOCKS,LIVE_BLOCKS,backlinks} from './model.js';
+import {BLOCK_NAMES,MAX_BLOCK_HTML,RICH_BLOCKS,LIVE_BLOCKS,backlinks} from './model.js';
 import {button,node,$} from './dialog.js';
 import {icon} from './radial.js';
-import {richFragment,cleanRich,pasteRich} from './rich-text.js';
+import {richFragment,cleanRich,pasteRich,mention} from './rich-text.js';
+import {articleImage} from './storage.js';
 import {clamp} from '../geo.js';
 
 const id=()=>crypto.randomUUID();
 const entryName=article=>article?.title??'Missing article';
 const table='<table><thead><tr><th>Heading</th><th>Heading</th></tr></thead><tbody><tr><td>Row</td><td>Row</td></tr><tr><td>Row</td><td>Row</td></tr></tbody></table>';
 const blockContent={text:[''],heading:[''],table:[table],columns:['',''],stat:['Name','Details']};
+const rangeEditor=range=>{
+ const start=range?.startContainer;
+ const element=start?.nodeType===Node.ELEMENT_NODE?start:start?.parentElement;
+ return element?.closest('.studio-editable');
+};
 const validModes=['docked','floating','focus'];
-const readerSource=file=>new Promise((resolve,reject)=>{
- const reader=new FileReader();
- reader.onload=()=>resolve(reader.result);
- reader.onerror=()=>reject(Error('Could not read the selected image.'));
- reader.readAsDataURL(file);
-});
-
 export class ArticleEditor {
  constructor(studio) {
   this.studio=studio;
@@ -25,10 +24,25 @@ export class ArticleEditor {
   this.title=$('studio-article-title');
   this.scrolls=new Map();
   this.tabs=[];
+  this.imageUrls=[];
   for(const name of ['undo','redo'])$('studio-'+name).onclick=()=>studio.replay(name==='redo');
   $('studio-close').onclick=()=>this.close();
   $('studio-minimize').onclick=()=>this.minimize();
   $('studio-resume').onclick=()=>{if(this.active)this.open(this.active);};
+  $('studio-add-child').onclick=()=>studio.articleForm(null,{parent:this.active});
+  $('studio-move-article').onclick=()=>studio.library.chooseParent(this.active);
+  $('studio-mention').onclick=()=>this.insertMention(this.editingRange());
+  this.blocks.addEventListener('click',event=>{
+   const chip=event.target.closest('[data-wb-kind]');
+   if(!chip)return;
+   if(chip.dataset.wbKind==='article')this.open(chip.dataset.wbRef);
+   else studio.openEntity(studio.entry(chip.dataset.wbRef));
+  });
+  document.addEventListener('selectionchange',()=>{
+   const range=getSelection()?.rangeCount?getSelection().getRangeAt(0):null;
+   const editable=rangeEditor(range);
+   if(editable&&this.blocks.contains(editable)&&editable.contains(range.endContainer))this.formatRange=range.cloneRange();
+  });
   $('studio-article-settings').onclick=()=>studio.articleForm(this.active);
   $('studio-insert').onclick=event=>{
    const rect=event.currentTarget.getBoundingClientRect();
@@ -43,11 +57,10 @@ export class ArticleEditor {
   for(const control of $('studio-format').querySelectorAll('[data-format]')){
    control.onpointerdown=event=>event.preventDefault();
    control.onclick=()=>{
-    const selected=document.activeElement;
-    const editable=this.blocks.contains(selected)&&selected.isContentEditable?selected:this.blocks.querySelector('[contenteditable]');
-    if(!editable)return;
-    editable.focus({preventScroll:true});
-    document.execCommand(control.dataset.format);
+    if(!this.restoreRange(this.editingRange()))return;
+    const {format}=control.dataset;
+    if(format==='quote')document.execCommand('formatBlock',false,'blockquote');
+    else document.execCommand(format);
    };
   }
   this.blocks.oncontextmenu=event=>{
@@ -57,10 +70,25 @@ export class ArticleEditor {
   };
   this.blocks.onkeydown=event=>{
    if(event.isComposing||event.ctrlKey||event.metaKey)return;
+   if(event.key==='Enter'&&event.target.matches('[data-wb-kind]')){
+    event.preventDefault();
+    event.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    return;
+   }
    const block=event.target.closest('[data-block]');
    const context=event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10');
    const slash=event.key==='/'&&event.target.isContentEditable&&
     (!event.target.textContent.trim()||event.target.textContent.endsWith('\n'));
+   const selection=getSelection();
+   if(event.key==='@'&&event.target.isContentEditable&&selection?.isCollapsed&&selection.rangeCount){
+    const range=selection.getRangeAt(0);
+    const text=range.startContainer.nodeType===Node.TEXT_NODE?range.startContainer.textContent.slice(0,range.startOffset):'';
+    if(!text||/\s$/.test(text)){
+     event.preventDefault();
+     this.insertMention(range.cloneRange());
+     return;
+    }
+   }
    if(!block||(!context&&!slash))return;
    event.preventDefault();
    const range=getSelection()?.rangeCount?getSelection().getRangeAt(0).getBoundingClientRect():null;
@@ -70,12 +98,63 @@ export class ArticleEditor {
   this.setupWindow();
  }
 
+ editingRange() {
+  const editor=rangeEditor(this.formatRange);
+  if(editor&&this.blocks.contains(editor))return this.formatRange;
+  const first=this.blocks.querySelector('.studio-editable');
+  if(!first)return null;
+  const range=document.createRange();
+  range.selectNodeContents(first);
+  range.collapse(false);
+  return range;
+ }
+
+ restoreRange(range) {
+  const editable=rangeEditor(range);
+  if(!editable||!this.blocks.contains(editable)||!editable.contains(range.endContainer))return false;
+  editable.focus({preventScroll:true});
+  const selection=getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+ }
+
+ insertMention(range) {
+  if(!range||!this.blocks.contains(range.startContainer))return;
+  const entries=[
+   {name:'@',kind:'Plain text'},
+   ...this.studio.articleEntries().map(entry=>({...entry,mention:'article'})),
+   ...this.studio.entries.map(entry=>({...entry,mention:'entity'}))
+  ];
+  this.studio.dialog.pick('Insert mention',entries,entry=>{
+   if(!this.restoreRange(range))return;
+   if(!entry.mention)document.execCommand('insertText',false,'@');
+   else document.execCommand('insertHTML',false,mention(entry.mention,entry.id,entry.name).outerHTML+'&#160;');
+  },'Find an article or world entity…');
+ }
+
+ releaseImages() {
+  for(const url of this.imageUrls)URL.revokeObjectURL(url);
+  this.imageUrls=[];
+ }
+
+ image(image) {
+  const img=node('img');
+  const url=URL.createObjectURL(image.src);
+  this.imageUrls.push(url);
+  img.src=url;
+  img.alt=image.alt;
+  img.loading='lazy';
+  return img;
+ }
+
  get current(){return this.studio.article(this.active);}
 
  mount(layout) {
   this.scrolls.clear();
-  this.tabs=Array.isArray(layout.tabs)?[...new Set(layout.tabs)].filter(id=>this.studio.article(id)).slice(0,12):[];
+  this.tabs=Array.isArray(layout.tabs)?[...new Set(layout.tabs)].filter(id=>this.studio.article(id)):[];
   this.active=this.tabs.includes(layout.active)?layout.active:this.tabs.at(-1);
+  this.dockWidth=Number.isFinite(layout.dockWidth)?layout.dockWidth:null;
   this.windowPosition=Array.isArray(layout.window)&&layout.window.length===2&&layout.window.every(Number.isFinite)?layout.window:null;
   this.root.style.removeProperty('width');
   this.root.style.removeProperty('height');
@@ -91,11 +170,12 @@ export class ArticleEditor {
   const same=this.active===id;
   if(!same&&this.active)this.scrolls.set(this.active,this.scroll.scrollTop);
   this.active=id;
-  if(!this.tabs.includes(id))this.tabs=[...this.tabs.slice(-11),id];
+  if(!this.tabs.includes(id))this.tabs=[...this.tabs,id];
   this.root.hidden=false;
   $('studio-resume').hidden=true;
   if(!same||this.rendered!==id)this.render();
   this.renderTabs();
+  this.studio.library.reveal(id);
   this.studio.renderLibrary();
   this.placeWindow();
   if(!same)this.scroll.scrollTop=this.scrolls.get(id)??0;
@@ -108,7 +188,7 @@ export class ArticleEditor {
   if(id===this.active){
    this.active=null;
    if(this.tabs.length)this.open(this.tabs.at(-1));
-   else this.minimize();
+   else{this.releaseImages();this.minimize();}
   }else{this.renderTabs();this.studio.remember();}
   this.studio.renderLibrary();
  }
@@ -139,6 +219,8 @@ export class ArticleEditor {
  }
 
  placeWindow() {
+  if(this.dockWidth)this.root.style.setProperty('--dock-width',this.dockWidth+'px');
+  else this.root.style.removeProperty('--dock-width');
   this.root.style.removeProperty('left');
   this.root.style.removeProperty('top');
   this.root.style.removeProperty('width');
@@ -172,6 +254,11 @@ export class ArticleEditor {
    this.studio.remember();
   };
   window.addEventListener('resize',()=>this.placeWindow());
+  const inspector=$('world-inspector');
+  new ResizeObserver(()=>{
+   const width=innerWidth>960?inspector.getBoundingClientRect().width:0;
+   this.root.style.setProperty('--studio-article-right',(width?width+12:12)+'px');
+  }).observe(inspector);
   const edge=node('div','studio-window-resize');
   edge.tabIndex=0;
   edge.setAttribute('aria-label','Resize floating article');
@@ -196,6 +283,29 @@ export class ArticleEditor {
    this.studio.remember();
   };
   this.root.append(edge);
+  const dock=node('div','studio-dock-resize');
+  dock.tabIndex=0;
+  dock.setAttribute('role','separator');
+  dock.setAttribute('aria-orientation','vertical');
+  dock.setAttribute('aria-label','Resize docked article');
+  const dockResize=width=>{
+   this.dockWidth=clamp(width,310,820);
+   this.placeWindow();
+  };
+  dock.onpointerdown=event=>{
+   if(event.button!==0)return;
+   const width=this.root.offsetWidth,x=event.clientX;
+   dock.setPointerCapture(event.pointerId);
+   dock.onpointermove=move=>dockResize(width+x-move.clientX);
+  };
+  dock.onlostpointercapture=()=>{dock.onpointermove=null;this.studio.remember();};
+  dock.onkeydown=event=>{
+   if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+   event.preventDefault();
+   dockResize(this.root.offsetWidth+(event.key==='ArrowLeft'?24:-24));
+   this.studio.remember();
+  };
+  this.root.append(dock);
  }
 
  renderTabs() {
@@ -219,10 +329,15 @@ export class ArticleEditor {
  render(focusBlock) {
   const article=this.current;
   if(!article){this.close();this.rendered=null;return;}
+  this.releaseImages();
+  this.formatRange=null;
   this.rendered=article.id;
   this.title.value=article.title;
   this.renderTabs();
   this.metadata();
+  const cover=$('studio-article-cover');
+  cover.replaceChildren(...(article.cover?[this.image(article.cover)]:[]));
+  cover.hidden=!article.cover;
   const keep=this.scroll.scrollTop;
   this.blocks.replaceChildren(...article.blocks.map(block=>this.renderBlock(block)));
   if(!article.blocks.length)this.blocks.append(button('＋ Add a block',()=>this.insert('text',null),'studio-add-block'));
@@ -236,7 +351,30 @@ export class ArticleEditor {
 
  metadata() {
   const article=this.current, meta=$('studio-article-meta');
-  meta.replaceChildren(node('span','studio-kicker',this.studio.folder(article.folder)?.name??'Library'));
+  const path=this.studio.library.path(article.id).slice(0,-1);
+  meta.replaceChildren(node('span','studio-kicker',article.icon??'▤'));
+  if(path.length>4){
+   const root=path[0];
+   meta.append(button(root.title,()=>this.open(root.id),'studio-chip'),node('span','studio-kicker','…'));
+  }
+  for(const parent of path.slice(-4))meta.append(button(parent.title,()=>this.open(parent.id),'studio-chip'));
+  for(const tag of article.tags??[])meta.append(button('#'+tag,()=>{
+   this.studio.layout.navigate('library',true);
+   this.studio.library.filter.value=tag;
+   this.studio.library.filter.oninput();
+  },'studio-tag'));
+  const children=this.studio.library.children.get(article.id)??[];
+  const pages=$('studio-subarticles');
+  pages.replaceChildren();
+  if(children.length){
+   pages.append(node('h3','','Subarticles'));
+   for(const child of children.slice(0,24))pages.append(button(child.title,()=>this.open(child.id),'studio-chip'));
+   if(children.length>24)pages.append(button('Browse all '+children.length,()=>{
+    this.studio.layout.navigate('library',true);
+    this.studio.library.expanded.add(article.id);
+    this.studio.renderLibrary();
+   },'studio-chip'));
+  }
   if(article.entity){
    const entity=this.studio.entry(article.entity);
    if(entity)meta.append(button(entity.name,()=>this.studio.openEntity(entity),'studio-chip'));
@@ -282,6 +420,14 @@ export class ArticleEditor {
     editable.setAttribute('aria-label',BLOCK_NAMES[block.type]+(block.content.length>1?' '+(index+1):''));
     editable.dataset.placeholder=block.type==='text'?'Write here or press /…':block.type==='heading'?'Heading':'';
     editable.append(richFragment(html));
+    for(const chip of editable.querySelectorAll('[data-wb-kind]')){
+     const ref=chip.dataset.wbRef;
+     const name=chip.dataset.wbKind==='article'?this.studio.article(ref)?.title:this.studio.entry(ref)?.name;
+     chip.textContent=name??chip.textContent;
+     chip.title='Open '+chip.textContent;
+     chip.setAttribute('role','link');
+     chip.tabIndex=0;
+    }
     editable.onpaste=pasteRich;
     editable.ondrop=event=>event.preventDefault();
     editable.oninput=event=>{
@@ -315,11 +461,13 @@ export class ArticleEditor {
   if(block.type==='gallery'){
    const gallery=node('div','studio-gallery');
    for(const image of block.images){
-    const img=node('img');img.src=image.src;img.alt=image.alt;img.loading='lazy';
-    gallery.append(img);
+    const figure=node('figure','studio-image');
+    const remove=button('×',()=>this.changeBlock(block.id,{images:block.images.filter(item=>item.id!==image.id)}),'studio-icon');
+    remove.setAttribute('aria-label','Remove '+image.alt);
+    figure.append(this.image(image),remove);
+    gallery.append(figure);
    }
-   card.append(gallery);
-   if(block.images.length<8)card.append(button('Add images',()=>this.addImages(block),'studio-chip'));
+   card.append(gallery,button('Add images',()=>this.addImages(block),'studio-chip'));
    return;
   }
   if(block.type==='article'){
@@ -389,10 +537,7 @@ export class ArticleEditor {
 
  insert(type,after) {
   const article=this.current;
-  if(!article||article.blocks.length>=MAX_ARTICLE_BLOCKS){
-   this.studio.notify('This article has reached its block limit.');
-   return;
-  }
+  if(!article)return;
   const block={type,id:id()};
   const add=patch=>{
    if(!this.studio.article(article.id)||this.active!==article.id)return;
@@ -420,9 +565,8 @@ export class ArticleEditor {
   const article=this.active;
   this.studio.dialog.form('Add gallery images',[
    {label:'Images (PNG, JPEG, WebP or GIF)',name:'files',type:'file',required:true,multiple:true,accept:'image/png,image/jpeg,image/webp,image/gif'}
-  ],async({files})=>{
-   if(files.length+block.images.length>8||[...files].some(file=>file.size>MAX_IMAGE_SIZE))throw Error('Use up to eight images per gallery, each no larger than 2 MiB.');
-   const images=await Promise.all([...files].map(async file=>({src:await readerSource(file),alt:file.name.slice(0,160)})));
+  ],({files})=>{
+   const images=[...files].map(articleImage);
    if(this.active===article)this.changeBlock(block.id,{images:[...block.images,...images]});
   },'Add images');
  }

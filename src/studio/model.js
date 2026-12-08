@@ -1,7 +1,7 @@
-export const MAX_STUDIO_BYTES = 32 * 1024 * 1024;
-export const MAX_ARTICLE_BLOCKS = 500;
 export const MAX_BLOCK_HTML = 64 * 1024;
-export const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+export const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
+export const IMAGE_TYPES = new Set(['image/png','image/jpeg','image/webp','image/gif']);
+export const ARTICLE_ICONS = ['▤','◆','✦','♜','⚑','◉','✿','⌂'];
 export const MAX_REGION_POINTS = 150;
 
 export const ENTITY_NAMES = Object.freeze({
@@ -17,7 +17,7 @@ export const BLOCK_NAMES = Object.freeze({
 });
 
 export function emptyStudio() {
- return {folders:[],articles:[],places:[],entities:[],overrides:[],events:[]};
+ return {articles:[],places:[],entities:[],overrides:[],events:[]};
 }
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -36,18 +36,20 @@ const entityKey = value => {
 const relations = value => Array.isArray(value) && value.length <= 50 && value.every(entityKey);
 const rows = (value, max, valid) => Array.isArray(value) && value.length <= max && value.every(valid) &&
  new Set(value.map(row => row.id)).size === value.length;
-const image = value => object(value) && string(value.alt,160) &&
+const legacyImage = value => object(value) && string(value.alt,160) &&
  string(value.src,Math.ceil(MAX_IMAGE_SIZE / 3) * 4 + 32) &&
  /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(value.src);
+const image = value => object(value) && id(value.id) && string(value.alt,160) &&
+ value.src instanceof Blob && IMAGE_TYPES.has(value.src.type) && value.src.size<=MAX_IMAGE_SIZE;
 
-function validBlock(block) {
+function validBlock(block, validImage) {
  if (!object(block) || !id(block.id) || !Object.hasOwn(BLOCK_NAMES,block.type)) return false;
  const {type} = block;
  if (RICH_BLOCKS.has(type)) {
   const count = type === 'columns' || type === 'stat' ? 2 : 1;
   return Array.isArray(block.content) && block.content.length === count && block.content.every(text=>string(text,MAX_BLOCK_HTML));
  }
- if (type === 'gallery') return Array.isArray(block.images) && block.images.length <= 8 && block.images.every(image);
+ if (type === 'gallery') return Array.isArray(block.images) && block.images.every(validImage);
  if (type === 'article') return id(block.ref);
  if (type === 'map') return validPosition(block.position);
  if (type === 'timeline') return true;
@@ -58,12 +60,27 @@ function validBlock(block) {
  return true;
 }
 
-export function validateStudio(studio) {
- const valid = object(studio) &&
-  rows(studio.folders,1000,folder=>object(folder) && id(folder.id) && title(folder.name)) &&
-  rows(studio.articles,2500,article=>object(article) && id(article.id) && title(article.title) &&
-   (article.folder === null || id(article.folder)) && (article.entity === null || entityKey(article.entity)) &&
-   (article.position === null || validPosition(article.position)) && rows(article.blocks,MAX_ARTICLE_BLOCKS,validBlock)) &&
+const unlimited=Infinity;
+const validTitle = article => object(article) && id(article.id) && title(article.title) &&
+ (article.entity===null || entityKey(article.entity)) &&
+ (article.position===null || validPosition(article.position));
+
+export function validateArticle(article) {
+ if(!validTitle(article)||(article.parent!==null&&!id(article.parent))||
+  (article.icon!=null&&!ARTICLE_ICONS.includes(article.icon))||
+  (article.tags!=null&&(!Array.isArray(article.tags)||!article.tags.every(tag=>string(tag,60))))||
+  (article.cover!=null&&!image(article.cover))||
+  !rows(article.blocks,unlimited,block=>validBlock(block,image)))
+  throw Error('Invalid article data.');
+ return article;
+}
+
+export function validateStudio(studio, legacy=false) {
+ const valid = object(studio) && (legacy
+  ? rows(studio.folders,unlimited,folder=>object(folder) && id(folder.id) && title(folder.name)) &&
+    rows(studio.articles,unlimited,article=>validTitle(article) && (article.folder===null||id(article.folder)) &&
+     rows(article.blocks,unlimited,block=>validBlock(block,legacyImage)))
+  : !Object.hasOwn(studio,'folders')&&rows(studio.articles,unlimited,article=>Boolean(validateArticle(article)))) &&
   rows(studio.places,2500,place=>object(place) && id(place.id) && title(place.name) && validPosition(place.position) &&
    (place.type === 'marker' || (place.type === 'region' && Array.isArray(place.points) &&
     place.points.length >= 3 && place.points.length <= MAX_REGION_POINTS && place.points.every(validPosition)))) &&
@@ -74,18 +91,54 @@ export function validateStudio(studio) {
    string(entity.notes,5000) && relations(entity.related)) &&
   rows(studio.events,2500,event=>object(event) && id(event.id) && title(event.title) &&
    string(event.date,80) && string(event.notes,5000) && (event.article === null || id(event.article)));
- if (!valid || new TextEncoder().encode(JSON.stringify(studio)).length > MAX_STUDIO_BYTES)
-  throw Error('Invalid or oversized WorldBuilder studio data.');
+ if (!valid)throw Error('Invalid WorldBuilder studio data.');
+ if(!legacy){
+  validateHierarchy(studio.articles);
+  const ids=new Set();
+  for(const article of studio.articles){
+   const images=article.blocks.flatMap(block=>block.type==='gallery'?block.images:[]);
+   if(article.cover)images.push(article.cover);
+   for(const {id} of images){
+    if(ids.has(id))throw Error('Duplicate article image ID.');
+    ids.add(id);
+   }
+  }
+ }
  return studio;
 }
 
+export function validateHierarchy(articles) {
+ const articlesById=new Map(articles.map(article=>[article.id,article.parent]));
+ const pending=new Map(articlesById);
+ for(const id of pending.keys()){
+  let current=id;
+  const seen=new Set();
+  while(current!==null&&pending.has(current)){
+   if(seen.has(current))throw Error('An article cannot contain itself or an ancestor.');
+   seen.add(current);
+   current=pending.get(current);
+  }
+  if(current!==null&&!articlesById.has(current))throw Error('An article parent is missing.');
+  for(const key of seen)pending.delete(key);
+ }
+}
+
+function mentioned(block, kind, ref) {
+ return block.content?.some(html=>{
+  for(const {groups} of html.matchAll(/data-wb-kind="(?<kind>article|entity)" data-wb-ref="(?<ref>[^"]+)"/g)){
+   if(groups.kind===kind&&groups.ref===ref)return true;
+  }
+  return false;
+ });
+}
+
 export function backlinks(articles, id) {
- return articles.filter(article=>article.id!==id && article.blocks.some(block=>block.type==='article' && block.ref===id));
+ return articles.filter(article=>article.id!==id && article.blocks.some(block=>(block.type==='article' && block.ref===id) || mentioned(block,'article',id)));
 }
 
 export function relatedArticles(articles, key) {
  return articles.filter(article=>article.entity===key || article.blocks.some(
-  block=>(block.type==='entity' || LIVE_BLOCKS.has(block.type)) && block.ref===key));
+  block=>((block.type==='entity' || LIVE_BLOCKS.has(block.type)) && block.ref===key) || mentioned(block,'entity',key)));
 }
 
 export function findEntries(entries, query, limit=60) {

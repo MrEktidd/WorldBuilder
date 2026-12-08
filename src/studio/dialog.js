@@ -61,7 +61,7 @@ export class StudioDialog {
   const save=node('button','primary',action);
   save.type='submit';
   actions.append(save,button('Cancel',()=>this.dialog.close()));
-  if(extra)actions.append(button(extra.label,()=>{if(extra.run()!==false)this.dialog.close();},'studio-danger'));
+  if(extra)actions.append(button(extra.label,()=>{try{if(extra.run()!==false)this.dialog.close();}catch(problem){error.textContent=problem.message;}},'studio-danger'));
   form.append(error,actions);
   form.onsubmit=async event=>{
    event.preventDefault();
