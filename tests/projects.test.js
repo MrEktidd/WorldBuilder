@@ -80,7 +80,7 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  const project=newProject({surface,foundation});
  const studio={
   places:[{id:'coast',type:'region',name:'Bleeding Coast',position:[179,0],points:[[178,0],[-179,0],[179,1]]}],
-  entities:[],
+  entities:[],settlements:[],
   articles:[
    {id:'coast-note',title:'Coast',parent:'west-note',entity:'region:coast',position:[179,0],blocks:[
     {id:'1',type:'article',ref:'west-note'},
@@ -96,7 +96,7 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  };
  const file=await exportArchive({project,foundation,edits:{...edits,studio}});
  const restored=await importArchive(file);
- assert.equal(restored.project.modules.studio,2);
+ assert.equal(restored.project.modules.studio,3);
  assert.deepEqual(restored.edits.studio,studio);
  assert.equal(await restored.edits.studio.articles[0].blocks[1].images[0].src.text(),'abc');
  const invalid=structuredClone(studio);
@@ -121,8 +121,8 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.1.83');
- assert.equal(upgradedManifest.modules.studio,2);
+ assert.equal(upgradedManifest.appVersion,'0.1.84');
+ assert.equal(upgradedManifest.modules.studio,3);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;
  entries['manifest.json']=new TextEncoder().encode(JSON.stringify(required));
@@ -177,4 +177,40 @@ test('large deep libraries validate and a text edit rewrites only its article ro
  assert.equal(restored.articles[0].blocks.at(-1).images[0].src.size,6*MiB);
  const cyclic={...studio,articles:[{...articles[0],parent:articles.at(-1).id},...articles.slice(1)]};
  assert.throws(()=>validateEdits({...edits,studio:cyclic}),/ancestor/);
+});
+
+test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.84 changes',async()=>{
+ const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
+ const {archiveUsage}=await import('../src/projects/project-archive.js');
+ const foundation=rasterFoundation(surface,'legacy-cache');
+ const project=newProject({surface,foundation});
+ const encoded=new TextEncoder(), decoded=new TextDecoder();
+ const backup=await exportArchive({project,foundation,edits});
+ const entries=unzipSync(new Uint8Array(await backup.arrayBuffer()));
+ const manifest=JSON.parse(decoded.decode(entries['manifest.json']));
+ const studio=JSON.parse(decoded.decode(entries['studio/world.json']));
+ manifest.modules.studio=2;
+ manifest.appVersion='0.1.83';
+ delete studio.settlements;
+ entries['manifest.json']=encoded.encode(JSON.stringify(manifest));
+ entries['studio/world.json']=encoded.encode(JSON.stringify(studio));
+ const migrated=await importArchive(new Blob([zipSync(entries)]));
+ assert.deepEqual(migrated.edits.studio.settlements,[]);
+ const id='wb-0b3b48ae-1fe5-47a8-812c-410774c57147';
+ migrated.edits.studio.settlements=[
+  {id,name:'Slate Harbor',population:0,position:[179.8,-43],capital:false,port:true},
+  {id:'12',deleted:true,position:[-43,75]}
+ ];
+ migrated.edits.labels.push(['burg:'+id,[177.5,-41]]);
+ const record={project:migrated.project,foundation,edits:migrated.edits};
+ const current=await exportArchive(record);
+ const restored=await importArchive(current);
+ assert.deepEqual(restored.edits,migrated.edits);
+ const contents=unzipSync(new Uint8Array(await current.arrayBuffer()));
+ const size=Object.values(contents).reduce((sum,bytes)=>sum+bytes.byteLength,0);
+ assert.equal(archiveUsage(record).total,size);
+ const invalid=JSON.parse(decoded.decode(contents['studio/world.json']));
+ delete invalid.settlements;
+ contents['studio/world.json']=encoded.encode(JSON.stringify(invalid));
+ await assert.rejects(importArchive(new Blob([zipSync(contents)])),/Invalid studio settlements/);
 });

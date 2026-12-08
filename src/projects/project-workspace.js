@@ -1,6 +1,7 @@
-import * as store from './project-store.js';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js';
-import {importGeography,readArchive,writeArchive} from './project-manager.js';
+import * as store from './project-store.js?v=0.1.84';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.84';
+import {validCellCache} from '../world/cell-data.js';
+import {importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.84';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
@@ -19,6 +20,15 @@ export class ProjectWorkspace {
     const {surface}=await importGeography(foundation.files,progress);
     record.surface=validateRaster(surface);
     await store.cacheSurface(foundation.id,surface).catch(()=>{}); // Optional; the source remains available.
+   }else if(!validCellCache(record.surface.cellData)){
+    try{
+     const cellData=await importCells(foundation.files[0],progress);
+     record.surface={...record.surface,cellData};
+     await store.cacheSurface(foundation.id,record.surface).catch(()=>{});
+    }catch{
+     record.surface={...record.surface,cellData:null,notes:[...record.surface.notes,
+      'Source cells could not be indexed. The existing atlas cache is still available.']};
+    }
    }
   }
   await this.mount(record);

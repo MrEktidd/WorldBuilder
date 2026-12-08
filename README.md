@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.83
+# WorldBuilder — Alpha 0.1.84
 
 A local-first worldbuilding studio for original worlds. Explore an Azgaar map as a WebGL globe and build a linked library of articles, places, entities, and events around it.
 
@@ -11,17 +11,21 @@ The project launcher opens first. **Create from Azgaar** accepts Full JSON and o
 
 The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity.
 
-- **Right-click the globe** for the radial actions. Create an article at the clicked coordinates, save a location, start drawing a region, inspect the map, or paint a resource. The ✦ button opens the same menu at the map center on touch devices. Shift+F10 opens it from the focused globe. Arrow keys move between actions and Esc returns to the previous ring.
+- **Right-click the globe** for the radial actions. Create an article at the clicked coordinates, save a location, start drawing a region, inspect the source cell, create a settlement, or paint a resource. The ✦ button opens the same menu at the map center on touch devices. Shift+F10 opens it from the focused globe. Arrow keys move between actions and Esc returns to the previous ring.
 - **Library** is a tree of articles. Use a blank parent to organize a subject or write an overview above its subarticles. Use **＋ Subarticle** in an article or the **+** at its Library row. Drag an article onto its new parent or use **Move article** to find the destination by name. Deleting a parent moves its immediate children up one level. Properties holds templates for new articles and cover, icon, and tag controls.
 - **Writing** supports docked, floating, and focus views. Drag the left edge of a docked article to resize it. Type `@` at the start of a word to mention a page or world entity. Right-click a block, use **Insert**, or type `/` in an empty block for tables, galleries, or live world data.
-- **World Data** includes Azgaar nations, settlements, cultures, religions, resources, and available river guides, plus custom entities and places. The inspector’s **Article** tab connects lore and relationships to a nation or settlement. Authored names and populations are stored alongside the Azgaar foundation. Linked population, geography, and resource blocks read the current world data.
+- **World Data** has sortable, paginated tables for nations, settlements, cultures, and religions. Use the type selector, search, and filters to narrow results. Select a row to inspect it, focus the globe, edit its properties, or open its article. **Expand** makes room for more columns while keeping the globe open. The directory also includes provinces, river guides, resources, places, and custom entities.
+- **Settlements** can be created from **Places → Create settlement** in the globe’s radial menu or **＋ Settlement** in World Data. The editor offers cell affiliations, accepts custom types and any valid site, and warns about water placement. Use **Choose on globe** to relocate a settlement. Its label position remains an independent map setting. Remove and restore settlements from World Data, or reset an imported settlement to its source values.
+- **Cell inspection** is available through **Inspect cell** on the globe or **Tools → Inspect cells**. **Layers → Cell boundaries** displays nearby boundaries at close zoom. The **Themes** selector opens Political, Cultures, Religions, and Population density views where the source supports them.
+- **Population** distinguishes source values, authored overrides, and calculated national totals. A nation can use imported rural population plus current settlement populations. Density views use spherical cell area and indicate whether their source counts settlements. The inspector’s **Article** tab and live population blocks read resolved data.
 - **History** stores dated events and optional links to articles. Add a Timeline block to surface these events inside an article. **Ctrl or Command + K** searches across the world.
-- Studio edits autosave and have session undo and redo. River editing and resource brush strokes have their existing controls. Camera position, open tabs, and panel settings are remembered locally per world. **Export .world** includes nested articles and images, places, entity overrides and relationships, and events. Worlds and backups from 0.1.82 convert folders into blank parent articles. Earlier archives open with an empty studio. Article counts and nesting depth have no fixed app limit. Local storage follows the browser’s quota and portable backups follow the archive size limit.
+- Studio edits autosave and have session undo and redo. River editing and resource brush strokes have their existing controls. Camera position, open tabs, and panel settings are remembered locally per world. **Export .world** includes nested articles and images, places, entity overrides and relationships, and events. Worlds and backups from 0.1.82 convert folders into blank parent articles. Earlier archives without Studio open with an empty library. Projects from 0.1.83 keep existing overrides and build a cell cache from the retained source on first open. Article counts and nesting depth have no fixed app limit. Local storage follows the browser’s quota and portable backups follow the archive size limit. **Settings → Portable backup size** reports the expanded archive size and remaining capacity.
 
 ## Architecture
 - `src/geo.js`: spherical coordinate conversion, picking, sampling.
 - `src/renderer.js`, `src/shader.js`: GPU surface visualization and original procedural material textures, atmosphere, clouds and illumination.
-- `src/import-worker.js`: FMG/GeoJSON source conversion into a render cache. Original files remain authoritative and unchanged.
+- `src/import-worker.js`: FMG and GeoJSON import worker for the rendering cache and queryable source cells.
+- `src/world/` and `src/world-entities.js`: compact cell storage, spatial picking, thematic rendering, and entity resolution. [World data notes](docs/world-data.md)
 - `src/preview.js`: compact bootstrap world data.
 - `src/projects/`: project schemas, IndexedDB library, migration, autosave, checkpoints and portable archives.
 - `src/surface-cache.js`: reader for the previous single-world storage.
@@ -35,14 +39,14 @@ Satellite and 3D terrain share procedural textures and optional CC0 ground-mater
 
 Import Azgaar **Full JSON** to see state borders, state names, and burgs in orbit through regional zoom. Capitals and major settlements appear first. Zoom in to see smaller burgs. Click a state or burg to inspect it, or use **Find a state or burg** in the sidebar to center the map on a result. Toggle **Borders**, **Labels**, and **Azgaar state colors** independently under **Layers**.
 
-Click a label to highlight it, then drag the text to its new position on the globe. **Reset label position** in the inspector restores the default placement. Positions are saved locally per world. The original Azgaar records, settlement markers, and state borders keep their imported coordinates.
+Click a label to highlight it, then drag the text to its new position on the globe. **Reset label position** in the inspector restores the default placement. Positions are saved locally per world. Label dragging only affects text. Use **Edit settlement → Choose on globe** to move a settlement marker. Territorial boundaries and original Azgaar files preserve their source coordinates.
 
 Azgaar records are saved locally alongside the terrain cache in a separate IndexedDB store. Reimport Full JSON to add politics to an older cache or the bundled overview. You can still import Rivers GeoJSON on its own for the active world.
 
 Map labels use [Spectral](https://github.com/productiontype/Spectral) by Production Type. The [bundled font files](https://www.npmjs.com/package/@fontsource/spectral/v/5.2.8) are served with the atlas under the [SIL Open Font License](assets/fonts/Spectral-OFL.txt).
 
 ## Checks
-`node --test tests/geo.test.js` checks coordinate conventions and camera picking. Run `npm test` for coordinate and visual-field checks. Browser visual QA remains required.
+Run `npm test` for geography, world data, migration, archive, and rendering checks. For the Chromium workflow suite, install the Playwright version used by CI with `npm install --no-save --package-lock=false playwright@1.56.1`, start the static server, and run `node tests/browser-smoke.mjs`. Set `WORLDBUILDER_TEST_URL` for a different server address or `WORLDBUILDER_CHROMIUM` for a local Chromium executable.
 
 ## 0.1.1 terrain pass
 The 4096×2048 import cache has four times as many samples as 0.1.0. Satellite materials blend decoded neighboring biome colors (not numeric IDs), coastlines use filtered land coverage, and world-space procedural detail is frequency-filtered against screen resolution. The lightweight bundled overview still lacks source-scale detail; import the full world once to use the detailed cache. Fine texture is illustrative, not new canonical geography. A quadtree and actual local terrain meshes are future work.

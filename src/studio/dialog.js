@@ -49,31 +49,42 @@ export class StudioDialog {
    if(field.multiple)control.multiple=true;
    if(field.max)control.maxLength=field.max;
    if(field.required)control.required=true;
-   if(field.type==='number'){control.min=0;control.max=1e15;control.step='any';}
+   if(field.type==='number'){control.min=field.min??0;control.max=field.maxValue??1e15;control.step='any';}
    if(field.type!=='file')control.value=field.value??'';
    label.append(control);
    form.append(label);
+   if(field.suggestions){
+    const list=node('datalist');
+    list.id='studio-options-'+field.name;
+    list.replaceChildren(...field.suggestions.map(value=>new Option(value,value)));
+    control.setAttribute('list',list.id);
+    form.append(list);
+   }
    return [field.name,control];
   }));
   const error=node('p','studio-form-error');
   error.setAttribute('role','status');
+  const status=node('p','quality-note');
+  status.setAttribute('aria-live','polite');
   const actions=node('div','studio-actions');
   const save=node('button','primary',action);
   save.type='submit';
   actions.append(save,button('Cancel',()=>this.dialog.close()));
   if(extra)actions.append(button(extra.label,()=>{try{if(extra.run()!==false)this.dialog.close();}catch(problem){error.textContent=problem.message;}},'studio-danger'));
-  form.append(error,actions);
+  form.append(status,error,actions);
+  const values=()=>Object.fromEntries(Object.entries(inputs).map(([name,input])=>
+   [name,input.type==='file'?input.files:input.value.trim()]));
   form.onsubmit=async event=>{
    event.preventDefault();
    save.disabled=true;
    try{
-    const values=Object.fromEntries(Object.entries(inputs).map(([name,input])=>[name,input.type==='file'?input.files:input.value.trim()]));
-    const next=await submit(values);
+    const next=await submit(values());
     if(next!==false&&this.body.contains(form))this.dialog.close();
    }catch(problem){error.textContent=problem.message;}
    finally{save.disabled=false;}
   };
   this.show(title,form);
+  return {inputs,actions,status,values};
  }
 
  pick(title, entries, choose, placeholder='Search…') {

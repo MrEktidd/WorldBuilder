@@ -5,11 +5,15 @@ const activeRecord = record => Number.isInteger(record?.i) && record.i > 0 && !r
 const isPoint = point => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]);
 
 export function importPolitics(pack, position, width, height) {
-  const stateRecords = (pack.states ?? []).filter(activeRecord);
-  const burgRecords = (pack.burgs ?? []).filter(activeRecord);
+  const stateRecords = Array.isArray(pack.states)?pack.states.filter(activeRecord):[];
+  const burgRecords = Array.isArray(pack.burgs)?pack.burgs.filter(activeRecord):[];
   if (!stateRecords.length && !burgRecords.length) return null;
 
   const cells = new Map(pack.cells.map((cell, index) => [cell.i ?? index, cell]));
+  const vertices = pack.vertices.some((vertex,index)=>vertex?.i!=null&&vertex.i!==index)?
+    new Map(pack.vertices.map((vertex,index)=>[vertex?.i??index,index])):null;
+  const vertexIndex = id => vertices ? vertices.get(id) : id;
+  const point = index => pack.vertices[index]?.p;
   const slots = new Map(stateRecords.map((state, index) => [state.i, index + 1]));
   const capitals = new Map(stateRecords.map(state => [state.capital, state.i]));
   const burgs = burgRecords.map(source => {
@@ -21,6 +25,7 @@ export function importPolitics(pack, position, width, height) {
       name: source.name || 'Burg ' + source.i,
       position: isPoint(location) ? position(location) : null,
       stateId: source.state ?? cell?.state ?? capitals.get(source.i),
+      provinceId: source.province ?? cell?.province,
       cultureId: source.culture ?? cell?.culture,
       religionId: source.religion ?? cell?.religion,
       capital: Boolean(source.capital) || capitals.has(source.i),
@@ -31,18 +36,17 @@ export function importPolitics(pack, position, width, height) {
   const edges = new Map();
   const firstCell = new Map();
   const area = new Map();
-  const vertexCount = pack.vertices.length;
   const ownership = new Uint16Array(stateRecords.length ? width * height : 0);
 
   for (const cell of pack.cells) {
     if (cell.h < 20 || !slots.has(cell.state)) continue;
     if (isPoint(cell.p) && !firstCell.has(cell.state)) firstCell.set(cell.state, cell.p);
     area.set(cell.state, (area.get(cell.state) ?? 0) + (cell.area || 1));
-    for (let index = 0; index < cell.v.length; index++) {
-      const a = cell.v[index];
-      const b = cell.v[(index + 1) % cell.v.length];
-      if (a === b || !isPoint(pack.vertices[a]?.p) || !isPoint(pack.vertices[b]?.p)) continue;
-      const key = Math.min(a, b) * vertexCount + Math.max(a, b);
+    for (let index = 0; index < (cell.v?.length??0); index++) {
+      const a=vertexIndex(cell.v[index]);
+      const b=vertexIndex(cell.v[(index+1)%cell.v.length]);
+      if(a===b||!isPoint(point(a))||!isPoint(point(b)))continue;
+      const key=Math.min(a,b)*pack.vertices.length+Math.max(a,b);
       if (!edges.has(key)) edges.set(key, {a, b, state: cell.state});
       else {
         const edge = edges.get(key);
@@ -55,7 +59,7 @@ export function importPolitics(pack, position, width, height) {
   const boundaries = [], boundaryOwners = [];
   for (const edge of edges.values()) {
     if (!edge) continue;
-    boundaries.push(...position(pack.vertices[edge.a].p), ...position(pack.vertices[edge.b].p));
+    boundaries.push(...position(point(edge.a)), ...position(point(edge.b)));
     boundaryOwners.push(edge.state, edge.neighbor ?? 0);
   }
 
@@ -74,7 +78,7 @@ export function importPolitics(pack, position, width, height) {
 
   return {
     slots,
-    model: {version: POLITICS_VERSION, width, height, states, burgs, ownership, boundaries: Float32Array.from(boundaries), boundaryOwners}
+    model: {version: POLITICS_VERSION, width, height, states, burgs, ownership, settlementCoverage:Array.isArray(pack.burgs), boundaries: Float32Array.from(boundaries), boundaryOwners}
   };
 }
 
@@ -134,7 +138,7 @@ const placementKey = worldKey => 'worldbuilder.labelPositions.v1.' + worldKey;
 export function loadLabelPositions(worldKey) {
   try {
     const entries = JSON.parse(localStorage.getItem(placementKey(worldKey))) ?? [];
-    return new Map(entries.filter(([key, point]) => /^(state|burg):\d+$/.test(key) &&
+    return new Map(entries.filter(([key, point]) => /^(?:state:\d+|burg:(?:\d+|wb-[a-f0-9-]{36}))$/.test(key) &&
       isPoint(point) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90));
   } catch {
     return new Map();

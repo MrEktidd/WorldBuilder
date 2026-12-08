@@ -21,6 +21,7 @@ export class PoliticalTint {
     if (this.model === model) return;
     this.model = model;
     this.uploaded = false;
+    this.theme = null;
     this.upload(1, 1, new Uint8Array(4));
   }
 
@@ -32,11 +33,19 @@ export class PoliticalTint {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  bind(show) {
+  bind(show,theme=null) {
     const model = this.model;
     this.gl.activeTexture(this.gl.TEXTURE0 + TEXTURE_UNIT);
     this.gl.bindTexture(this.gl.TEXTURE_2D, this.texture);
     this.gl.activeTexture(this.gl.TEXTURE0);
+    if(theme){
+      if(this.theme!==theme||this.uploaded)this.upload(theme.width,theme.height,theme.pixels);
+      this.theme=theme;
+      this.uploaded=false;
+      this.gl.uniform1i(this.enabled,2);
+      return;
+    }
+    this.theme=null;
     const enabled = Boolean(show && model?.ownership.length);
     if (enabled && !this.uploaded) {
       const canvas = document.createElement('canvas');

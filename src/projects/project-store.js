@@ -13,11 +13,11 @@ const request = req => new Promise((resolve, reject) => {
 
 function open() {
  return new Promise((resolve,reject) => {
-  const req = indexedDB.open(DATABASE,2);
+  const req = indexedDB.open(DATABASE,3);
   req.onblocked = () => reject(Error('World storage is blocked by another tab.'));
   req.onerror = () => reject(req.error);
   req.onupgradeneeded = event => {
-   // Older app shells must reopen with the current code before writing partitioned studio data.
+   // Version 3 retains all stores and prevents older shells from writing pre-settlement schemas.
    if(event.oldVersion!==0)return;
    const db=req.result;
    db.createObjectStore('projects',{keyPath:'id'}).createIndex('foundation','foundationId');

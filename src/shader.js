@@ -86,6 +86,14 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // Normalize lake membership among WATER samples. Prevents a dark ocean-colored
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
+if(mode>=4){
+ vec4 thematic=politicalColors!=0?texture(politicalTint,t):vec4(0.);
+ vec3 base=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
+ if(coverage>.5)base=vec3(.314,.341,.396);
+ vec3 color=mix(base,thematic.rgb,thematic.a);
+ frag=vec4(color,1.);
+ return;
+}
 if(mode==3){
  float coastLight=exp(-abs(shoreDistance(t))*.53);
  // Use the same source elevation as Elevation view. Equal heights get equal gray.
