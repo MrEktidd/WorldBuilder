@@ -1,4 +1,4 @@
-import {defaultEdits} from './project-schema.js';
+import {APP_VERSION,MODULES,defaultEdits} from './project-schema.js';
 
 const DATABASE = 'worldbuilder-projects';
 const STORES = ['projects','foundations','edits','caches','checkpoints','system'];
@@ -122,7 +122,7 @@ export function saveEdits(id,revision,patch,metadata = {}) {
   const current=await existing(projects,id);
   if(current.revision!==revision)throw Error('This world changed in another tab. Export this session as a backup before reopening.');
   const now=new Date();
-  const next={...current,...metadata,revision:revision+1,modifiedAt:now.toISOString()};
+  const next={...current,...metadata,appVersion:APP_VERSION,modules:MODULES,revision:revision+1,modifiedAt:now.toISOString()};
   // Keep one automatic recovery point. Larger authored modules are copied at
   // most once per interval, and immutable geography is always shared.
   if(!current.recoveredAt||now-Date.parse(current.recoveredAt)>=15*60*1000){

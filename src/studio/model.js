@@ -1,0 +1,103 @@
+export const MAX_STUDIO_BYTES = 32 * 1024 * 1024;
+export const MAX_ARTICLE_BLOCKS = 500;
+export const MAX_BLOCK_HTML = 64 * 1024;
+export const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+export const MAX_REGION_POINTS = 150;
+
+export const ENTITY_NAMES = Object.freeze({
+ state:'Nation', burg:'Settlement', culture:'Culture', religion:'Religion', river:'River',
+ marker:'Location', region:'Region', custom:'Entity', resource:'Resource', good:'Azgaar resource'
+});
+export const RICH_BLOCKS = new Set(['text','heading','table','columns','stat']);
+export const LIVE_BLOCKS = new Set(['population','geography','resources']);
+export const BLOCK_NAMES = Object.freeze({
+ text:'Text', heading:'Heading', table:'Table', columns:'Columns', stat:'Stat block',
+ gallery:'Image gallery', article:'Article link', entity:'Linked entity', map:'Map location',
+ population:'Live population', geography:'Geography report', resources:'Resource report', timeline:'Timeline'
+});
+
+export function emptyStudio() {
+ return {folders:[],articles:[],places:[],entities:[],overrides:[],events:[]};
+}
+
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const string = (value, max) => typeof value === 'string' && value.length <= max;
+const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+const title = value => string(value,120) && Boolean(value.trim());
+const coordinate = (value, max) => Number.isFinite(value) && Math.abs(value) <= max;
+export const validPosition = value => Array.isArray(value) && value.length === 2 &&
+ coordinate(value[0],180) && coordinate(value[1],90);
+const population = value => value === null || (Number.isFinite(value) && value >= 0 && value <= 1e15);
+const entityKey = value => {
+ if (!string(value,300)) return false;
+ const separator = value.indexOf(':');
+ return separator > 0 && Object.hasOwn(ENTITY_NAMES,value.slice(0,separator)) && separator < value.length-1;
+};
+const relations = value => Array.isArray(value) && value.length <= 50 && value.every(entityKey);
+const rows = (value, max, valid) => Array.isArray(value) && value.length <= max && value.every(valid) &&
+ new Set(value.map(row => row.id)).size === value.length;
+const image = value => object(value) && string(value.alt,160) &&
+ string(value.src,Math.ceil(MAX_IMAGE_SIZE / 3) * 4 + 32) &&
+ /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(value.src);
+
+function validBlock(block) {
+ if (!object(block) || !id(block.id) || !Object.hasOwn(BLOCK_NAMES,block.type)) return false;
+ const {type} = block;
+ if (RICH_BLOCKS.has(type)) {
+  const count = type === 'columns' || type === 'stat' ? 2 : 1;
+  return Array.isArray(block.content) && block.content.length === count && block.content.every(text=>string(text,MAX_BLOCK_HTML));
+ }
+ if (type === 'gallery') return Array.isArray(block.images) && block.images.length <= 8 && block.images.every(image);
+ if (type === 'article') return id(block.ref);
+ if (type === 'map') return validPosition(block.position);
+ if (type === 'timeline') return true;
+ if (!entityKey(block.ref)) return false;
+ const kind=block.ref.slice(0,block.ref.indexOf(':'));
+ if (type === 'population') return ['state','burg','custom'].includes(kind);
+ if (type === 'resources' || type === 'geography') return kind === 'state';
+ return true;
+}
+
+export function validateStudio(studio) {
+ const valid = object(studio) &&
+  rows(studio.folders,1000,folder=>object(folder) && id(folder.id) && title(folder.name)) &&
+  rows(studio.articles,2500,article=>object(article) && id(article.id) && title(article.title) &&
+   (article.folder === null || id(article.folder)) && (article.entity === null || entityKey(article.entity)) &&
+   (article.position === null || validPosition(article.position)) && rows(article.blocks,MAX_ARTICLE_BLOCKS,validBlock)) &&
+  rows(studio.places,2500,place=>object(place) && id(place.id) && title(place.name) && validPosition(place.position) &&
+   (place.type === 'marker' || (place.type === 'region' && Array.isArray(place.points) &&
+    place.points.length >= 3 && place.points.length <= MAX_REGION_POINTS && place.points.every(validPosition)))) &&
+  rows(studio.entities,2500,entity=>object(entity) && id(entity.id) && title(entity.name) &&
+   string(entity.kind,70) && (entity.position === null || validPosition(entity.position))) &&
+  rows(studio.overrides,10000,entity=>object(entity) && entityKey(entity.id) &&
+   (entity.name === null || title(entity.name)) && population(entity.population) &&
+   string(entity.notes,5000) && relations(entity.related)) &&
+  rows(studio.events,2500,event=>object(event) && id(event.id) && title(event.title) &&
+   string(event.date,80) && string(event.notes,5000) && (event.article === null || id(event.article)));
+ if (!valid || new TextEncoder().encode(JSON.stringify(studio)).length > MAX_STUDIO_BYTES)
+  throw Error('Invalid or oversized WorldBuilder studio data.');
+ return studio;
+}
+
+export function backlinks(articles, id) {
+ return articles.filter(article=>article.id!==id && article.blocks.some(block=>block.type==='article' && block.ref===id));
+}
+
+export function relatedArticles(articles, key) {
+ return articles.filter(article=>article.entity===key || article.blocks.some(
+  block=>(block.type==='entity' || LIVE_BLOCKS.has(block.type)) && block.ref===key));
+}
+
+export function findEntries(entries, query, limit=60) {
+ const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+ if (!terms.length) return entries.slice(0,limit);
+ const exact = [], named = [], matching = [];
+ for (const entry of entries) {
+  const name = entry.name.toLocaleLowerCase();
+  const haystack = (entry.kind+' '+(entry.search ?? '')).toLocaleLowerCase();
+  if (name === terms.join(' ')) exact.push(entry);
+  else if (terms.every(term=>name.includes(term))) named.push(entry);
+  else if (terms.every(term=>name.includes(term) || haystack.includes(term))) matching.push(entry);
+ }
+ return [...exact,...named,...matching].slice(0,limit);
+}

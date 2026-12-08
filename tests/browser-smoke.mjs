@@ -2,6 +2,7 @@ import {chromium} from 'playwright';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
 import {checkWorldInspector} from './world-inspector-smoke.mjs';
+import {checkStudio} from './studio-smoke.mjs';
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:780,height:493}});
@@ -18,4 +19,5 @@ try{
  await checkMobilePinch(browser);
  await checkProjectLibrary(browser);
  await checkWorldInspector(browser);
+ await checkStudio(browser);
 }finally{await browser.close();}

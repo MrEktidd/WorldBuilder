@@ -1,9 +1,12 @@
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-export const APP_VERSION = '0.1.78';
+import {emptyStudio,validateStudio} from '../studio/model.js';
+
+export const APP_VERSION = '0.1.82';
 export const FORMAT_VERSION = 1;
-export const MODULES = Object.freeze({geography:1, hydrology:1, resources:1, politics:1});
-export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation'];
+const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
+export const MODULES = Object.freeze({...LEGACY_MODULES, studio:1});
+export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation', 'studio'];
 export const MiB = 1024 * 1024;
 export const MAX_ARCHIVE_ENTRY = 384 * MiB;
 export const MAX_ARCHIVE_CONTENTS = 640 * MiB;
@@ -18,7 +21,7 @@ export function validateSourceFiles(files) {
 }
 
 export function defaultEdits() {
- return {planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}};
+ return {planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}, studio:emptyStudio()};
 }
 
 export function metadata(name, description = '') {
@@ -48,8 +51,9 @@ const accept = (condition, name) => { if (!condition) throw Error('Invalid proje
 export function validateManifest(value) {
  accept(object(value) && value.format === 'worldbuilder', 'manifest');
  if (value.formatVersion !== FORMAT_VERSION) throw Error('Unsupported world format version '+String(value.formatVersion)+'.');
- accept(object(value.modules) && Object.keys(value.modules).length === Object.keys(MODULES).length &&
-  Object.entries(MODULES).every(([key, version]) => value.modules[key] === version), 'module versions');
+ const versions = Object.hasOwn(value.modules ?? {},'studio') ? MODULES : LEGACY_MODULES;
+ accept(object(value.modules) && Object.keys(value.modules).length === Object.keys(versions).length &&
+  Object.entries(versions).every(([key, version]) => value.modules[key] === version), 'module versions');
  const names = metadata(value.name, value.description);
  accept(typeof value.name === 'string' && typeof value.id === 'string' && value.id.length <= 128 &&
   validDate(value.createdAt) && validDate(value.modifiedAt), 'identity');
@@ -78,6 +82,7 @@ export function validateEdits(edits) {
   Number.isInteger(zone.profile) && zone.profile>=1 && zone.profile<=4 && point(zone.position,4) &&
   zone.position[3]>=Math.cos(Math.PI/30) && zone.position[3]<1), 'geological zones');
  accept(validResourceGeneration(edits.generation), 'resource generation rules');
+ validateStudio(edits.studio);
  return edits;
 }
 

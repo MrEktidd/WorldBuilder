@@ -1,6 +1,7 @@
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE} from './project-schema.js?v=0.1.78';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.82';
+import {emptyStudio,MAX_STUDIO_BYTES} from '../studio/model.js';
 
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -10,7 +11,8 @@ const properties={
  paint:'resources/paint.json',
  generation:'resources/generation.json',
  labels:'civilizations/label-positions.json',
- geology:'geography/geological-zones.json'
+ geology:'geography/geological-zones.json',
+ studio:'studio/world.json'
 };
 const binary={
  data:['geography/surface.rgba',Uint8Array],
@@ -36,6 +38,7 @@ function crc32(data){
 function archiveEntries(record) {
  const {project,foundation,edits}=record;
  const {foundationId,thumbnail,revision,...manifest}=project;
+ Object.assign(manifest,{modules:MODULES,appVersion:APP_VERSION});
  if(foundation.type==='source')manifest.sourceNames=foundation.files.map(file=>file.name);
  const files=new Map([['manifest.json',json(manifest)]]);
  for(const [key,path] of Object.entries(properties))files.set(path,json(edits[key]));
@@ -146,7 +149,13 @@ export async function importArchive(blob,progress=()=>{}){
  const readJson=async path=>JSON.parse(decoder.decode(await read(path)));
  const project=validateManifest(await readJson('manifest.json'));
  const edits={};
- for(const [key,path] of Object.entries(properties))edits[key]=await readJson(path);
+ for(const [key,path] of Object.entries(properties)){
+  if(key==='studio'){
+   if(!project.modules.studio){edits.studio=emptyStudio();continue;}
+   if(entries.get(path)?.original>MAX_STUDIO_BYTES)throw Error('WorldBuilder studio data is too large.');
+  }
+  edits[key]=await readJson(path);
+ }
  validateEdits(edits);
  if(entries.has('assets/thumbnail.webp')){
   if(entries.get('assets/thumbnail.webp').original>MiB)throw Error('Project thumbnail is too large.');

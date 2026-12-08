@@ -33,7 +33,6 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
    await touch('touchEnd', []);
   };
 
-  await page.locator('#close-inspector').tap();
   assert.match(await page.locator('#hint').textContent(), /Pinch to zoom/);
   const initial = await altitude();
   await pinch(32, 72);
@@ -45,7 +44,6 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
   await page.touchscreen.tap(x, y);
   assert.equal(await page.locator('#inspector').isVisible(), true, 'A fresh tap still inspects the globe');
 
-  await page.locator('#show-layers').tap();
   await page.locator('[data-mode="3"]').tap();
   await page.getByRole('button', {name: 'Paint Copper', exact: true}).tap();
   const beforePaintPinch = await altitude();
@@ -54,7 +52,7 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
   const undo = page.getByRole('button', {name: 'Undo paint stroke', exact: true, includeHidden: true});
   assert.notEqual(await undo.getAttribute('hidden'), null, 'The first finger must not leave a paint stroke during a pinch');
   await page.touchscreen.tap(x, y);
-  await page.locator('#show-layers').tap();
+  await page.locator('#studio-resource-toggle').tap();
   await undo.waitFor({state: 'visible'});
   console.log('PASS: mobile pinch to zoom in and out, tap to inspect, and pinch without leaving paint.');
  } finally {
