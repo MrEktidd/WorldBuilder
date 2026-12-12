@@ -61,6 +61,13 @@ export class WorldDatabase {
   this.search=$('studio-data-filter');
   this.filter=$('studio-data-affiliation');
   this.properties=$('studio-data-properties');
+  this.clear=$('studio-clear-filters');
+  this.clear.onclick=()=>{
+   this.search.value=this.filter.value=this.properties.value='';
+   this.page=0;
+   this.render();
+   this.search.focus();
+  };
   this.reset();
   this.kind.onchange=()=>{this.reset(false);this.render();};
   this.search.oninput=this.filter.onchange=this.properties.onchange=()=>{this.page=0;this.render();};
@@ -112,6 +119,7 @@ export class WorldDatabase {
    ...categories.map(([value,label])=>new Option(label,value)));
   if(categories.some(([value])=>value===previousProperty))this.properties.value=previousProperty;
   const property=this.properties.hidden?'':this.properties.value;
+  this.clear.hidden=!(this.search.value||filterValue||property);
   const matches=entry=>(!filterValue||(filterValue==='unknown'?entry.record.stateId==null:String(entry.record.stateId)===filterValue))&&
    (!property||(type==='burg'?entry.record[property]===true:category(entry.record)===property));
   const sort=fields?.find(field=>field.key===this.sort);
@@ -119,15 +127,10 @@ export class WorldDatabase {
   const pages=Math.max(1,Math.ceil(entries.length/PAGE_SIZE));
   this.page=Math.min(this.page,pages-1);
   const visible=entries.slice(this.page*PAGE_SIZE,(this.page+1)*PAGE_SIZE);
-  const active=studio.entry(this.selected);
+  const previousScroll=this.root.querySelector('.database-scroll');
+  const scrollLeft=previousScroll?.scrollLeft??0;
   this.root.replaceChildren();
-  const tools=node('div','studio-actions database-row-actions');
-  if(active&&fields&&entries.some(entry=>entry.id===active.id)){
-   tools.append(button('Inspect',()=>studio.openEntity(active)),button('Focus globe',()=>studio.openEntity(active,true)),
-    button('Edit',()=>studio.entityForm(active.id)),button('Article',()=>studio.openEntityArticle(active)));
-   tools.children[1].disabled=!active.position;
-   this.root.append(tools);
-  }
+  if(!visible.some(entry=>entry.id===this.selected))this.selected=null;
   if(!visible.length){
    const empty=source.length?'No matching entities.':({
     state:'No nations in this world.',burg:'No settlements yet. Use ＋ Settlement to place one.',
@@ -137,7 +140,31 @@ export class WorldDatabase {
    return;
   }
   if(fields){
+   const tools=node('div','database-row-actions');
    const scroll=node('div','database-scroll'),table=node('table','database-table');
+   const selectRow=entry=>{
+    this.selected=entry?.id??null;
+    for(const row of table.tBodies[0].rows){
+     const control=row.querySelector('[data-row]');
+     const selected=control.dataset.row===this.selected;
+     row.classList.toggle('database-selected',selected);
+     control.setAttribute('aria-pressed',String(selected));
+    }
+    tools.replaceChildren();
+    tools.hidden=!entry;
+    if(!entry)return;
+    const actions=node('div','studio-actions');
+    const focusGlobe=button('Focus globe',()=>studio.openEntity(entry,true));
+    focusGlobe.disabled=!entry.position;
+    actions.append(button('Inspect',()=>studio.openEntity(entry)),focusGlobe,
+     button('Edit',()=>studio.entityForm(entry.id)),button('Article',()=>studio.openEntityArticle(entry)));
+    const dismiss=button('×',()=>{
+     table.querySelector('[aria-pressed=true]')?.focus();
+     selectRow(null);
+    },'studio-icon');
+    dismiss.setAttribute('aria-label','Clear selection');
+    tools.append(node('strong','',entry.name),dismiss,actions);
+   };
    table.setAttribute('aria-label',this.kind.selectedOptions[0].text);
    const head=table.createTHead().insertRow();
    for(const column of fields){
@@ -155,13 +182,24 @@ export class WorldDatabase {
    const body=table.createTBody();
    for(const entry of visible){
     const row=body.insertRow();
-    row.classList.toggle('database-selected',entry.id===this.selected);
+    row.onclick=event=>{
+     if(!event.target.closest('button')&&window.getSelection().isCollapsed)selectRow(entry);
+    };
     for(const column of fields){
      const cell=row.insertCell();
      if(column.key==='name'){
-      const select=button(entry.name,()=>{this.selected=entry.id;this.render(entry.id);});
+      const select=button(entry.name,()=>selectRow(entry));
+      select.onkeydown=event=>{
+       if(event.key==='Escape'&&this.selected){
+        event.preventDefault();
+        selectRow(null);
+       }
+       if(!['ArrowDown','ArrowUp'].includes(event.key))return;
+       event.preventDefault();
+       const next=event.key==='ArrowDown'?row.nextElementSibling:row.previousElementSibling;
+       next?.querySelector('[data-row]').focus();
+      };
       select.dataset.row=entry.id;
-      select.setAttribute('aria-pressed',String(entry.id===this.selected));
       cell.append(select);
      }else{
       const value=column.value(entry);
@@ -171,7 +209,9 @@ export class WorldDatabase {
     }
    }
    scroll.append(table);
-   this.root.append(scroll);
+   this.root.append(tools,scroll);
+   selectRow(visible.find(entry=>entry.id===this.selected));
+   scroll.scrollLeft=scrollLeft;
   }else this.root.append(...visible.map(entry=>entryButton(entry,()=>studio.openEntity(entry))));
 
   const pagination=node('div','database-pages');

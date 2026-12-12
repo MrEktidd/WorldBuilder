@@ -87,7 +87,7 @@ export class StudioDialog {
   return {inputs,actions,status,values};
  }
 
- pick(title, entries, choose, placeholder='Search…') {
+ pick(title, entries, choose, placeholder='Search…',filterByKind=false) {
   const wrapper=node('div','studio-picker');
   const input=node('input');
   input.type='search';
@@ -98,16 +98,39 @@ export class StudioDialog {
    this.dialog.close();
    choose(entry);
   };
+  const summary=node('p','studio-search-summary');
+  let source=entries;
+  let matches=[];
   const render=()=>{
-   const matches=findEntries(entries,input.value);
-   results.replaceChildren(...matches.map(entry=>entryButton(entry,()=>take(entry))));
+   matches=findEntries(source,input.value,61);
+   results.replaceChildren(...matches.slice(0,60).map(entry=>entryButton(entry,()=>take(entry))));
+   results.scrollTop=0;
    if(!matches.length)results.append(node('p','studio-empty','No matches.'));
-   return matches;
+   summary.textContent=matches.length>60?'Showing the first 60 results. Refine your search to narrow the list.':
+    matches.length+(matches.length===1?' result':' results');
   };
+  if(filterByKind){
+   const controls=node('div','studio-search-controls');
+   const kind=node('select');
+   kind.setAttribute('aria-label','Search category');
+   kind.add(new Option('All types',''));
+   for(const label of [...new Set(entries.map(entry=>entry.kind))].sort()){
+    kind.add(new Option(label,label));
+   }
+   kind.onchange=()=>{
+    source=kind.value?entries.filter(entry=>entry.kind===kind.value):entries;
+    render();
+    input.focus();
+   };
+   summary.setAttribute('role','status');
+   controls.append(input,kind);
+   wrapper.append(controls,results,summary);
+  }else wrapper.append(input,results);
   input.oninput=render;
   wrapper.onkeydown=event=>{
+   if(event.isComposing||event.target.tagName==='SELECT')return;
    if(event.key==='Enter'&&event.target===input){
-    const [first]=render();
+    const [first]=matches;
     if(first){event.preventDefault();take(first);}
    }
    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -117,7 +140,6 @@ export class StudioDialog {
     list[(list.indexOf(document.activeElement)+offset+list.length)%list.length]?.focus();
    }
   };
-  wrapper.append(input,results);
   render();
   this.show(title,wrapper);
  }

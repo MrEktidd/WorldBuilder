@@ -28,6 +28,10 @@ export async function checkAtlasZoom(browser,baseUrl){
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready',null,{timeout:60000});
   await $('atlas-thematic-mode').selectOption('5');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
+  await $('legend-toggle').click();
+  assert.equal(await $('legend-detail').isVisible(),false);
+  await $('legend-toggle').click();
+  assert.equal(await $('legend-detail').isVisible(),true);
   await zoom('in',6); // Settles near distance 1.29, outside the old polygon cutoff of 1.18.
   await page.waitForFunction(()=>{
    if(!document.querySelector('#scale').textContent.startsWith('NEAR ORBIT'))return false;
@@ -169,6 +173,17 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
 
   await page.locator('[data-workspace=data]').click();
   await $('studio-data-kind').selectOption('burg');
+  await $('studio-data-filter').fill('no matching settlement');
+  await $('studio-clear-filters').click();
+  assert.equal(await $('studio-data-filter').inputValue(),'');
+  assert.equal(await $('studio-data-kind').inputValue(),'burg');
+  const rows=$('studio-data').locator('tbody tr');
+  await rows.first().locator('td').nth(1).click();
+  assert.equal(await rows.first().locator('button').getAttribute('aria-pressed'),'true');
+  await rows.first().locator('button').press('ArrowDown');
+  assert.ok(await rows.nth(1).locator('button').evaluate(control=>document.activeElement===control));
+  await page.keyboard.press('Escape');
+  assert.equal(await $('studio-data').locator('.database-selected').count(),0);
   await $('studio-data-affiliation').selectOption('7');
   await button($('studio-data'),'Population').click();
   await button($('studio-data'),'Population').click();
@@ -184,7 +199,10 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await button(dialog,'Tidecross Settlement').click();
   await $('studio-blocks').getByText('6,500 inhabitants',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Minimize article',exact:true}).click();
-  await search('Tidecross');
+  await page.keyboard.press('Control+k');
+  await input('Search category').selectOption({label:'Settlement'});
+  await input('Search world').fill('Tidecross');
+  await input('Search world').press('Enter');
   await settlement('Tidecross');
   await edit();
   await input('Population').fill('8400');

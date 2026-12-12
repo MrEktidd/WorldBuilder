@@ -17,7 +17,9 @@ Use **World Data → Civilization** or the globe's **Civilization** menu to crea
 
 ## Worldbuilding studio
 
-The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity.
+The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity. On portrait phones, workspace navigation sits below the globe. Select a theme legend’s heading to collapse or reopen it. Double-click the sidebar divider to reset its width.
+
+Use **Ctrl/Command + K** to search across the world, then choose a category to narrow the results. In World Data tables, click any cell to select a row, or use the arrow keys on a name and press Enter. Esc clears the selection when a row name has focus. **Clear filters** keeps your current entity type and sort order.
 
 - **Right-click the globe** for the radial actions. Create an article at the clicked coordinates, save a location, start drawing a region, inspect the source cell, create a settlement, or paint a resource. The ✦ button opens the same menu at the map center on touch devices. Shift+F10 opens it from the focused globe. Arrow keys move between actions and Esc returns to the previous ring.
 - **Library** is a tree of articles. Use a blank parent to organize a subject or write an overview above its subarticles. Use **＋ Subarticle** in an article or the **+** at its Library row. Drag an article onto its new parent or use **Move article** to find the destination by name. Deleting a parent moves its immediate children up one level. Properties holds templates for new articles and cover, icon, and tag controls.

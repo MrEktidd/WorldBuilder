@@ -20,14 +20,33 @@ export class WorkspaceLayout {
    control.onclick=()=>this.navigate(control.dataset.workspace,
     this.section===control.dataset.workspace&&this.expanded()?false:true);
   }
-  $('studio-fold').onclick=()=>this.navigate(this.section,false);
+  $('studio-fold').onclick=()=>this.collapse();
+  $('legend-toggle').onclick=()=>{
+   const detail=$('legend-detail');
+   detail.hidden=!detail.hidden;
+   $('legend-toggle').setAttribute('aria-expanded',String(!detail.hidden));
+  };
+  const narrow=matchMedia('(max-width:760px)');
+  narrow.addEventListener('change',()=>{
+   if(this.section)this.navigate(this.section,!narrow.matches&&this.desktopOpen,false);
+  });
+  const mapHeight=new ResizeObserver(entries=>{
+   for(const {target} of entries){
+    const property=target===$('viewport')?'--globe-height':'--mapbar-height';
+    $('viewport').style.setProperty(property,target.offsetHeight+'px');
+   }
+  });
+  mapHeight.observe($('viewport'));
+  mapHeight.observe($('studio-mapbar'));
+  $('studio-sidebar-resize').title='Drag to resize · Double-click to reset';
+  $('studio-sidebar-resize').ondblclick=()=>this.resize(274);
   for(const [id,panel] of Object.entries(popovers))$(id).onclick=()=>this.popover($(panel).hidden?id:null);
   $('studio-tools').addEventListener('click',event=>{if(event.target.closest('button'))this.popover();});
   document.addEventListener('pointerdown',event=>{
    if(this.menu&&!$('studio-mapbar').contains(event.target))this.popover();
   },true);
   window.addEventListener('resize',()=>{
-   if(this.width)this.resize(this.width,false);
+   if(this.width&&!this.mobile())this.resize(this.width,false);
   });
   $('studio-opacity').oninput=event=>this.setOpacity(+event.target.value);
   this.setupResize();
@@ -35,6 +54,7 @@ export class WorkspaceLayout {
 
  mount(layout) {
   this.popover();
+  this.desktopOpen=layout.expanded!==false;
   this.navigate(Object.hasOwn(names,layout.section)?layout.section:'atlas',!this.mobile()&&layout.expanded!==false,false);
   this.resize(Number.isFinite(layout.width)?layout.width:274,false);
   this.setOpacity(Number.isFinite(layout.opacity)?layout.opacity:94,false);
@@ -47,7 +67,15 @@ export class WorkspaceLayout {
   return this.mobile()?this.app.classList.contains('sidebar-open'):!this.app.classList.contains('collapsed');
  }
 
+ collapse(){
+  this.navigate(this.section,false);
+  this.nav.find(control=>control.dataset.workspace===this.section)?.focus();
+ }
+
  navigate(section,open=true,remember=true) {
+  this.popover();
+  if(!this.mobile())this.desktopOpen=open;
+  if(this.section!==section)$('sidebar').scrollTop=0;
   this.section=section;
   this.app.classList.toggle('sidebar-open',this.mobile()&&open);
   this.app.classList.toggle('collapsed',!open&&!this.mobile());
@@ -80,7 +108,7 @@ export class WorkspaceLayout {
  }
 
  resize(width,remember=true) {
-  this.width=clamp(width,220,Math.min(420,innerWidth*.52));
+  this.width=clamp(width,220,this.mobile()?420:Math.min(420,innerWidth*.52));
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
   $('studio-sidebar-resize').setAttribute('aria-valuenow',String(Math.round(this.width)));
   if(remember)this.onChange();

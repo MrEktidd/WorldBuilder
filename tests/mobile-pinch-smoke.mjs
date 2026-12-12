@@ -13,6 +13,20 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
   await page.getByRole('button', {name:'Explore Damia'}).tap();
   await page.waitForFunction(() => document.getElementById('status').textContent === 'Atlas ready'
    && !document.getElementById('import').disabled);
+  for(const width of [320,390,460]){
+   await page.setViewportSize({width,height:840});
+   const globe=await page.locator('#globe').boundingBox();
+   assert.equal(globe.width,width);
+   for(const selector of ['#project-backup','#atlas-thematic-mode','#studio-map-actions','#help']){
+    const box=await page.locator(selector).boundingBox();
+    assert.ok(box.x>=0&&box.x+box.width<=width,selector+' fits the mobile viewport');
+   }
+  }
+  await page.locator('[data-workspace=data]').tap();
+  await page.locator('#studio-fold').tap();
+  await page.locator('#studio-tools-toggle').tap();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#studio-tools').isVisible(),false);
   const cdp = await page.context().newCDPSession(page);
   const globe = await page.locator('#globe').boundingBox();
   const x = Math.round(globe.x + globe.width / 2);
