@@ -194,6 +194,26 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   assert.ok(panelBox.y+panelBox.height<=750,'The dock stays on-screen');
   assert.ok(await content.evaluate(el=>el.scrollHeight>el.clientHeight),'Inspector contents scroll independently');
   await capture?.(page,'mobile');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox',{name:'Search world'}).fill('Westport');
+  await page.getByRole('searchbox',{name:'Search world'}).press('Enter');
+  await title('Westport');
+  for(const [width,height] of [[667,375],[900,400]]){
+   await page.setViewportSize({width,height});
+   await $('studio-tools-toggle').click();
+   await page.waitForFunction(()=>{
+    const tools=document.getElementById('studio-tools').getBoundingClientRect();
+    const globe=document.getElementById('viewport').getBoundingClientRect();
+    return tools.height>=42&&tools.bottom<=globe.bottom;
+   },null,{timeout:5000});
+   await $('edit-rivers').scrollIntoViewIfNeeded();
+   await $('edit-rivers').click({trial:true,timeout:5000});
+   await page.keyboard.press('Escape');
+   await $('studio-tools').waitFor({state:'hidden'});
+   await $('zoom-in').click({timeout:5000});
+   assert.ok(await panel.isVisible(),'Zoom stays accessible while the settlement inspector is open');
+  }
+
   await named('Close world inspector').click();
   await panel.waitFor({state:'hidden'});
 
