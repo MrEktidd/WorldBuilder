@@ -247,10 +247,10 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
   const missing=await page.evaluate(async()=>{
-   const key=(await caches.keys()).find(name=>name.endsWith('0.1.84-import'));
+   const key=(await caches.keys()).find(name=>name.endsWith('0.1.85'));
    if(!key)return ['release cache'];
    const cache=await caches.open(key);
-   const required=['src/world/cell-data.js','src/world/thematic-worker.js',
+   const required=['src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
     'src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
    const matches=await Promise.all(required.map(path=>cache.match(new URL(path,location.href).href)));
    return required.filter((_,index)=>!matches[index]);

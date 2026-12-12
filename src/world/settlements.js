@@ -12,7 +12,7 @@ const fields={
   value.every((coordinate,index)=>Number.isFinite(coordinate)&&Math.abs(coordinate)<=[180,90][index]),
  notes:value=>text(value,5000),
  deleted:value=>typeof value==='boolean',
- ...Object.fromEntries(Object.keys(AFFILIATIONS).map(key=>[key,value=>value===null||numericId(value)])),
+ ...Object.fromEntries(Object.keys(AFFILIATIONS).map(key=>[key,value=>value===null||numericId(value)||typeof value==='string'&&AUTHORED_SETTLEMENT_ID.test(value)])),
  ...Object.fromEntries(['capital','port','walls'].map(key=>[key,value=>value===null||typeof value==='boolean']))
 };
 

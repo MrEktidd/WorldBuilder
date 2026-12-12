@@ -8,7 +8,15 @@ export class NationResources {
   this.surface=surface;
   this.coast=coast;
   this.edits=edits;
-  this.slots=new Map((surface?.politics?.states??[]).map((state,index)=>[state.id,index+1]));
+  this.setPolitics(surface?.politics);
+ }
+ setPolitics(model){
+  if(model?.ownership!==this.model?.ownership){
+   this.clearReports();
+   if(this.worker)this.worker.postMessage({ownership:model?.ownership??new Uint16Array()});
+  }
+  this.model=model;
+  this.slots=new Map((model?.states??[]).map((state,index)=>[state.id,index+1]));
  }
  reset(){
   this.worker?.terminate();
@@ -20,12 +28,12 @@ export class NationResources {
   this.requests.clear();
  }
  report(stateId){
-  const model=this.surface?.politics;
+  const model=this.model;
   const slot=this.slots?.get(stateId);
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.1.85',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;

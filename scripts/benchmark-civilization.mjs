@@ -1,0 +1,62 @@
+// Deterministic 300k-cell Azgaar-shaped fixture. Run with npm run benchmark:world.
+import {performance} from 'node:perf_hooks';
+import {cellTransfers} from '../src/world/cell-data.js';
+import {ResolvedCells,applyTerritory} from '../src/world/territory.js';
+import {politicalGeometry} from '../src/world/political-geometry.js';
+import {rasterizeCellSlots,themePixels} from '../src/world/thematic-data.js';
+
+const columns=600,rows=500,n=columns*rows, vertices=[], cells=[],grid=[];
+const world={info:{mapName:'Benchmark atlas',width:columns,height:rows,seed:'8500'},
+ mapCoordinates:{lonW:-100,lonT:200,latN:75,latT:150},settings:{populationRate:1000,urbanization:1.5},
+ pack:{vertices,cells,states:[],burgs:[],features:[null,{i:1,type:'island'}]},grid:{cells:grid}};
+for(let y=0;y<=rows;y++)for(let x=0;x<=columns;x++){
+ const id=vertices.length;
+ vertices.push({i:id,p:[x,y],c:[id-columns-2,id-columns-1,id],v:[id-1,id+1,id+columns+1]});
+}
+for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
+ const i=cells.length,v=y*(columns+1)+x;
+ const c=[x>0?i-1:-1,x+1<columns?i+1:-1,y>0?i-columns:-1,y+1<rows?i+columns:-1]
+  .filter(id=>id>=0);
+ const polygon=[v,v+1,v+columns+2,v+columns+1];
+ cells.push({i,p:[x+.5,y+.5],v:polygon,c,g:i,h:30+i%30,area:1,f:1,t:2,haven:0,harbor:0,fl:2,r:0,
+  conf:0,biome:4+i%3,s:5,pop:(i%31)/10,state:0,culture:0,burg:0,religion:0,province:0,good:0,market:0,
+  development:0,prosperity:0});
+ grid.push({i,v:polygon,c,b:0,f:1,t:2,h:30,temp:15,prec:40});
+}
+const file=new File([JSON.stringify(world)],'benchmark-full.json');
+globalThis.self={};
+let message;
+globalThis.postMessage=data=>{message=data;};
+await import('../src/import-worker.js');
+const importStart=performance.now();
+await self.onmessage({data:{files:[file]}});
+if(!message?.result)throw Error(message?.error??'Import failed.');
+const {cellData}=message.result.surface;
+const imported=performance.now();
+const resolved=new ResolvedCells(cellData,[],[]);
+const initialized=performance.now();
+for(let i=0;i<1000;i++){
+ const x=i%columns,y=Math.floor(i/columns);
+ if(resolved.pick(-100+(x+.5)*200/columns,75-(y+.5)*150/rows)!==i)throw Error('A cell pick changed.');
+}
+const picked=performance.now();
+const owner='wb-e0244479-97ab-4fb8-8acc-262f863856d1';
+const changed=new Map(Array.from({length:5000},(_,i)=>[i,owner]));
+const edits=applyTerritory([],resolved,'state',changed);
+resolved.update(edits,[]);
+const stat=resolved.stats(owner,6371);
+if(stat.count!==changed.size)throw Error('A territorial assignment was lost.');
+const painted=performance.now();
+const slots=rasterizeCellSlots(cellData,2048,1024);
+const political=politicalGeometry(cellData,slots,{states:[owner],masked:false,patches:[...changed]});
+themePixels(cellData,slots,{kind:'state',radius:6371,colors:{[owner]:'#73dabb'},patches:[...changed]});
+const derived=performance.now();
+if(!political.boundaries.length||!political.ownership.includes(1))throw Error('Political display is empty.');
+const mib=bytes=>Math.round(bytes/104857.6)/10;
+console.log(JSON.stringify({
+ cells:n,sourceMiB:mib(file.size),
+ cellCacheMiB:mib(cellTransfers(cellData).reduce((sum,buffer)=>sum+buffer.byteLength,0)),
+ authoredPatchKiB:Math.round(Buffer.byteLength(JSON.stringify(edits))/1024),
+ importMs:Math.round(imported-importStart),resolveMs:Math.round(initialized-imported),pick1000Ms:Math.round(picked-initialized),
+ paint5000AndReportMs:Math.round(painted-picked),derivedPoliticalAndThemeMs:Math.round(derived-painted)
+},null,2));

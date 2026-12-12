@@ -1,3 +1,4 @@
+import {validCivilizations,validSourceMask,validTerritory} from '../world/civilization.js';
 import {validSettlementEdits} from '../world/settlements.js';
 
 export const MAX_BLOCK_HTML = 64 * 1024;
@@ -20,7 +21,7 @@ export const BLOCK_NAMES = Object.freeze({
 });
 
 export function emptyStudio() {
- return {articles:[],places:[],entities:[],overrides:[],events:[],settlements:[]};
+ return {articles:[],places:[],entities:[],overrides:[],events:[],settlements:[],civilizations:[],territory:[],sourceMask:[]};
 }
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -90,6 +91,9 @@ export function validateStudio(studio, legacy=false) {
   rows(studio.entities,2500,entity=>object(entity) && id(entity.id) && title(entity.name) &&
    string(entity.kind,70) && (entity.position === null || validPosition(entity.position))) &&
   (studio.settlements===undefined||validSettlementEdits(studio.settlements)) &&
+  (studio.civilizations===undefined||validCivilizations(studio.civilizations)) &&
+  (studio.territory===undefined||validTerritory(studio.territory)) &&
+  (studio.sourceMask===undefined||validSourceMask(studio.sourceMask)) &&
   rows(studio.overrides,10000,entity=>object(entity) && entityKey(entity.id) &&
    (entity.name === null || title(entity.name)) && population(entity.population) &&
    string(entity.notes,5000) && relations(entity.related) &&

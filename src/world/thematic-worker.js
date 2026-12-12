@@ -1,4 +1,4 @@
-import {rasterizeCellSlots,themePixels} from './thematic-data.js';
+import {rasterizeCellSlots,themePixels} from './thematic-data.js?v=0.1.85';
 
 let cells,slots;
 const width=2048,height=1024;

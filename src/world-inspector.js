@@ -1,4 +1,4 @@
-import {WorldEntities} from './world-entities.js?v=0.1.84';
+import {WorldEntities} from './world-entities.js?v=0.1.85';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
@@ -228,11 +228,12 @@ export class WorldInspector {
     const details=this.directory.populationDetails(place);
     rows.push(['Population basis',details.provenance[0].toUpperCase()+details.provenance.slice(1)]);
     if(details.provenance==='calculated'){
-      rows.push(['Imported rural population',details.rural===null?'Unknown':formatPopulation(details.rural)],
+      rows.push(['Rural population',details.rural===null?'Unknown':formatPopulation(details.rural)],
         ['Current settlement population',details.urban===null?'Unknown':formatPopulation(details.urban)]);
     }
     const geography = this.directory.geography.get(record.id), planet = this.planetSettings();
     if (geography) {
+      if(geography.count!=null)rows.push(['Claimed cells',formatPopulation(geography.count)]);
       const area = geography.area * planet.radius ** 2;
       rows.push(['Territory area','≈ ' + planet.area(area)]);
       if (population !== null) {
@@ -242,9 +243,14 @@ export class WorldInspector {
         rows.push(['Population density',number + ' / ' + planet.units + '²']);
       }
     }
+    if(!geography&&this.directory.cells.data)rows.push(['Territory area',planet.area(0)],['Claimed cells','0']);
     rows.push(['Settlements',settlements.length.toLocaleString()]);
     if (capital) rows.push(['Capital',this.placeButton('burg',capital)]);
     if (culture) rows.push(['State culture',this.entityReference('culture',record.source.culture)]);
+    if(record.source.religion)rows.push(['State religion',this.entityReference('religion',record.source.religion)]);
+    if(record.source.classification)rows.push(['Classification',record.source.classification]);
+    if(record.source.founded)rows.push(['Founded',record.source.founded]);
+    if(record.source.flag)rows.push(['Flag',record.source.flag]);
     const dominant=this.directory.dominance.get(record.id);
     if(dominant?.religion)rows.push(['Dominant religion',this.entityReference('religion',dominant.religion)]);
     fragment.append(this.statList(rows));
@@ -280,6 +286,14 @@ export class WorldInspector {
       }
     }
     const fragment = document.createDocumentFragment();
+    const composition=this.directory.cells.stats(record.id,planet.radius);
+    for(const [kind, label] of [['culture','Cultural composition'],['religion','Religious composition']]){
+      if(!composition?.[kind].size)continue;
+      const value=[...composition[kind]].sort((a,b)=>b[1]-a[1]).slice(0,8)
+        .map(([id,weight])=>(this.directory.affiliation(kind,id)??'Unresolved')+' '+Math.round(weight/composition.area*100)+'%')
+        .join(' · ');
+      rows.push([label,value]);
+    }
     fragment.append(this.statList(rows));
 
     const biomes = make('section',undefined,'entity-section');
@@ -301,7 +315,7 @@ export class WorldInspector {
     biomes.append(list);
 
     const neighbours = make('section',undefined,'entity-section');
-    const states = [...geography.neighbours].map(slot=>this.directory.model.states[slot-1]).filter(Boolean)
+    const states = [...geography.neighbours].map(slot=>this.directory.states.get(slot)).filter(Boolean)
       .sort((a,b)=>this.directory.name({type:'state',record:a}).localeCompare(this.directory.name({type:'state',record:b})));
     neighbours.append(make('h3','Neighbouring states'));
     if (states.length) {
@@ -313,7 +327,7 @@ export class WorldInspector {
       }
       neighbours.append(links);
     } else neighbours.append(make('p','No shared land borders on the atlas.','muted'));
-    fragment.append(biomes,neighbours,make('p','Estimates use the atlas grid and planet size. Unmapped areas can appear as ocean.','quality-note'));
+    fragment.append(biomes,neighbours,make('p',geography.cellBased?'Areas use resolved cell polygons and the planet radius.':'Estimates use the atlas grid and planet size. Unmapped areas can appear as ocean.','quality-note'));
     return fragment;
   }
 
@@ -384,6 +398,11 @@ export class WorldInspector {
     if (parent) rows.push(['Nation',this.placeButton('state',parent)]);
     else if(record.stateId!=null)rows.push(['Nation',this.entityReference('state',record.stateId)]);
     if (population !== null) rows.push(['Population',formatPopulation(population)]);
+    if(record.position){
+      const cell=this.directory.cells.pick(...record.position);
+      const territory=this.directory.cells.value(cell,'state');
+      if(territory&&territory!==record.stateId)rows.push(['Territorial nation',this.entityReference('state',territory)]);
+    }
     rows.push(...this.siteDetails(record.position));
     if(record.capital)rows.push(['Capital','Yes']);
     if(record.populationSource==='authored'||record.imported&&population!==null)

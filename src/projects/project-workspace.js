@@ -1,7 +1,9 @@
-import * as store from './project-store.js?v=0.1.84';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.84';
+import {SOURCE_SYSTEMS} from '../world/civilization.js';
+import {CellData,cellRings} from '../world/cell-data.js';
+import * as store from './project-store.js?v=0.1.85';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85';
 import {validCellCache} from '../world/cell-data.js';
-import {importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.84';
+import {importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
@@ -33,7 +35,7 @@ export class ProjectWorkspace {
   }
   await this.mount(record);
  }
- async create(files,progress,previous){
+ async create(files,progress,previous,sourceMask=[]){
   validateSourceFiles(files);
   const {surface,sourceFiles}=await importGeography(files,progress);
   validateRaster(surface);
@@ -54,6 +56,7 @@ export class ProjectWorkspace {
   }else{
    project=newProject({surface,foundation});
    edits=defaultEdits();
+   edits.studio.sourceMask=sourceMask;
   }
   const record={project,foundation,edits,surface};
   progress('Saving the new world…');
@@ -75,6 +78,16 @@ export class ProjectWorkspace {
    (!current.seed||current.seed!==incoming?.seed||previous.surface.name!==surface.name))
    throw Error('This Full JSON appears to belong to a different world. Use Worlds to import it as a separate project.');
   const {edits}=previous;
+  if(edits.studio.territory?.length){
+   const old=new CellData(previous.surface.cellData), next=new CellData(surface.cellData);
+   for(const [id] of edits.studio.territory){
+    const a=old.row(id), b=next.row(id);
+    const before=a>=0?cellRings(old.data,a):null, after=b>=0?cellRings(next.data,b):null;
+    if(!before||!after||old.data.kinds[a]!==next.data.kinds[b]||before.length!==after.length||
+     before.some((ring,index)=>ring.length!==after[index].length||ring.some((value,i)=>value!==after[index][i])))
+     throw Error('The new source changes painted cell geometry. Import it as a separate project to preserve your territory.');
+   }
+  }
   const suffix=' (source copy)';
   const previousName=previous.project.name;
   const name=previousName.endsWith(suffix)?previousName:previousName.slice(0,100-suffix.length)+suffix;
@@ -86,6 +99,12 @@ export class ProjectWorkspace {
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
   return record;
+ }
+ async uninhabitedCopy(id,name){
+  return store.duplicateProject(id,name.slice(0,85)+' (uninhabited)',null,edits=>({
+   ...edits, labels:[],studio:{...edits.studio,civilizations:[],territory:[],settlements:[],
+    sourceMask:Object.keys(SOURCE_SYSTEMS)}
+  }));
  }
  async demo(){
   const surface={...await loadPreview(),planet:DAMIA_PLANET};

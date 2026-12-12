@@ -1,8 +1,8 @@
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.84';
-import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.84';
-import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.84';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.85';
+import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85';
+import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.85';
 
 const mediaPath=id=>'studio/media/'+id;
 const mediaEntry=/^studio\/media\/[A-Za-z0-9_-]{1,128}$/;
@@ -189,7 +189,9 @@ export async function importArchive(blob,progress=()=>{}){
     edits.studio=upgradeStudio(studio);
    }else{
     if(!Array.isArray(studio?.articles))throw Error('Invalid studio articles.');
-    if(project.modules.studio===3&&!Array.isArray(studio.settlements))throw Error('Invalid studio settlements.');
+    if(project.modules.studio>=3&&!Array.isArray(studio.settlements))throw Error('Invalid studio settlements.');
+    if(project.modules.studio>=4&&!['civilizations','territory','sourceMask'].every(key=>Array.isArray(studio[key])))
+     throw Error('Invalid authored civilization data.');
     const images=new Map();
     for(const [name,entry] of entries){
      if(!mediaEntry.test(name))continue;

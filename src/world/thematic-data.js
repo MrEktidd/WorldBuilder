@@ -1,6 +1,6 @@
 import {cellPopulation,cellRings,cellValue} from './cell-data.js';
 
-export const THEMATIC_FIELDS={4:'state',5:'culture',6:'religion',7:'population'};
+export const THEMATIC_FIELDS={4:'state',5:'culture',6:'religion',7:'population',8:'province'};
 export const DENSITY_STOPS=[
  [0,'#edf0c5'],[1,'#bae0ac'],[10,'#6dc3a5'],[50,'#31959d'],[100,'#38588c'],[500,'#462969']
 ];
@@ -8,12 +8,15 @@ export const UNKNOWN_COLOR='#505765', UNASSIGNED_COLOR='#bcb7a2';
 const palettes={
  state:['#bd8264','#7cabc1','#86aa79','#b79acd','#d4b975','#ca859c'],
  culture:['#dfa75c','#70c8ac','#ba9fd3','#e88378','#8baed7','#bdca8b','#d28caf','#89b7b3'],
+ province:['#88c5b1','#c398b0','#a1abe5','#dfbb75','#b0bf82'],
  religion:['#bca4eb','#e6c484','#70adb6','#db8d9d','#91b787','#8f9fdb','#cda3a4','#dfa677']
 };
 export function thematicColor(kind,id,source){
  if(/^#[0-9a-f]{6}$/i.test(source??''))return source;
  const palette=palettes[kind];
- return palette[(Math.imul(id,2654435761)>>>0)%palette.length];
+ let hash=typeof id==='number'?id:0;
+ if(typeof id==='string')for(const char of id)hash=Math.imul(hash,31)+char.charCodeAt(0);
+ return palette[(Math.imul(hash,2654435761)>>>0)%palette.length];
 }
 const rgb=hex=>[1,3,5].map(offset=>parseInt(hex.slice(offset,offset+2),16));
 const stops=DENSITY_STOPS.map(([value,color])=>[value,rgb(color)]);
@@ -60,18 +63,21 @@ export function rasterizeCellSlots(data,width,height){
  return slots;
 }
 
-export function themePixels(data,slots,{kind,radius,selected,colors}){
+export function themePixels(data,slots,{kind,radius,selected,colors,patches=[],masked=false}){
+ const patchByRow=new Map(patches);
  const byCell=new Uint32Array(data.ids.length+1);
  const none=hexPixel(UNASSIGNED_COLOR),unavailable=hexPixel(UNKNOWN_COLOR);
  const faded=pixel(70,77,89);
  const palette=new Map();
  for(let index=0;index<data.ids.length;index++){
-  const value=cellValue(data,index,kind);
+  const edited=patchByRow.get(index);
+  const value=edited??(masked?0:cellValue(data,index,kind));
   let color=unavailable;
   if(kind==='population'){
-   const population=cellPopulation(data,index);
+   const population=masked?0:cellPopulation(data,index);
    const area=data.areas[index]*radius**2;
-   if(population!==null&&area>0)color=densityPixel(population/area);
+   if(edited!==undefined)color=densityPixel(edited);
+   else if(population!==null&&area>0)color=densityPixel(population/area);
   }else if(value!==null){
    if(value===0)color=none;
    else if(selected!=null&&value!==selected)color=faded;
