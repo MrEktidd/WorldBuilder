@@ -2,7 +2,7 @@ import {chromium} from 'playwright';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
 import {checkWorldInspector} from './world-inspector-smoke.mjs';
-import {checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
+import {checkAtlasZoom,checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
 import {checkStudio} from './studio-smoke.mjs';
 import {checkCivilization} from './civilization-smoke.mjs';
 import {checkSourceImport} from './source-import-smoke.mjs';
@@ -25,6 +25,7 @@ try{
  await checkProjectLibrary(browser,baseUrl);
  await checkWorldInspector(browser,baseUrl);
  await checkStudio(browser,baseUrl);
+ await checkAtlasZoom(browser,baseUrl);
  await checkWorldData(browser,baseUrl);
  await checkCellsGeoJSON(browser,baseUrl);
  await checkSourceImport(browser,baseUrl);

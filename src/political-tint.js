@@ -38,11 +38,15 @@ export class PoliticalTint {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  bind(show,theme=null) {
+  bind(show,theme=null,polygons=false) {
     const model = this.model;
     this.gl.activeTexture(this.gl.TEXTURE0 + TEXTURE_UNIT);
     this.gl.bindTexture(this.gl.TEXTURE_2D, this.texture);
     this.gl.activeTexture(this.gl.TEXTURE0);
+    if(polygons){
+      this.gl.uniform1i(this.enabled,3);
+      return;
+    }
     if(theme){
       if(this.theme!==theme||this.uploaded)this.upload(theme.width,theme.height,theme.pixels);
       this.theme=theme;

@@ -8,10 +8,18 @@ export function pick(x,y,w,h,view){const p=[(2*x-w)/h*.48,(h-2*y)/h*.48,-1],l=Ma
 export function sample(surface,lon,lat){const [u,v]=toUV(lon,lat),x=Math.min(surface.width-1,Math.floor(u*surface.width)),y=Math.min(surface.height-1,Math.floor(v*surface.height)),i=(y*surface.width+x)*4;return {height:surface.data[i],biome:surface.data[i+1],type:surface.data[i+2],river:surface.data[i+3]}}
 
 // Inverse of pick(): world longitude/latitude to canvas CSS pixels.
-export function project(lon,lat,w,h,view){
+export function project(lon,lat,w,h,view,clampToHorizon=false){
  const l=lon*Math.PI/180,p=lat*Math.PI/180,cp=Math.cos(p);
  const x=Math.sin(l)*cp,y=Math.sin(p),z=Math.cos(l)*cp,a=Math.cos(view.yaw),b=Math.sin(view.yaw),c=Math.cos(view.pitch),s=Math.sin(view.pitch);
  const vx=a*x-b*z,rz=b*x+a*z,vy=c*y-s*rz,vz=s*y+c*rz;
- if(vz<1/view.distance)return null;
+ if(vz<1/view.distance){
+  if(!clampToHorizon)return null;
+  // At close range the limb is outside the viewport. Keep edges that exit
+  // the visible hemisphere on that limb so the fill can still be closed.
+  const length=Math.hypot(vx,vy);
+  if(!length)return null;
+  const limb=h/(.96*Math.sqrt(view.distance**2-1));
+  return {x:w/2+vx/length*limb,y:h/2-vy/length*limb};
+ }
  const k=h/(.96*(view.distance-vz));return {x:w/2+vx*k,y:h/2-vy*k};
 }

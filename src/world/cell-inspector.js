@@ -11,6 +11,7 @@ const make=(tag,text)=>{
  return element;
 };
 const kinds={0:'Ocean',1:'Land',2:'Lake'};
+const MAX_VISIBLE_CELLS=3600;
 
 export class CellInspector {
  constructor(canvas,api) {
@@ -31,6 +32,7 @@ export class CellInspector {
   this.selected=this.hover=-1;
   this.key=this.viewKey=null;
   this.visibleCells=null;
+  this.colors=null;
   this.draft=null;
   this.position=null;
   $('cell-boundaries').disabled=!cells?.data;
@@ -152,52 +154,75 @@ export class CellInspector {
   this.api.redraw();
  }
 
- draw(view,visible){
+ draw(view,visible,colors){
   const d=this.cells?.data, enabled=$('cell-boundaries').checked;
-  this.canvas.hidden=!visible||!d||(!enabled&&this.selected<0&&!this.draft?.size);
-  if(this.canvas.hidden){this.key=null;return;}
-  const {clientWidth:width,clientHeight:height}=this.canvas;
-  if(!width||!height)return;
-  const ratio=Math.min(devicePixelRatio||1,2);
-  const key=[view.yaw,view.pitch,view.distance,width,height,ratio,this.selected,this.hover,enabled].join('/');
-  if(key===this.key)return;
-  const viewKey=key.split('/').slice(0,6).join('/');
+  const showBoundaries=enabled&&view.distance<1.18;
+  const {clientWidth:width,clientHeight:height}=this.canvas.parentElement;
+  const ratio=Math.min(devicePixelRatio||1,2), aspect=width/height;
+  const close=Boolean(colors&&view.distance<1.18&&.48*Math.hypot(1,aspect)*Math.sqrt(view.distance**2-1)<.97);
+  this.canvas.hidden=!visible||!d||!width||!height||(!close&&!showBoundaries&&this.selected<0&&!this.draft?.size);
+  if(this.canvas.hidden){this.key=null;return false;}
+  const viewKey=[view.yaw,view.pitch,view.distance,width,height,ratio].join('/');
+  const key=[viewKey,this.selected,this.hover,enabled].join('/');
+  if(key===this.key&&colors===this.colors)return this.polygonFill;
   this.key=key;
+  this.colors=colors;
+  if((close||showBoundaries)&&this.viewKey!==viewKey){
+   this.viewKey=viewKey;
+   this.visibleCells=cellsInView(d.index,view,aspect,MAX_VISIBLE_CELLS+1,d.bounds);
+  }
+  const bounded=this.visibleCells?.size<=MAX_VISIBLE_CELLS;
+  this.polygonFill=close&&bounded;
   if(this.canvas.width!==Math.round(width*ratio))this.canvas.width=Math.round(width*ratio);
   if(this.canvas.height!==Math.round(height*ratio))this.canvas.height=Math.round(height*ratio);
   const context=this.context;
   context.setTransform(ratio,0,0,ratio,0,0);
   context.clearRect(0,0,width,height);
-  const trace=index=>{
+  const trace=(index,fill=false)=>{
    for(const ring of cellRings(d,index)){
+    let previous=null;
     for(let a=0,b=ring.length-2;a<ring.length;b=a,a+=2){
      const ax=ring[b],ay=ring[b+1],dx=ring[a]-ax,dy=ring[a+1]-ay;
      const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/1.5));
-     let from=project(ax,ay,width,height,view);
-     for(let i=1;i<=steps;i++){
-      const t=i/steps;
-      const to=project(ax+t*dx,ay+t*dy,width,height,view);
-      if(from&&to){context.moveTo(from.x,from.y);context.lineTo(to.x,to.y);}
-      from=to;
+     for(let i=0;i<steps;i++){
+      const point=project(ax+i/steps*dx,ay+i/steps*dy,width,height,view,fill);
+      if(point){
+       if(previous)context.lineTo(point.x,point.y);
+       else context.moveTo(point.x,point.y);
+      }
+      previous=point;
      }
+    }
+    if(fill)context.closePath();
+    else if(previous){
+     const start=project(ring.at(-2),ring.at(-1),width,height,view);
+     if(start)context.lineTo(start.x,start.y);
     }
    }
   };
+  if(this.polygonFill){
+   const groups=new Map();
+   for(const index of this.visibleCells){
+    const color=colors[index+1];
+    if(!groups.has(color))groups.set(color,[]);
+    groups.get(color).push(index);
+   }
+   for(const [color,indices] of groups){
+    context.beginPath();
+    for(const index of indices)trace(index,true);
+    context.fillStyle='rgb('+[color&255,(color>>>8)&255,(color>>>16)&255].join(',')+')';
+    context.fill('evenodd');
+   }
+  }
   if(this.draft?.size){
    context.beginPath();
    for(const index of this.draft.keys())trace(index);
    context.lineWidth=2;context.strokeStyle='#fff0a9';context.stroke();
   }
-  if(enabled&&view.distance<1.18){
-   if(this.viewKey!==viewKey){
-    this.viewKey=viewKey;
-    this.visibleCells=cellsInView(d.index,view,width/height,3601);
-   }
-   if(this.visibleCells.size<=3600){
-    context.beginPath();
-    for(const index of this.visibleCells)trace(index);
-    context.lineWidth=.8;context.strokeStyle='#d0e9e075';context.stroke();
-   }
+  if(showBoundaries&&bounded){
+   context.beginPath();
+   for(const index of this.visibleCells)trace(index);
+   context.lineWidth=.8;context.strokeStyle='#d0e9e075';context.stroke();
   }
   for(const [index,color] of [[enabled?this.hover:-1,'#c9d9ec'],[this.selected,'#99f0dd']]){
    if(index<0)continue;
@@ -205,5 +230,6 @@ export class CellInspector {
    context.strokeStyle='#141b26';context.lineWidth=3.5;context.stroke();
    context.strokeStyle=color;context.lineWidth=1.7;context.stroke();
   }
+  return this.polygonFill;
  }
 }

@@ -186,7 +186,11 @@
 <div class="inspector" id="inspector" hidden><div class="section-title">SURFACE INSPECTOR <button id="close-inspector" aria-label="Close inspector">×</button></div><div id="inspect-title">Select a location</div><div id="inspect-data" class="muted">Click anywhere on the globe.</div>
 </div>
 <div class="view-hint" id="hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Click to inspect</div><div id="toast" role="status" hidden></div>
-<div id="political-tooltip" role="tooltip" hidden></div><div id="loading" class="loading"><span class="loader"></span><strong>Preparing planetary surface</strong><small id="loading-detail">Initializing atlas</small></div></main>
+<div id="political-tooltip" role="tooltip" hidden></div><div id="terrain-loading" role="status" hidden>
+ <strong id="terrain-loading-title">Preparing 3D terrain</strong>
+ <progress aria-labelledby="terrain-loading-title"></progress>
+ <small>First-time setup for this session. Zooming back in reuses the terrain renderer.</small>
+</div><div id="loading" class="loading"><span class="loader"></span><strong>Preparing planetary surface</strong><small id="loading-detail">Initializing atlas</small></div></main>
 <aside id="world-inspector" aria-label="World inspector" data-collapsed="false" hidden>
  <div id="entity-resize" role="separator" aria-label="Resize world inspector" aria-orientation="vertical" aria-controls="world-inspector" aria-valuemin="270" aria-valuemax="540" aria-valuenow="320" tabindex="0"></div>
  <div class="entity-toolbar">
