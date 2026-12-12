@@ -36,7 +36,8 @@ export async function checkSourceImport(browser,baseUrl){
   await $('studio-article-title').waitFor();
   await page.getByRole('button',{name:'Minimize article',exact:true}).click();
   await open();
-  await panel.getByText(/original-full\.json.*original-rivers\.geojson/).waitFor();
+  await panel.getByText('✓ Imported · original-full.json',{exact:true}).waitFor();
+  await panel.getByText('✓ Imported · original-rivers.geojson',{exact:true}).waitFor();
   for(const name of ['Choose Full JSON','Choose Cells GeoJSON','Choose Rivers GeoJSON'])
    await panel.getByRole('button',{name}).waitFor();
   await $('import-full-file').setInputFiles(cells);
@@ -52,16 +53,23 @@ export async function checkSourceImport(browser,baseUrl){
   const chooser=page.waitForEvent('filechooser');
   await panel.getByRole('button',{name:'Choose Full JSON'}).click();
   await (await chooser).setFiles(upload('updated-full.json',updated));
-  await panel.waitFor({state:'hidden',timeout:60000});
+  await panel.getByRole('status').getByText('Opened the updated source copy.').waitFor({timeout:60000});
   await ready();
   await $('world-name').getByText('Source refresh test (source copy)',{exact:true}).waitFor();
   await $('studio-library').getByText('Survey notes',{exact:true}).waitFor();
-  await open();
-  await panel.getByText(/updated-full\.json.*original-rivers\.geojson/).waitFor();
+  await panel.getByText('✓ Imported · updated-full.json',{exact:true}).waitFor();
+  await panel.getByText('✓ Imported · original-rivers.geojson',{exact:true}).waitFor();
   await $('import-cells-file').setInputFiles(cells);
-  await panel.waitFor({state:'hidden',timeout:60000});
+  await panel.getByRole('status').getByText('Opened the updated source copy.').waitFor({timeout:60000});
   await ready();
   assert.equal(await $('source').textContent(),'Cell GeoJSON');
+  await panel.getByText('✓ Imported · updated-cells.geojson',{exact:true}).waitFor();
+  await panel.getByText('✓ Previously imported · updated-full.json',{exact:true}).waitFor();
+  assert.equal(await $('import-cells-file').evaluate(input=>input.parentElement.querySelector('#world-import-status')?.textContent),'Opened the updated source copy.');
+  await page.keyboard.press('Escape');
+  await open();
+  await panel.getByText('✓ Previously imported · updated-full.json',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
   const worlds=await page.evaluate(async()=>{
    const store=await import('../src/projects/project-store.js');
    const projects=await store.listProjects();

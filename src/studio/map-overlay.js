@@ -26,7 +26,7 @@ export function regionCenter(points) {
  return coordinates(points.map(unit).reduce((sum,v)=>sum.map((x,k)=>x+v[k]),[0,0,0]));
 }
 
-function terrainProject(position, w, h, {camera,elevation}) {
+export function terrainProject(position, w, h, {camera,elevation}, clip=true) {
  const normal=unit(position);
  if(dot(normal,camera.center)<Math.cos(camera.span))return null;
  const radius=1+elevation(position[0]*D,position[1]*D);
@@ -39,7 +39,7 @@ function terrainProject(position, w, h, {camera,elevation}) {
  if(depth<=camera.near)return null;
  const scale=h/(.96*depth);
  const x=w/2+dot(relative,camera.right)*scale,y=h/2-dot(relative,camera.up)*scale;
- if(x<-w||x>w*2||y<-h||y>h*2)return null;
+ if(clip&&(x<-w||x>w*2||y<-h||y>h*2))return null;
  return {x,y};
 }
 

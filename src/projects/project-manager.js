@@ -1,3 +1,4 @@
+import {validateSourceFiles} from './project-schema.js';
 import * as store from './project-store.js';
 
 export function runWorker(path, data, progress=()=>{}){
@@ -16,12 +17,13 @@ export function runWorker(path, data, progress=()=>{}){
  });
 }
 
-export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.1.85',{files},progress);
-export const importRiverGuides=(file,progress)=>runWorker('../import-worker.js?v=0.1.85',{files:[file],riversOnly:true},progress);
-export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.1.85',{files:[file],cellsOnly:true},progress);
-export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.85',{archive},progress);
-export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.1.85',{record,usage:true});
-export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.85',{record},progress);
+export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files},progress);
+export const importLayers=(files,progress,expected)=>runWorker('../import-worker.js?v=0.1.85-r9',{files,layersOnly:true,expected},progress);
+export const importRiverGuides=(file,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files:[file],riversOnly:true},progress);
+export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files:[file],cellsOnly:true},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.85-r9',{archive},progress);
+export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.1.85-r9',{record,usage:true});
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.85-r9',{record},progress);
 
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
@@ -68,6 +70,36 @@ export class ProjectManager {
    }
   }
   this.status('All changes saved locally',false);
+ }
+ async updateLayers(files,progress,confirmReplacement,expected){
+  const {active}=this;
+  validateSourceFiles(files);
+  const {layers,layerFiles}=await importLayers(files,progress,expected);
+  const previous=active.edits.layers??{};
+  const sources={...previous,...layerFiles};
+  validateSourceFiles([...(active.foundation.files??[]),...Object.values(sources)]);
+  const replacing=Object.keys(layerFiles).filter(key=>previous[key]);
+  if(replacing.length&&!confirmReplacement(replacing))return;
+  await this.saveLayers(sources,{...active.mapLayers,...layers});
+  return layers;
+ }
+ async removeLayer(kind){
+  const sources={...this.active.edits.layers},layers={...this.active.mapLayers};
+  delete sources[kind];
+  delete layers[kind];
+  await this.saveLayers(sources,layers);
+ }
+ async saveLayers(sources,layers){
+  const {active}=this;
+  const previous=active.edits.layers;
+  this.update({layers:sources});
+  try{await this.flush();}
+  catch(error){
+   active.edits.layers=previous;
+   delete this.pending.layers;
+   throw error;
+  }
+  active.mapLayers=layers;
  }
  async close(){
   await this.flush();

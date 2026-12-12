@@ -16,6 +16,18 @@ The resolver indexes nation membership and invalidates reports for affected nati
 
 GeoJSON imports preserve polygon holes. Source-backed caches from earlier versions rebuild on first open to apply the fix. Source refreshes preserve painted cells when their source IDs and polygons match. Import changes to painted geometry as a separate project. GeoJSON sources that omit cell adjacency can still be painted, with adjacency-based statistics limited to the information available in the source.
 
+## Optional Azgaar layers
+
+The import worker classifies FeatureCollections by geometry and properties. A route is a LineString with a route group, while river exports carry hydrology fields. A zone includes cell IDs or zone styling and may contain disconnected polygons or holes. A marker uses its Point coordinates instead of the original map's pixel coordinates. External markup stays inert. Layer validation rejects malformed geometry, duplicate IDs, mismatched files and mixed collections before writing.
+
+The optional `edits.layers` row contains the original files. Existing projects default to an empty row. The worker builds the runtime `mapLayers` records on load. These are separate from the shared terrain cache. Portable archives list file names in `layerNames` and store the original bytes at fixed paths under `sources/`. The archive size estimate includes these entries. Layer changes go through the project revision check, and checkpoints and duplicates retain their own file selections.
+
+The entity keys are `route:<id>`, `poi:<id>` and `zone:<id>`. IDs can start at zero. Imported geography enriches a matching Full JSON route and keeps the catalog name if the external name is missing. Marker and zone keys cannot collide with authored `marker:` and `region:` keys. Name and note overrides remain in Studio. File replacement assumes stable IDs within the same map.
+
+The overlay uses spherical bounds and the atlas viewport radius to reject distant features. It caches sampled paths, prioritizes links by projected length and group, and spaces visible markers in screen coordinates. The 3D camera adaptively subdivides nearby paths. Hit testing uses drawn segments, visible symbols and even-odd zone fills. The local terrain projection follows the same height approximation as Studio pins, so relief can appear in front of a path without hiding it. No changes to the terrain materials or mesh are required.
+
+Run `node tests/map-layers.test.js` for the geometry, resolution and archive tests. The browser suite adds import, picking, reimport, checkpoint and offline coverage using synthetic exports.
+
 ## Reproduce the large-world benchmark
 
 Run `npm run benchmark:world` to build and import a deterministic, 300,000-cell synthetic Full JSON export, resolve 1,000 geographical picks, paint 5,000 cells, update a regional report, and build political and thematic display buffers. In one local run the 146.4 MiB source produced a 53.1 MiB typed cell cache. The sparse changes used 287 KiB of JSON. The worker import took 9.5 s, 1,000 picks took 8 ms, the 5,000-cell edit and report took 81 ms, and political plus thematic rasterization took 299 ms. These are CPU measurements on a single synthetic map.

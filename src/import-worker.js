@@ -1,3 +1,4 @@
+import {collectionKind,LAYER_KEYS,parseLayer} from './world/map-layers.js';
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
@@ -109,6 +110,7 @@ self.onmessage=async ({data})=>{
   if(Object.hasOwn(data,'restore')){current=data.restore;return;}
   const task=!Array.isArray(data);
   const files=task?data.files:data;
+  const layers={},layerFiles={};
   let full=null,cells=null,rivers=null;
   for(const file of files){
    postMessage({progress:'Reading '+file.name});
@@ -118,15 +120,27 @@ self.onmessage=async ({data})=>{
     if(full||cells)throw Error('Choose one geography export per world.');
     full={json,file};
    }else if(json?.type==='FeatureCollection'&&Array.isArray(json.features)){
-    const type=json.features.find(feature=>feature?.geometry)?.geometry.type;
-    if(type==='Polygon'){
+    const kind=collectionKind(json);
+    if(LAYER_KEYS.includes(kind)){
+     if(layers[kind])throw Error('Choose only one '+kind+' GeoJSON export.');
+     layers[kind]=parseLayer(kind,json);
+     layerFiles[kind]=file;
+    }else if(kind==='cells'){
      if(full||cells)throw Error('Choose one geography export per world.');
      cells={json,file};
-    }else if(type==='LineString'||json.worldbuilderLayer==='rivers'){
+    }else if(kind==='rivers'){
      if(rivers)throw Error('Choose one Rivers GeoJSON export.');
      rivers={json,file};
     }else throw Error('Unsupported GeoJSON geometry.');
    }else throw Error('Unsupported world export.');
+  }
+  if(task&&data.layersOnly){
+   if(full||cells||rivers||!Object.keys(layers).length)throw Error('Choose Routes, Markers or Zones GeoJSON.');
+   for(const [i,key] of (data.expected??[]).entries()){
+    if(layerFiles[key]!==files[i])throw Error('Incorrect source file for '+key+'.');
+   }
+   postMessage({result:{layers,layerFiles}});
+   return;
   }
   if(task&&data.riversOnly){
    if(full||cells||!rivers)throw Error('Choose Rivers GeoJSON. To import another geography, create a new world.');
@@ -150,7 +164,7 @@ self.onmessage=async ({data})=>{
   if(rivers)addRivers(surface,rivers.json);
   if(task){
    const sourceFiles=[(full??cells)?.file,rivers?.file].filter(Boolean);
-   postMessage({result:{surface,sourceFiles}},[surface.data.buffer,...(surface.cellData?cellTransfers(surface.cellData):[])]);
+   postMessage({result:{surface,sourceFiles,layers,layerFiles}},[surface.data.buffer,...(surface.cellData?cellTransfers(surface.cellData):[])]);
   }else{
    current=surface;
    const copy=surface.data.slice();

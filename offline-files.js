@@ -67,6 +67,8 @@ export const OFFLINE_FILES = [
  "./src/studio/article-editor.js",
  "./src/studio/dialog.js",
  "./src/studio/map-overlay.js",
+ "./src/studio/azgaar-overlay.js",
+ "./src/world/map-layers.js",
  "./src/studio/model.js",
  "./src/studio/library.js",
  "./src/studio/storage.js",

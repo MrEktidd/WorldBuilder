@@ -113,7 +113,9 @@ export class CellInspector {
    for(const value of values)if(value!=null)items.append(value instanceof Node?value:make('span',value));
    return items;
   };
+  const layers=directory.layersAt(i).map(record=>ref(record.layer==='zones'?'zone':'poi',record.id,{zeroIsNone:false}));
   const geo=group('Geography',[
+   ['Markers & zones',layers.length?list(layers):null],
    ['Coordinates',this.api.coordinates(position)],
    ['Source center',Number.isFinite(center[0])?this.api.coordinates({lon:center[0],lat:center[1]}):null],
    ['Surface',kinds[d.kinds[i]]],['Area',square>0?'≈ '+planet.area(square):null],
