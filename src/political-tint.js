@@ -10,8 +10,6 @@ export class PoliticalTint {
     gl.uniform1i(gl.getUniformLocation(program, 'politicalTint'), TEXTURE_UNIT);
     gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.setModel(null);
@@ -30,10 +28,13 @@ export class PoliticalTint {
     this.upload(1, 1, new Uint8Array(4));
   }
 
-  upload(width, height, pixels) {
+  upload(width, height, pixels, linear=false) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    const filter=linear?gl.LINEAR:gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -48,7 +49,7 @@ export class PoliticalTint {
       return;
     }
     if(theme){
-      if(this.theme!==theme||this.uploaded)this.upload(theme.width,theme.height,theme.pixels);
+      if(this.theme!==theme||this.uploaded)this.upload(theme.width,theme.height,theme.pixels,true);
       this.theme=theme;
       this.uploaded=false;
       this.gl.uniform1i(this.enabled,2);

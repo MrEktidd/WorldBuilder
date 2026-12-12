@@ -9,13 +9,14 @@ export async function checkAtlasZoom(browser,baseUrl){
   for(let i=0;i<count;i++)button.click();
  },count);
  try{
-  // Two triangles share a diagonal through the initial camera's focal point.
+  // Two land cells share a diagonal, with an ocean cell along their northern shore.
   const fixture=structuredClone(inspectorFixture);
   const x=180+DEFAULT_VIEW.yaw*180/Math.PI,y=90-DEFAULT_VIEW.pitch*180/Math.PI;
-  fixture.pack.vertices=[[-12,-12],[12,-12],[12,12],[-12,12]].map(([dx,dy])=>({p:[x+dx,y+dy]}));
+  fixture.pack.vertices=[[-5,-5],[5,-5],[5,5],[-5,5],[-5,-14],[5,-14]].map(([dx,dy])=>({p:[x+dx,y+dy]}));
   fixture.pack.cells=[
    {i:10,p:[x+3,y-3],v:[0,1,2],h:40,biome:6,culture:1},
-   {i:11,p:[x-3,y+3],v:[0,2,3],h:46,biome:4,culture:2}
+   {i:11,p:[x-3,y+3],v:[0,2,3],h:46,biome:4,culture:2},
+   {i:12,p:[x,y-9],v:[4,5,1,0],h:12,biome:0}
   ];
   fixture.pack.cultures=[{i:1,name:'East',color:'#cc3366'},{i:2,name:'West',color:'#3366cc'}];
   fixture.pack.burgs=[];
@@ -27,15 +28,23 @@ export async function checkAtlasZoom(browser,baseUrl){
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready',null,{timeout:60000});
   await $('atlas-thematic-mode').selectOption('5');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
-  await zoom('in',10);
+  await zoom('in',6); // Settles near distance 1.29, outside the old polygon cutoff of 1.18.
   await page.waitForFunction(()=>{
+   if(!document.querySelector('#scale').textContent.startsWith('NEAR ORBIT'))return false;
    const overlay=document.querySelector('#cell-overlay');
    if(overlay.hidden)return false;
    const {width,height}=overlay,ctx=overlay.getContext('2d');
    const color=(x,y)=>ctx.getImageData(width/2+x,height/2+y,1,1).data.join(',');
    return color(70,0)==='204,51,102,255'&&color(-70,0)==='51,102,204,255'&&
-    color(0,-70)==='204,51,102,255'&&color(0,70)==='51,102,204,255';
+    color(0,-70)==='204,51,102,255'&&color(0,70)==='51,102,204,255'&&
+    color(0,-280)==='14,27,41,255';
   },null,{timeout:30000});
+  await zoom('in',4);
+  await page.waitForFunction(()=>document.querySelector('#scale').textContent.startsWith('REGIONAL VIEW'));
+  await zoom('out',4);
+  await page.waitForFunction(()=>document.querySelector('#scale').textContent.startsWith('NEAR ORBIT')&&
+   !document.querySelector('#cell-overlay').hidden);
+  await zoom('in',4);
 
   await page.locator('[data-mode="0"]').click();
   await page.evaluate(()=>{
@@ -54,7 +63,7 @@ export async function checkAtlasZoom(browser,baseUrl){
   await zoom('in',4);
   await page.waitForFunction(()=>document.querySelector('#view-kind').textContent==='3D TERRAIN',null,{timeout:60000});
   assert.equal(await page.evaluate(()=>window.terrainPreparationStarts),1);
-  console.log('PASS: close-up polygon fills follow a diagonal cell edge; terrain preparation appears once per session.');
+  console.log('PASS: regional polygon fills follow a diagonal border and coastline; terrain preparation appears once per session.');
  }finally{await page.close();}
 }
 

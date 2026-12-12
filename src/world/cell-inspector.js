@@ -1,7 +1,7 @@
 import {BIOMES,project} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {cellRings} from './cell-data.js';
-import {cellsInView} from './cell-index.js';
+import {cellsInView,viewportRaySlope} from './cell-index.js';
 
 const $=id=>document.getElementById(id);
 const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
@@ -11,7 +11,7 @@ const make=(tag,text)=>{
  return element;
 };
 const kinds={0:'Ocean',1:'Land',2:'Lake'};
-const MAX_VISIBLE_CELLS=3600;
+const MAX_CELL_OUTLINES=3600, MAX_CELL_FILLS=16000;
 
 export class CellInspector {
  constructor(canvas,api) {
@@ -159,20 +159,22 @@ export class CellInspector {
   const showBoundaries=enabled&&view.distance<1.18;
   const {clientWidth:width,clientHeight:height}=this.canvas.parentElement;
   const ratio=Math.min(devicePixelRatio||1,2), aspect=width/height;
-  const close=Boolean(colors&&view.distance<1.18&&.48*Math.hypot(1,aspect)*Math.sqrt(view.distance**2-1)<.97);
-  this.canvas.hidden=!visible||!d||!width||!height||(!close&&!showBoundaries&&this.selected<0&&!this.draft?.size);
+  // Continue filling polygons as long as the globe covers the viewport,
+  // with a margin so the projected horizon stays outside the canvas.
+  const regionalFill=Boolean(colors&&viewportRaySlope(aspect)*Math.sqrt(view.distance**2-1)<.97);
+  const cellLimit=regionalFill?MAX_CELL_FILLS:MAX_CELL_OUTLINES;
+  this.canvas.hidden=!visible||!d||!width||!height||(!regionalFill&&!showBoundaries&&this.selected<0&&!this.draft?.size);
   if(this.canvas.hidden){this.key=null;return false;}
-  const viewKey=[view.yaw,view.pitch,view.distance,width,height,ratio].join('/');
+  const viewKey=[view.yaw,view.pitch,view.distance,width,height,ratio,cellLimit].join('/');
   const key=[viewKey,this.selected,this.hover,enabled].join('/');
   if(key===this.key&&colors===this.colors)return this.polygonFill;
   this.key=key;
   this.colors=colors;
-  if((close||showBoundaries)&&this.viewKey!==viewKey){
+  if((regionalFill||showBoundaries)&&this.viewKey!==viewKey){
    this.viewKey=viewKey;
-   this.visibleCells=cellsInView(d.index,view,aspect,MAX_VISIBLE_CELLS+1,d.bounds);
+   this.visibleCells=cellsInView(d.index,view,aspect,cellLimit+1,d.bounds);
   }
-  const bounded=this.visibleCells?.size<=MAX_VISIBLE_CELLS;
-  this.polygonFill=close&&bounded;
+  this.polygonFill=regionalFill&&this.visibleCells?.size<=MAX_CELL_FILLS;
   if(this.canvas.width!==Math.round(width*ratio))this.canvas.width=Math.round(width*ratio);
   if(this.canvas.height!==Math.round(height*ratio))this.canvas.height=Math.round(height*ratio);
   const context=this.context;
@@ -219,7 +221,7 @@ export class CellInspector {
    for(const index of this.draft.keys())trace(index);
    context.lineWidth=2;context.strokeStyle='#fff0a9';context.stroke();
   }
-  if(showBoundaries&&bounded){
+  if(showBoundaries&&this.visibleCells?.size<=MAX_CELL_OUTLINES){
    context.beginPath();
    for(const index of this.visibleCells)trace(index);
    context.lineWidth=.8;context.strokeStyle='#d0e9e075';context.stroke();
