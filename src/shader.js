@@ -91,7 +91,9 @@ if(mode>=4){
  vec4 thematic=politicalColors!=0?texture(politicalTint,t):vec4(0.);
  vec3 base=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
  if(coverage>.5)base=vec3(.314,.341,.396);
- vec3 color=mix(base,thematic.rgb,thematic.a);
+ // The cell raster stores opaque colors and transparent black, so
+ // filtering already weights the sampled color by its coverage.
+ vec3 color=politicalColors==2?base*(1.-thematic.a)+thematic.rgb:mix(base,thematic.rgb,thematic.a);
  frag=vec4(color,1.);
  return;
 }

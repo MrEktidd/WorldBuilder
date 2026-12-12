@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {performance} from 'node:perf_hooks';
 import {CellData,buildCellData,cellPopulation,cellRings,cellTransfers} from '../src/world/cell-data.js';
 import {cellsInView} from '../src/world/cell-index.js';
+import {pick} from '../src/geo.js';
 import {rasterizeCellSlots,themePixels} from '../src/world/thematic-data.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {settlementEdit,validSettlementEdits} from '../src/world/settlements.js';
@@ -13,6 +14,17 @@ const geographic=([x,y])=>[x-180,90-y];
 const id='wb-9f466f12-bee5-417c-8e23-9f298d824b33';
 const box=(x,y,width=1,height=1)=>[[x,y],[x+width,y],[x+width,y+height],[x,y+height],[x,y]];
 const feature=(id,coordinates,properties={})=>({geometry:{type:'Polygon',coordinates},properties:{id,...properties}});
+
+test('regional viewport culling includes coastal-sized polygons in every corner across the longitude seam',()=>{
+ const view={yaw:179*Math.PI/180,pitch:35*Math.PI/180,distance:1.38};
+ const width=1440,height=800;
+ const corners=[[0,0],[width,0],[0,height],[width,height]].map(([x,y])=>pick(x,y,width,height,view));
+ const features=corners.map(({lon,lat},i)=>feature(i,[box(lon-.02,lat-.02,.04,.04)]));
+ features.push(feature(4,[box(0,0)]));
+ const data=buildCellData({type:'FeatureCollection',features});
+ const visible=cellsInView(data.index,view,width/height,10,data.bounds);
+ assert.deepEqual([...visible].sort(),[0,1,2,3]);
+});
 
 test('Full JSON preserves sparse cell IDs and adjacency, grid climate and optional civilization fields',()=>{
  const json=structuredClone(inspectorFixture);
