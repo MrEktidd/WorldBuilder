@@ -1,7 +1,7 @@
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r8';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r9';
 
 export const APP_VERSION = '0.1.85';
 export const FORMAT_VERSION = 1;

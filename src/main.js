@@ -1,8 +1,8 @@
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r8';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r8';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r9';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r9';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -19,17 +19,17 @@ import {ResourceView} from './resource-view.js?v=0.1.78-r3';
 import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.85';
 import {stateAt} from './politics-model.js?v=0.1.85';
-import {WorldInspector} from './world-inspector.js?v=0.1.85-r8';
+import {WorldInspector} from './world-inspector.js?v=0.1.85-r9';
 import {CellInspector} from './world/cell-inspector.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {Studio} from './studio/studio.js?v=0.1.85-r8';
+import {Studio} from './studio/studio.js?v=0.1.85-r9';
 import {NationResources} from './nation-resources.js?v=0.1.85';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.85';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.85-r8'){
-  current.searchParams.set('release','0.1.85-r8');
+ if(current.searchParams.get('release')!=='0.1.85-r9'){
+  current.searchParams.set('release','0.1.85-r9');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
@@ -312,7 +312,7 @@ function prepareFields(s,settings,regenerateRivers,politicalGeography){
  return new Promise((resolve,reject)=>{
   const w=new Worker(new URL('./render-worker.js?v=0.1.78-r2',import.meta.url),{type:'module'});
   w.onmessage=e=>{
-   if(e.data.progress){$('loading-detail').textContent=e.data.progress;return;}
+   if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
   };
   w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'));};
@@ -1026,13 +1026,21 @@ const importDialog=$('world-import-dialog');
 const importStatus=$('world-import-status');
 let importing=false;
 const layerKinds=['routes','markers','zones'];
+const sourceInputs={full:'import-full-file',cells:'import-cells-file',rivers:'files',
+ ...Object.fromEntries(layerKinds.map(kind=>[kind,'import-'+kind+'-file']))};
+function reportAtlasLoading(message){
+ $('loading-detail').textContent=message;
+ if(importing&&importDialog.open)importStatus.textContent=message;
+}
 function renderImportSources(active){
  const {foundation,edits}=active;
  const [geography,rivers]=foundation.files??[];
+ const history=active.project.geographyImports;
+ const previous=kind=>history?.[kind]?'✓ Previously imported · '+history[kind]:null;
  $('world-import-source').textContent='Current geography · '+(geography?.name??active.surface.source);
  const sources=[
-  ['import-full-file',foundation.provider==='azgaar'?geography:null],
-  ['import-cells-file',foundation.provider==='cells-geojson'?geography:null],
+  ['import-full-file',foundation.provider==='azgaar'?geography:null,previous('full')],
+  ['import-cells-file',foundation.provider==='cells-geojson'?geography:null,previous('cells')],
   ['files',rivers,edits.rivers!==null?'✓ Saved river guides':null],
   ...layerKinds.map(kind=>['import-'+kind+'-file',edits.layers?.[kind],null,kind])
  ];
@@ -1070,7 +1078,7 @@ importDialog.addEventListener('cancel',event=>{if(importing)event.preventDefault
 for(const button of importDialog.querySelectorAll('[data-world-import]')){
  button.onclick=()=>$(button.dataset.worldImport).click();
 }
-for(const [id,kind] of [['import-full-file','full'],['import-cells-file','cells'],['files','rivers'],...layerKinds.map(kind=>['import-'+kind+'-file',kind])]){
+for(const [kind,id] of Object.entries(sourceInputs)){
  $(id).onchange=event=>{
   const file=event.target.files[0];
   event.target.value='';
@@ -1088,9 +1096,12 @@ async function updateWorldSource(file,kind){
  $('projects-back').disabled=$('import').disabled=$('edit-rivers').disabled=true;
  $('loading').hidden=false;
  importStatus.classList.remove('studio-form-error');
- const progress=message=>{importStatus.textContent=$('loading-detail').textContent=message;};
+ const row=$(sourceInputs[kind==='remove'?file:kind]).parentElement;
+ row.append(importStatus);
+ const progress=reportAtlasLoading;
  let success=rivers?'River guides updated.':'Opened the updated source copy.';
  progress(kind==='remove'?'Removing layer…':layer?'Reading GeoJSON layers…':rivers?'Reading river guides…':'Reading world geography…');
+ importStatus.scrollIntoView({block:'nearest'});
  try {
   await projects.flush();
   if(kind==='remove'){
@@ -1117,12 +1128,10 @@ async function updateWorldSource(file,kind){
    studio.unmount();
    await mountProject(record);
   }
-  if(importDialog.open&&(layer||rivers||kind==='remove')){
+  if(importDialog.open){
    renderImportSources(projects.active);
+   row.append(importStatus);
    importStatus.textContent=success;
-  }else if(importDialog.open){
-   importDialog.close();
-   requestAnimationFrame(()=>$('import').focus());
   }
   toast(success);
  }catch(error){
@@ -1253,7 +1262,7 @@ async function mountProject(record){
  launcher.hide();
  $('loading').hidden=false;
  $('projects-back').disabled=true;
- $('loading-detail').textContent='Preparing the world atlas…';
+ reportAtlasLoading('Preparing the world atlas…');
  try{
   initializeRenderer();
   reset();

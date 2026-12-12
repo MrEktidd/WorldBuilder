@@ -1,9 +1,9 @@
 import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import {CellData,cellRings} from '../world/cell-data.js';
 import * as store from './project-store.js?v=0.1.85';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85-r8';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85-r9';
 import {validCellCache} from '../world/cell-data.js';
-import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85-r8';
+import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85-r9';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
@@ -104,6 +104,13 @@ export class ProjectWorkspace {
   const project=newProject({surface,foundation,name,
    description:previous.project.description});
   project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
+  const oldKind={azgaar:'full','cells-geojson':'cells'}[previous.foundation.provider];
+  const oldFile=previous.foundation.files?.[0];
+  project.geographyImports={
+   ...previous.project.geographyImports,
+   ...(oldKind&&oldFile?{[oldKind]:oldFile.name}:{}),
+   [kind]:file.name
+  };
   const record={project,foundation,edits,surface,mapLayers:previous.mapLayers};
   progress('Saving the updated copy…');
   await store.createProject(record);
@@ -136,6 +143,13 @@ export class ProjectWorkspace {
   const project=newProject({surface,foundation,name,description,createdAt});
   project.planet.radiusKm=restored.edits.planet.radius??surface.planet?.radiusKm??null;
   if(thumbnail)project.thumbnail=thumbnail;
+  const history=restored.project.geographyImports;
+  for(const kind of ['full','cells']){
+   if(typeof history?.[kind]==='string'){
+    project.geographyImports??={};
+    project.geographyImports[kind]=history[kind];
+   }
+  }
   const mapLayers=await loadLayers(restored.edits,progress);
   const record={project,foundation,edits:restored.edits,surface,mapLayers};
   progress('Saving the imported world…');
