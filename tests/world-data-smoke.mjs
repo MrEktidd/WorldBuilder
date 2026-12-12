@@ -303,11 +303,13 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
   const missing=await page.evaluate(async()=>{
-   const key=(await caches.keys()).find(name=>name.endsWith('0.1.85'));
-   if(!key)return ['release cache'];
-   const cache=await caches.open(key);
+   const {scope}=await navigator.serviceWorker.ready;
+   const prefix='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
+   const keys=(await caches.keys()).filter(name=>name.startsWith(prefix));
+   if(keys.length!==1)return ['expected one active shell cache'];
+   const cache=await caches.open(keys[0]);
    const required=['src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
-    'src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
+    'src/world/cell-inspector.js','src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
    const matches=await Promise.all(required.map(path=>cache.match(new URL(path,location.href).href)));
    return required.filter((_,index)=>!matches[index]);
   });
