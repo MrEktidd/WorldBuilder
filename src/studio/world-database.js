@@ -28,7 +28,7 @@ export function queryRows(rows,query,filter,sort,direction) {
 function columns(type,directory,planet){
  const area=entry=>{
   const radians=directory.geography.get(entry.record.id)?.area;
-  return radians>0?radians*planet.radius**2:null;
+  return radians>0?radians*planet.radius**2:directory.cells.data?0:null;
  };
  if(type==='state')return [name,field('form','Government',entry=>stateType(entry.record)),population(directory),
   field('area','Area (km²)',area),
@@ -47,7 +47,8 @@ function columns(type,directory,planet){
   field('capital','Capital',entry=>status(entry.record.capital)),
   field('port','Port',entry=>status(entry.record.port)),field('walls','Fortification',entry=>status(entry.record.walls))
  ];
- if(['culture','religion'].includes(type))return [name,field('type','Type',entry=>entry.record.type),
+ if(type==='province')return [name,field('nation','Nation',nation(directory,'state')),field('type','Classification',entry=>entry.record.classification)];
+ if(['culture','religion'].includes(type))return [name,field('type','Type',entry=>entry.record.classification??entry.record.type),
   field('form','Form',entry=>entry.record.form),field('code','Code',entry=>entry.record.code)];
  return null;
 }

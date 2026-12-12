@@ -1,7 +1,8 @@
+import {nearLongitude} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
 import {vector} from './planet-model.js';
-import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.84';
+import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.85';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -13,7 +14,8 @@ function sphericalEdges(model) {
   const result = [];
   const groups = new Map();
   for (let index = 0; index < boundaries.length; index += 4) {
-    const [lon, lat, endLon, endLat] = boundaries.subarray(index, index + 4);
+    const [lon, lat, rawEnd, endLat] = boundaries.subarray(index, index + 4);
+    const endLon=nearLongitude(rawEnd,lon);
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(endLon - lon), Math.abs(endLat - lat)) / 2));
     const owners = boundaryOwnerIds(model,index).filter(Boolean).map(id => {
       if (!groups.has(id)) groups.set(id,[]);
@@ -106,7 +108,10 @@ export class PoliticsOverlay {
     this.hovered = null;
     this.key = null;
     this.hits = [];
-    this.edges = sphericalEdges(model);
+    if(this.edgeSource!==model?.boundaries||!this.edges){
+      this.edgeSource=model?.boundaries;
+      this.edges=sphericalEdges(model);
+    }
     this.states = [...(model?.states ?? [])].sort((a, b) => b.area - a.area);
     this.stateById = new Map(this.states.map(state => [state.id, state]));
     this.setSettlements(model?.burgs??[]);
@@ -229,7 +234,7 @@ export class PoliticsOverlay {
     if (this.selected) drawLabel(this.selected, this.preview ?? this.placement(this.selected));
     for (const [key, position] of this.positions) {
       const [type, id] = key.split(':');
-      const record = (type === 'state' ? this.stateById : this.burgById).get(type==='state'?Number(id):settlementId(id));
+      const record = (type === 'state' ? this.stateById : this.burgById).get(settlementId(id));
       if (record && this.selected?.record !== record) drawLabel({type, record}, position);
     }
     for (const [type, records] of [['state', this.states], ['burg', this.burgs]]) {

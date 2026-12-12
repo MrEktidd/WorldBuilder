@@ -1,3 +1,5 @@
+import {CivilizationEditor} from './civilization-editor.js';
+import {GROUPS} from '../world/civilization.js';
 import {BIOMES} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {articleImage} from './storage.js';
@@ -42,6 +44,7 @@ export class Studio {
   $('studio-new-entity').onclick=()=>this.entityForm();
   $('studio-new-event').onclick=()=>this.eventForm();
   this.database=new WorldDatabase(this);
+  this.civilizationEditor=new CivilizationEditor(this);
   for(const action of ['undo','redo'])$('studio-data-'+action).onclick=()=>this.replay(action==='redo');
   this.settlementEditor=new SettlementEditor(this);
   $('studio-markers').onchange=()=>{this.api.redraw();this.remember();};
@@ -153,15 +156,17 @@ export class Studio {
    this.updateArticlePins();
    this.api.redraw();
   }
-  if(old.places!==data.places||old.entities!==data.entities||old.overrides!==data.overrides||old.settlements!==data.settlements){
+  const civilizations=old.civilizations!==data.civilizations||old.territory!==data.territory||old.sourceMask!==data.sourceMask;
+  if(civilizations||old.places!==data.places||old.entities!==data.entities||old.overrides!==data.overrides||old.settlements!==data.settlements){
    this.reindex();
-   if(old.overrides!==data.overrides||old.settlements!==data.settlements)this.api.namesChanged();
+   if(civilizations||old.overrides!==data.overrides||old.settlements!==data.settlements)this.api.namesChanged();
    this.api.redraw();
   }
   this.refresh(editing,old.articles===data.articles);
  }
 
  replay(redo=false) {
+  if(this.api.discardTerritoryDraft())return;
   const from=redo?this.future:this.history, to=redo?this.history:this.future;
   if(!from.length)return;
   to.push(this.data);
@@ -170,7 +175,7 @@ export class Studio {
  }
 
  refresh(editing=false,referencesOnly=false) {
-  for(const prefix of ['studio-','studio-data-']){
+  for(const prefix of ['studio-','studio-data-','territory-']){
    $(prefix+'undo').disabled=!this.history.length;
    $(prefix+'redo').disabled=!this.future.length;
   }
@@ -301,18 +306,14 @@ export class Studio {
 
  entityForm(id) {
   const entry=this.entry(id);
+  if(entry&&Object.hasOwn(GROUPS,entry.type)){this.civilizationEditor.open(entry.type,id);return;}
   if(entry?.type==='burg'){this.settlementEditor.open(id);return;}
   const previous=this.override(id)??newOverride(id??'custom:'+uuid());
   const entity=entry?.type==='custom'?entry.record:null;
   const fields=[required(field('Name','name',entry?.name)),populationField(previous.population??this.population(entry)),
    {...field('Notes','notes',previous.notes,5000),type:'textarea'}];
-  if(entry?.type==='state'){
-   fields.push({label:'Population basis when left blank',name:'populationMode',value:previous.populationMode??'imported',
-    choices:[['imported','Imported total'],['calculated','Imported rural + current settlements']]});
-   if(previous.populationMode==='calculated'&&previous.population===null)fields[1].value='';
-  }
   if(!entry||entity)fields.splice(1,0,field('Type','kind',entity?.kind,70));
-  this.dialog.form(entry?'Edit '+entry.kind.toLowerCase():'New entity',fields,({name,kind,population,notes,populationMode})=>{
+  this.dialog.form(entry?'Edit '+entry.kind.toLowerCase():'New entity',fields,({name,kind,population,notes})=>{
    cleanName(name);
    const patch={};
    if(!entry||entity){
@@ -323,8 +324,7 @@ export class Studio {
    const edited=population===''?null:Number(population);
    patch.overrides=setRow(this.data.overrides,previous.id,{
     ...previous,name:entry&&!entity?name:null,
-    population:previous.population==null&&edited===sourcePopulation?null:edited,notes,
-    ...(populationMode?{populationMode}:{})
+    population:previous.population==null&&edited===sourcePopulation?null:edited,notes
    });
    this.change(patch);
   },entry?'Save':'Create entity',entity?{
@@ -391,6 +391,15 @@ export class Studio {
   if(entry.position)body.append(button('Show on globe',()=>{this.dialog.dialog.close();this.focusLocation(entry.position);},'studio-chip'));
   const population=this.population(entry);
   if(population!==null)body.append(node('p','',count(population)+' inhabitants'));
+  if(Object.hasOwn(GROUPS,entry.type)){
+   const {directory,planet}=this.api.sources();
+   const size=directory.cells.coverage(entry.type,entry.record.id??entry.record.i);
+   if(size)body.append(node('p','',count(size.count)+(size.count===1?' cell · ':' cells · ')+planet.area(size.area*planet.radius**2)));
+   if(entry.type==='province'){
+    const seat=directory.entry('burg:'+(entry.record.capitalSettlement??entry.record.burg));
+    if(seat)body.append(button('Administrative seat · '+seat.name,()=>{this.dialog.dialog.close();this.openEntity(seat);},'studio-chip'));
+   }
+  }
   this.entityLore(entry.id,body, true);
   this.dialog.show(entry.name,body);
  }
@@ -406,7 +415,7 @@ export class Studio {
   if(!entry)return container;
   const dismiss=()=>{if(inDialog)this.dialog.dialog.close();};
   const override=this.override(key);
-  const notes=entry.type==='burg'?entry.record.notes:override?.notes;
+  const notes=entry.type==='burg'?entry.record.notes:entry.record.source?.description??entry.record.description??override?.notes;
   if(notes)container.append(node('p','studio-entity-notes',notes));
   const actions=node('div','studio-actions');
   const main=this.data.articles.find(article=>article.entity===key);
@@ -427,7 +436,14 @@ export class Studio {
     if(inDialog)this.openEntity(this.entry(key));
    });
   }));
+  if(Object.hasOwn(GROUPS,entry.type)&&this.api.sources().directory.cells.data)
+   actions.append(button('Paint territory',()=>{dismiss();this.api.paintTerritory(key);}));
   container.append(actions);
+  if(entry.properties&&Object.keys(entry.properties).length){
+   const detail=node('dl','studio-civilization-properties');
+   for(const [name,value] of Object.entries(entry.properties))detail.append(node('dt','',name),node('dd','',String(value)));
+   container.append(detail);
+  }
   const articles=relatedArticles(this.data.articles,key);
   if(articles.length){
    const group=node('div','studio-backlinks');
@@ -542,6 +558,11 @@ export class Studio {
   this.layout.popover();
   this.radial.open(x,y,target?.name??this.coordinateLabel(position),[
    {name:'Articles',glyph:'article',children:articleActions},
+   {name:'Civilization',glyph:'data',children:[
+    ...Object.entries(GROUPS).map(([kind,label])=>({name:'Create '+label.toLowerCase(),glyph:'plus',
+     run:()=>this.civilizationEditor.open(kind,null,position)})),
+    {name:'Paint territory',glyph:'region',run:()=>this.api.paintTerritory(target?.id)}
+   ]},
    {name:'Places',glyph:'place',children:placeActions},
    {name:'Resources',glyph:'resource',children:groups},
    {name:'Inspect',glyph:'inspect',run:()=>{

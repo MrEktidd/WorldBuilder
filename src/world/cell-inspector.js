@@ -1,6 +1,6 @@
 import {BIOMES,project} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
-import {cellPopulation,cellRings} from './cell-data.js';
+import {cellRings} from './cell-data.js';
 import {cellsInView} from './cell-index.js';
 
 const $=id=>document.getElementById(id);
@@ -29,7 +29,9 @@ export class CellInspector {
  setWorld(cells){
   this.cells=cells;
   this.selected=this.hover=-1;
-  this.key=null;
+  this.key=this.viewKey=null;
+  this.visibleCells=null;
+  this.draft=null;
   this.position=null;
   $('cell-boundaries').disabled=!cells?.data;
   $('cell-inspect-mode').disabled=!cells?.data;
@@ -68,7 +70,8 @@ export class CellInspector {
   const directory=this.api.directory();
   const value=key=>this.cells.value(i,key);
   const position=this.position;
-  const population=cellPopulation(d,i);
+  const population=this.cells.population(i,planet.radius);
+  const authoredPopulation=this.cells.patches.get(d.ids[i])?.population!==undefined;
   const center=d.centers.subarray(i*2,i*2+2);
   const square=d.areas[i]*planet.radius**2;
   const field=(key,unit='')=>value(key)===null?null:format(value(key))+unit;
@@ -101,7 +104,7 @@ export class CellInspector {
   const elevation=value('elevation');
   const physical=full&&elevation!==null?planet.elevation({height:elevation,type:d.kinds[i]}):null;
   const locations=this.api.settlements(i);
-  const routeLink=value('routeLinks')!==null;
+  const routeLink=!this.cells.mask.has('route')&&value('routeLinks')!==null;
   const routes=Array.from(d.routeIds.subarray(d.routes[i],d.routes[i+1]),id=>ref('route',id,{zeroIsNone:false}));
   const list=values=>{
    const items=make('span');items.className='cell-ref-list';
@@ -122,7 +125,7 @@ export class CellInspector {
    ['Territorial nation',ref('state',value('state'))],['Province',ref('province',value('province'))],
    ['Culture',ref('culture',value('culture'))],['Religion',ref('religion',value('religion'))],
    ['Settlements',locations.length?list(locations.map(record=>ref('burg',record.id))):value('burg')>0?'Source site moved, removed or unavailable':null],
-   [full?'Imported rural population':'Exported population',population===null?(value('population')===null?null:'Scale unavailable'):format(population)],
+   [authoredPopulation||this.cells.mask.has('population')?'Rural population':full?'Imported rural population':'Exported population',population===null?(value('population')===null?null:'Scale unavailable'):format(population)],
    ['Population density',population!==null&&square>0?format(population/square)+' people/km²':null]
   ]);
   const painted=this.api.painted(position);
@@ -134,7 +137,8 @@ export class CellInspector {
    ['Development',field('development')],['Prosperity',field('prosperity')],
    ['Market',ref('market',value('market'))],['Routes',routeLink?(routes.length?list(routes):'None'):null]
   ]);
-  const status=make('p',full?'Azgaar Full JSON · cell population excludes settlements.':
+  const status=make('p',authoredPopulation?'Rural density assigned in WorldBuilder.':
+   this.cells.mask.has('population')?'Imported population is inactive for this project.':full?'Azgaar Full JSON · cell population excludes settlements.':
    'Cells GeoJSON · exported population includes settlements. Named entity records may be unavailable.');
   status.className='quality-note';
   $('inspect-title').textContent='Cell '+d.ids[i];
@@ -142,9 +146,15 @@ export class CellInspector {
   $('inspector').dataset.cell='true';
  }
 
+ preview(draft){
+  this.draft=draft;
+  this.key=null;
+  this.api.redraw();
+ }
+
  draw(view,visible){
   const d=this.cells?.data, enabled=$('cell-boundaries').checked;
-  this.canvas.hidden=!visible||!d||(!enabled&&this.selected<0);
+  this.canvas.hidden=!visible||!d||(!enabled&&this.selected<0&&!this.draft?.size);
   if(this.canvas.hidden){this.key=null;return;}
   const {clientWidth:width,clientHeight:height}=this.canvas;
   if(!width||!height)return;
@@ -173,6 +183,11 @@ export class CellInspector {
     }
    }
   };
+  if(this.draft?.size){
+   context.beginPath();
+   for(const index of this.draft.keys())trace(index);
+   context.lineWidth=2;context.strokeStyle='#fff0a9';context.stroke();
+  }
   if(enabled&&view.distance<1.18){
    if(this.viewKey!==viewKey){
     this.viewKey=viewKey;

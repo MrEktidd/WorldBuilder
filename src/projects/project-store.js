@@ -4,7 +4,7 @@ import {ARTICLE_ROW,IMAGE_ROW,INDEX_ROW,unpackStudioRows,upgradeStudio,writeStud
 const DATABASE = 'worldbuilder-projects';
 const STORES = ['projects','foundations','edits','caches','checkpoints','system'];
 const RECOVERY_CHECKPOINTS = new Set(['previous-autosave','before-restore']);
-export const RASTER_CACHE_VERSION = 1;
+export const RASTER_CACHE_VERSION = 2;
 
 const request = req => new Promise((resolve, reject) => {
  req.onsuccess = () => resolve(req.result);
@@ -13,11 +13,11 @@ const request = req => new Promise((resolve, reject) => {
 
 function open() {
  return new Promise((resolve,reject) => {
-  const req = indexedDB.open(DATABASE,3);
+  const req = indexedDB.open(DATABASE,4);
   req.onblocked = () => reject(Error('World storage is blocked by another tab.'));
   req.onerror = () => reject(req.error);
   req.onupgradeneeded = event => {
-   // Version 3 retains all stores and prevents older shells from writing pre-settlement schemas.
+   // Version 4 retains all stores and prevents older shells from writing pre-settlement schemas.
    if(event.oldVersion!==0)return;
    const db=req.result;
    db.createObjectStore('projects',{keyPath:'id'}).createIndex('foundation','foundationId');
@@ -154,13 +154,14 @@ export function updateMetadata(id,patch) {
  });
 }
 
-export function duplicateProject(id,name,checkpointId) {
+export function duplicateProject(id,name,checkpointId,transform) {
  return transaction(['projects','edits','checkpoints'],'readwrite',async stores=>{
   const project=await existing(stores.projects,id);
   const checkpoint=checkpointId&&await request(stores.checkpoints.get([id,checkpointId]));
   if(checkpointId&&!checkpoint)throw Error('This checkpoint no longer exists.');
   const now=new Date().toISOString();
-  const edits=checkpoint?.edits??await getEdits(stores.edits,id);
+  const source=checkpoint?.edits??await getEdits(stores.edits,id);
+  const edits=transform?transform(source):source;
   const {recoveredAt,...metadata}=project;
   const copy={...metadata,id:crypto.randomUUID(),name,createdAt:now,modifiedAt:now,archived:false,revision:0,
    planet:{radiusKm:edits.planet.radius??(checkpoint?.planet??project.planet).radiusKm}};

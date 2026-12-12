@@ -69,3 +69,20 @@ export function ringArea(ring) {
  }
  return Math.abs(integral);
 }
+
+export function nearbyCells(data,lon,lat,degrees){
+ const phi=lat*radians,radius=degrees*radians;
+ const dx=Math.abs(lat)+degrees>=90?180:Math.asin(Math.min(1,Math.sin(radius)/Math.cos(phi)))/radians;
+ const picked=new Set(), limit=Math.cos(radius);
+ visit(lon-dx,lat-degrees,lon+dx,lat+degrees,slot=>{
+  for(let offset=data.index.offsets[slot];offset<data.index.offsets[slot+1];offset++){
+   const row=data.index.cells[offset];
+   if(data.kinds[row]!==1||picked.has(row))continue;
+   const b=row*4;
+   const x=Number.isFinite(data.centers[row*2])?data.centers[row*2]:(data.bounds[b]+data.bounds[b+2])/2;
+   const y=(Number.isFinite(data.centers[row*2+1])?data.centers[row*2+1]:(data.bounds[b+1]+data.bounds[b+3])/2)*radians;
+   if(Math.sin(phi)*Math.sin(y)+Math.cos(phi)*Math.cos(y)*Math.cos((x-lon)*radians)>=limit)picked.add(row);
+  }
+ });
+ return picked;
+}

@@ -1,4 +1,4 @@
-import {emptyStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from './model.js?v=0.1.84';
+import {emptyStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from './model.js?v=0.1.85';
 
 export const ARTICLE_ROW='studio:article:';
 export const IMAGE_ROW='studio:image:';
@@ -33,8 +33,10 @@ function reviseImages(article, transform) {
  return changed?{...article,blocks}:article;
 }
 
+const additions=()=>({settlements:[],civilizations:[],territory:[],sourceMask:[]});
+
 export function upgradeStudio(studio) {
- if(!Object.hasOwn(studio,'folders'))return studio.settlements===undefined?{...studio,settlements:[]}:studio;
+ if(!Object.hasOwn(studio,'folders'))return Object.keys(additions()).every(key=>Object.hasOwn(studio,key))?studio:{...additions(),...studio};
  const {folders,articles,...rest}=studio;
  const used=new Set(articles.map(article=>article.id));
  const parentIds=new Map();
@@ -45,7 +47,7 @@ export function upgradeStudio(studio) {
   parentIds.set(id,key);
   return {id:key,title:name,parent:null,entity:null,position:null,blocks:[]};
  });
- return {settlements:[],...rest,articles:[...parents,...articles.map(({folder,...article})=>reviseImages({
+ return {...additions(),...rest,articles:[...parents,...articles.map(({folder,...article})=>reviseImages({
   ...article,parent:parentIds.get(folder)??null
  },image=>({id:crypto.randomUUID(),alt:image.alt,src:imageBlob(image.src)})))]};
 }
@@ -71,7 +73,7 @@ export function unpackStudioRows(rows) {
  const articles=[];
  for(const [key,article] of rows)if(key.startsWith(ARTICLE_ROW))articles.push(article);
  const byId=new Map(articles.map(article=>[article.id,article]));
- return {settlements:[],...index.metadata,articles:index.order.map(id=>{
+ return {...additions(),...index.metadata,articles:index.order.map(id=>{
   const article=byId.get(id);
   if(!article)throw Error('A saved article is missing.');
   return hydrateArticle(article,id=>rows.get(IMAGE_ROW+id));

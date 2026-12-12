@@ -422,3 +422,25 @@
  .world-import-option { grid-template-columns:1fr; }
  .world-import-option button { grid-column:1;grid-row:auto;justify-self:start; }
 }
+
+#territory-editor {
+ position:absolute;z-index:5;right:12px;top:120px;width:min(320px,calc(100% - 24px));
+ background:#111923f5;border:1px solid #365651;border-radius:7px;padding:12px;
+ box-shadow:0 10px 30px #0008;
+}
+#territory-editor header { display:flex;align-items:center;justify-content:space-between;margin-bottom:8px; }
+#territory-editor header button { font-size:20px;padding:2px 7px; }
+.territory-controls { display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+.territory-controls label { display:grid;gap:4px;color:var(--muted);font-size:11px; }
+.territory-controls :is(select,input) { width:100%;min-width:0;background:#0c121b;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px; }
+#territory-summary { margin:8px 0;color:#e4d5a8;font-size:11px; }
+#territory-editor .studio-actions { margin:0; }
+#globe.painting-territory { cursor:crosshair; }
+.studio-civilization-properties { display:grid;grid-template-columns:auto 1fr;gap:4px 8px; }
+.studio-civilization-properties dd { margin:0;overflow-wrap:anywhere; }
+.civilization-initialization { margin:12px 0;color:var(--muted); }
+.civilization-initialization summary { color:var(--accent);cursor:pointer; }
+.civilization-initialization select { margin:5px;color:var(--text);background:#0d1520;padding:4px; }
+#civilization-source-systems { display:flex;flex-wrap:wrap;gap:2px 15px;border:1px solid var(--line); }
+#civilization-source-systems label { display:inline-flex;align-items:center;gap:5px; }
+@media(max-width:760px) { #territory-editor { top:auto;bottom:50px;right:7px;width:min(290px,calc(100% - 14px)); } }

@@ -2,13 +2,15 @@ import {labelKey} from './politics-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
 import {toGeographic} from './river-model.js';
 import {ENTITY_NAMES} from './studio/model.js';
-import {CellData,cellValue} from './world/cell-data.js';
+import {geographicId,readGeographicId} from './world/civilization.js';
+import {ResolvedCells} from './world/territory.js';
 import {AUTHORED_SETTLEMENT_ID,AFFILIATIONS} from './world/settlements.js';
 
 function scaled(value, scale) {
  return Number.isFinite(value)&&value>=0&&Number.isFinite(scale)&&scale>0&&Number.isFinite(value*scale)?value*scale:null;
 }
-const numberOrMissing=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+const numberOrMissing=value=>geographicId(value)?value:null;
+const EMPTY=[];
 const preferred=(patch,key,fallback)=>Object.hasOwn(patch,key)?patch[key]:fallback;
 const flag=(record,key)=>record[key]==null?null:Boolean(record[key]);
 
@@ -16,20 +18,26 @@ export class WorldEntities {
  constructor(model,geography=[],authored=()=>null) {
   this.model=model;
   this.legacy=authored;
-  this.geography=new Map((model?.states??[]).map((record,index)=>[record.id,geography[index+1]]));
+  this.importedGeography=new Map((model?.states??[]).map((record,index)=>[record.id,geography[index+1]]));
+  this.radius=6371;
   this.update(null,{});
  }
 
  update(surface,data,goods) {
   this.data=data;
   this.overrides=new Map((data.overrides??[]).map(record=>[record.id,record]));
-  this.states=new Map((this.model?.states??[]).map(record=>[record.id,record]));
+  this.civilizations=new Map((data.civilizations??EMPTY).map(record=>[record.id,record]));
   this.burgs=new Map();
-  this.importedBurgs=new Map((this.model?.burgs??[]).map(record=>[String(record.id),record]));
-  if(this.cells?.data!==(surface?.cellData??null)){
-   this.cells=new CellData(surface?.cellData);
-   this.dominance=this.buildDominance();
+  const imported=surface?.cellData??null, rows=data.territory??EMPTY, mask=data.sourceMask??EMPTY;
+  if(this.cells?.data!==imported)this.cells=new ResolvedCells(imported,rows,mask);
+  else this.cells.update(rows,mask);
+  this.states=new Map((this.cells.mask.has('state')?[]:this.model?.states??[]).map(record=>
+   [record.id,this.resolveState(record.id,record)]));
+  for(const key of this.civilizations.keys()){
+   const [type,id]=key.split(':');
+   if(type==='state'&&typeof readGeographicId(id)==='string')this.states.set(id,this.resolveState(id));
   }
+  this.importedBurgs=new Map((this.cells.mask.has('burg')?[]:this.model?.burgs??[]).map(record=>[String(record.id),record]));
   const edits=new Map((data.settlements??[]).map(record=>[record.id,record]));
   this.removed=new Map();
   for(const [key,record] of this.importedBurgs)this.resolveSettlement(record.id,record,edits.get(key));
@@ -58,31 +66,46 @@ export class WorldEntities {
   this.entries=new Map();
   const add=(type,id,name,record,{position=null,kind=ENTITY_NAMES[type],provenance='imported'}={})=>{
    const key=type+':'+id, override=this.override(key);
-   const resolved=type==='burg'?name:override?.name??name;
+   const resolved=type==='burg'||this.civilizations.has(key)?name:override?.name??name;
    const related=override?.related??[];
    const entry={id:key,type,name:resolved,kind,position,record,related,provenance,override,
     alternateNames:[...new Set([name,record?.name,...(override?.alternateNames??[])].filter(value=>value&&value!==resolved))],
-    properties:override?.properties??null,search:[name,record?.name,...(override?.alternateNames??[]),override?.notes].filter(Boolean).join(' ')};
+    properties:this.civilizations.get(key)?.properties??override?.properties??null,search:[name,record?.name,...(override?.alternateNames??[]),override?.notes].filter(Boolean).join(' ')};
    this.entries.set(key,entry);
    return entry;
   };
-  for(const record of this.states.values())add('state',record.id,record.source.fullName||record.name,record,{position:record.position});
+  for(const record of this.states.values()){
+   const stats=this.cells.stats(record.id,this.radius);
+   const first=this.cells.members?.get(record.id)?.values().next().value;
+   record.area=stats?.area??record.area;
+   record.position??=this.capital(record)?.position??this.cellPosition(first);
+   add('state',record.id,record.source.fullName||record.name,record,{position:record.position,
+    provenance:record.imported?'imported':'authored'});
+  }
   for(const record of this.burgs.values())add('burg',record.id,record.name,record,{position:record.position,
    provenance:record.imported?'imported':'authored'});
   const catalogs=this.cells.data?.catalogs;
   for(const [type,kind] of [['culture','cultures'],['religion','religions'],['province','provinces'],
    ['market','markets'],['route','routes'],['feature','features']]){
+   if(this.cells.mask.has(type))continue;
    for(const record of catalogs?.[kind]??[]){
     if(record.i===0&&['culture','religion','province'].includes(type))continue;
-    const index=this.cells.row(record.center??-1);
-    const center=this.cells.data.centers.subarray(index*2,index*2+2);
-    const position=index>=0&&Number.isFinite(center[0])?Array.from(center):null;
-    add(type,record.i,record.name||ENTITY_NAMES[type]+' '+record.i,record,{position});
+    const resolved={...record,...this.civilizations.get(type+':'+record.i),id:record.i};
+    add(type,record.i,resolved.name||ENTITY_NAMES[type]+' '+record.i,resolved,{position:this.cellPosition(this.cells.row(record.center??-1))});
    }
    for(const [id,name] of Object.entries(this.model?.[kind]??{})){
-    if(!this.entries.has(type+':'+id))add(type,id,name,{i:Number(id),name});
+    if(!this.entries.has(type+':'+id)){
+     const record={i:Number(id),name,...this.civilizations.get(type+':'+id),id:Number(id)};
+     add(type,id,record.name,record);
+    }
    }
   }
+  for(const [key,record] of this.civilizations){
+   const [type,id]=key.split(':');
+   if(type==='state'||typeof readGeographicId(id)!=='string')continue;
+   add(type,id,record.name,{...record,id,i:id},{position:record.position,provenance:'authored'});
+  }
+  this.refreshGeography(this.radius);
   for(const river of surface?.riverModel??[]){
    add('river',river.id,river.name,river,{position:toGeographic(river.nodes[Math.floor(river.nodes.length/2)])});
   }
@@ -106,11 +129,54 @@ export class WorldEntities {
  key(place){return labelKey(place);}
  get(key){return this.entry(key)??null;}
 
+ cellPosition(row){
+  if(row==null||row<0||!this.cells.data)return null;
+  const [lon,lat]=this.cells.data.centers.subarray(row*2,row*2+2);
+  if(Number.isFinite(lon))return [lon,lat];
+  const [west,south,east,north]=this.cells.data.bounds.subarray(row*4,row*4+4);
+  return Number.isFinite(west)?[((west+east)/2+540)%360-180,(south+north)/2]:null;
+ }
+
+ resolveState(id,imported){
+  const patch=this.civilizations.get('state:'+id);
+  const source={...imported?.source,...patch};
+  if(patch?.name)source.fullName=patch.name;
+  for(const kind of ['culture','religion'])if(this.cells.mask.has(kind)&&!Object.hasOwn(patch??{},kind))delete source[kind];
+  if(this.cells.mask.has('burg'))delete source.capital;
+  return {...imported,id,imported,patch,source,
+   name:patch?.shortName||patch?.name||imported?.name,
+   position:patch?.position??imported?.position??null};
+ }
+
+ refreshGeography(radius){
+  this.radius=radius;
+  this.geography=new Map();
+  this.dominance=new Map();
+  const territorial=this.cells.layers.has('state');
+  for(const [id,record] of this.states){
+   const stats=this.cells.stats(id,radius);
+   const previous=this.importedGeography.get(id);
+   if(territorial||!record.imported||!previous){
+    if(stats?.area)this.geography.set(id,{...stats,cellBased:true});
+   }else if(previous)this.geography.set(id,{...previous,count:stats?.count,
+    neighbours:new Set([...previous.neighbours].map(slot=>this.model?.states[slot-1]?.id).filter(Boolean))});
+   if(!stats)continue;
+   const dominant={};
+   for(const kind of ['culture','religion']){
+    let area=0;
+    for(const [value,weight] of stats[kind]){
+     if(weight>area){area=weight;dominant[kind]=value;}
+    }
+   }
+   this.dominance.set(id,dominant);
+  }
+ }
+
  resolveSettlement(id,imported,edit={}) {
   const override=this.override('burg:'+id);
   const source=imported?.source??{};
   const cell=source.cell==null?-1:this.cells.row(source.cell);
-  const sourcePopulation=scaled(source.population,this.model?.populationScale);
+  const sourcePopulation=this.cells.mask.has('population')?null:scaled(source.population,this.model?.populationScale);
   const population=preferred(edit,'population',override?.population??sourcePopulation);
   const record={id,imported,source,edit,sourcePopulation,population,
    populationSource:Object.hasOwn(edit,'population')||override?.population!=null?'authored':'imported',
@@ -121,7 +187,7 @@ export class WorldEntities {
    port:preferred(edit,'port',flag(source,'port')),walls:preferred(edit,'walls',flag(source,'walls')),
    notes:edit.notes??override?.notes??''};
   for(const [key,kind] of Object.entries(AFFILIATIONS)){
-   record[key]=preferred(edit,key,numberOrMissing(imported?.[key]??cellValue(this.cells.data,cell,kind)));
+   record[key]=preferred(edit,key,numberOrMissing(this.cells.mask.has(kind)?0:imported?.[key]??this.cells.base(cell,kind)));
   }
   (edit.deleted?this.removed:this.burgs).set(id,record);
  }
@@ -136,51 +202,37 @@ export class WorldEntities {
   const {type,record}=place;
   if(type==='burg')return sourceOnly?{value:record.sourcePopulation,provenance:'imported'}:
    {value:record.population,provenance:record.populationSource};
-  const override=this.override(this.key(place));
+  const authored=type==='state'?record.patch:null;
+  if(!sourceOnly&&authored?.populationMode==='unknown')return {value:null,provenance:'unknown'};
+  if(!sourceOnly&&authored?.populationMode==='manual')return {value:authored.population,provenance:'authored'};
+  const override=authored?.populationMode?null:this.override(this.key(place));
   if(!sourceOnly&&override?.population!=null)return {value:override.population,provenance:'authored'};
   if(type!=='state')return {value:null,provenance:'imported'};
-  const rural=scaled(record.source.rural,this.model?.ruralPopulationScale);
-  const calculated=!sourceOnly&&override?.populationMode==='calculated';
+  let rural=scaled(record.source.rural,this.model?.ruralPopulationScale);
+  const changed=this.cells.layers.has('state')||this.cells.layers.has('population');
+  const calculated=!sourceOnly&&(authored?.populationMode==='calculated'||override?.populationMode==='calculated'||
+   !record.imported&&!authored?.populationMode);
   let urban=scaled(record.source.urban,this.model?.populationScale);
   if(calculated){
+   if(changed||!record.imported)rural=this.cells.stats(record.id,this.radius)?.rural??null;
+
    const settlements=this.settlements.get(record.id)??[];
    urban=this.model?.settlementCoverage!==false&&settlements.every(burg=>burg.population!==null)?settlements.reduce((sum,burg)=>sum+burg.population,0):null;
   }
+  if(!calculated&&this.cells.mask.has('population'))return {value:null,provenance:'unknown'};
   return {value:rural!==null&&urban!==null&&Number.isFinite(rural+urban)?rural+urban:null,
    rural,urban,provenance:calculated?'calculated':'imported'};
  }
  population(place,sourceOnly=false){return this.populationDetails(place,sourceOnly).value;}
  name(place,short=false){
   if(place.type==='burg')return place.record.name;
-  return this.override(this.key(place))?.name??(short?place.record.name:place.record.source.fullName||place.record.name);
+  const {record}=place;
+  if(record.patch?.name)return short?record.name:record.patch.name;
+  return this.override(this.key(place))?.name??(short?record.name:record.source.fullName||record.name);
  }
  affiliation(kind,id){
   const type={cultures:'culture',religions:'religion',provinces:'province'}[kind]??kind;
   return this.entry(type+':'+id)?.name??null;
- }
-
- buildDominance() {
-  const data=this.cells.data, byState=new Map();
-  if(!data?.columns.state)return byState;
-  for(const kind of ['culture','religion']){
-   const values=data.columns[kind];
-   if(!values)continue;
-   const counts=new Map();
-   for(let i=0;i<values.length;i++){
-    const state=data.columns.state[i],id=values[i],area=data.areas[i];
-    if(data.kinds[i]!==1||!(state>0&&id>0&&area>0))continue;
-    if(!counts.has(state))counts.set(state,new Map());
-    const group=counts.get(state);
-    group.set(id,(group.get(id)??0)+area);
-   }
-   for(const [state,group] of counts){
-    let dominant=null, largest=0;
-    for(const [id,area] of group)if(area>largest){dominant=id;largest=area;}
-    if(!byState.has(state))byState.set(state,{});
-    byState.get(state)[kind]=dominant;
-   }
-  }
-  return byState;
  }
 
  settlementsAt(index){

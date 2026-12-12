@@ -1,11 +1,11 @@
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.84';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85';
 
-export const APP_VERSION = '0.1.84';
+export const APP_VERSION = '0.1.85';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
-export const MODULES = Object.freeze({...LEGACY_MODULES, studio:3});
+export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});
 export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation', 'studio'];
 export const MiB = 1024 * 1024;
 export const MAX_ARCHIVE_ENTRY = 384 * MiB;
@@ -52,7 +52,7 @@ export function validateManifest(value) {
  accept(object(value) && value.format === 'worldbuilder', 'manifest');
  if (value.formatVersion !== FORMAT_VERSION) throw Error('Unsupported world format version '+String(value.formatVersion)+'.');
  const studioVersion=value.modules?.studio;
- const versions=[1,2].includes(studioVersion)?{...LEGACY_MODULES,studio:studioVersion}:
+ const versions=[1,2,3].includes(studioVersion)?{...LEGACY_MODULES,studio:studioVersion}:
   Object.hasOwn(value.modules??{},'studio')?MODULES:LEGACY_MODULES;
  accept(object(value.modules) && Object.keys(value.modules).length === Object.keys(versions).length &&
   Object.entries(versions).every(([key, version]) => value.modules[key] === version), 'module versions');
@@ -78,7 +78,7 @@ export function validateEdits(edits) {
    Math.abs(Math.hypot(...center)-1)<.001) && (stroke.breaks === undefined || (Array.isArray(stroke.breaks) &&
    stroke.breaks.every(index => Number.isInteger(index) && index > 0 && index < stroke.centers.length)))), 'resource paint');
  accept(Array.isArray(edits.labels) && edits.labels.every(row => Array.isArray(row) && row.length === 2 &&
-  /^(?:state:[0-9]+|burg:(?:[0-9]+|wb-[a-f0-9-]{36}))$/.test(row[0]) && point(row[1],2) &&
+  /^(?:state|burg):(?:[0-9]+|wb-[a-f0-9-]{36})$/.test(row[0]) && point(row[1],2) &&
   Math.abs(row[1][0]) <= 180 && Math.abs(row[1][1]) <= 90), 'label positions');
  accept(Array.isArray(edits.geology) && edits.geology.every(zone=>object(zone) &&
   Number.isInteger(zone.profile) && zone.profile>=1 && zone.profile<=4 && point(zone.position,4) &&

@@ -1,4 +1,28 @@
-# World data in Alpha 0.1.84
+# World data in Alpha 0.1.85
+
+## Authoring civilizations
+
+Use **Civilization import options** in the project library to choose which Azgaar systems become active. The uninhabited preset starts with zero imported population and unassigned civilization layers. The full source stays in the project. **Make uninhabited copy** in the library retains the foundation, articles, places, physical edits, and history. It clears the copied civilization entities, territorial overrides, and settlements. Links to those entities remain visible as unresolved references. The original project and its checkpoints remain available.
+
+Create nations, cultures, religions, and provinces from World Data or the globe's **Civilization** menu. A nation can have a capital without claiming land. Capital assignment changes settlement allegiance. Painting changes territorial ownership. A settlement on land claimed by a different nation can show both affiliations in its inspector.
+
+The **Territory editor** has single-cell and angular brushes for nations, cultures, religions, provinces, and rural population. Assigning a cell with an existing owner transfers that cell. Erase clears the assignment. Restore removes the authored patch and shows the active project's baseline, which may be unassigned on an uninhabited world. Drafts are previewed on the globe and can be cleared. Apply saves the whole draft as one edit in Studio undo history. Use Alt-drag to orbit while painting.
+
+## Persistence and resolved geography
+
+Studio module 4 adds three fields to the existing archive and IndexedDB records. The civilization registry stores authored entities and imported metadata overrides. Territory changes store sparse patches keyed by stable source cell ID. An optional mask selects active imported systems. Older archives and project records open with empty additions. The IndexedDB schema version advances to 4 and the portable container stays at format 1.
+
+The resolver indexes nation membership and invalidates reports for affected nations and their neighbors. It computes area and composition from the edited cell polygons and adjacency. The political worker derives borders from shared polygon edges and builds the ownership raster used for resource reports. A culture or religion edit leaves the political ownership raster intact. Calculated national population uses the active rural total and affiliated settlement population. An unknown component yields an unknown total. Cells GeoJSON exposes its combined source population for inspection and density visualization, but that value cannot provide an independent rural subtotal. Add a rural density or set a manual national population in those worlds.
+
+GeoJSON imports preserve polygon holes. Source-backed caches from earlier versions rebuild on first open to apply the fix. Source refreshes preserve painted cells when their source IDs and polygons match. Import changes to painted geometry as a separate project. GeoJSON sources that omit cell adjacency can still be painted, with adjacency-based statistics limited to the information available in the source.
+
+## Reproduce the large-world benchmark
+
+Run `npm run benchmark:world` to build and import a deterministic, 300,000-cell synthetic Full JSON export, resolve 1,000 geographical picks, paint 5,000 cells, update a regional report, and build political and thematic display buffers. In one local run the 146.4 MiB source produced a 53.1 MiB typed cell cache. The sparse changes used 287 KiB of JSON. The worker import took 9.5 s, 1,000 picks took 8 ms, the 5,000-cell edit and report took 81 ms, and political plus thematic rasterization took 299 ms. These are CPU measurements on a single synthetic map.
+
+Polygon selection, flood fill, imported flag artwork, mixed demographics, nested administration, and historical playback remain future work.
+
+## 0.1.84 foundation
 
 ## Data model and source support
 

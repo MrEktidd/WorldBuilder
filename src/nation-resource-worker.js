@@ -10,6 +10,7 @@ self.onmessage=({data})=>{
   fields.clear();
   return;
  }
+ if(data.ownership){surface.ownership=data.ownership;return;}
  const {slot,id,paint,generation}=data;
  try{
   const imported=importedResources(surface,slot);

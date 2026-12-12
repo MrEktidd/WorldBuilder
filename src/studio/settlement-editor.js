@@ -1,9 +1,10 @@
+import {readGeographicId} from '../world/civilization.js';
 import {AFFILIATIONS,SETTLEMENT_TYPES,settlementEdit,settlementId} from '../world/settlements.js';
 import {validPosition} from './model.js';
 import {$} from './dialog.js';
 
 const labels={stateId:'Nation',provinceId:'Province',cultureId:'Culture',religionId:'Religion'};
-const asId=value=>value===''?null:Number(value);
+const asId=readGeographicId;
 const triState=(label,name,value)=>({label,name,value:value==null?'':String(value),choices:[
  ['','Unknown'],['true','Yes'],['false','No']
 ]});
@@ -64,7 +65,7 @@ export class SettlementEditor {
    const value=draft?.[field]??(record?record[field]:directory.cells.value(index,type));
    const options=[...directory.entries.values()].filter(entry=>entry.type===type)
     .map(entry=>[entry.record.id??entry.record.i,entry.name]).sort((a,b)=>a[1].localeCompare(b[1]));
-   if(value>0&&!options.some(([id])=>id===Number(value)))options.push([value,'Unresolved '+type+' · '+value]);
+   if(value&& !options.some(([id])=>String(id)===String(value)))options.push([value,'Unresolved '+type+' · '+value]);
    return {label:labels[field],name:field,value:value===0?'0':value??'',choices:[
     ['','Unknown'],['0','Unassigned'],...options
    ]};

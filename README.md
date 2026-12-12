@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.84
+# WorldBuilder — Alpha 0.1.85
 
 A local-first worldbuilding studio for original worlds. Explore an Azgaar map as a WebGL globe and build a linked library of articles, places, entities, and events around it.
 
@@ -8,6 +8,12 @@ Serve the repository root with any static HTTP server, e.g. `python -m http.serv
 The project launcher opens first. **Create from Azgaar** accepts Full JSON and optional Rivers GeoJSON. Cells GeoJSON also works as a source. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
 
 In an open world, choose **Import** beside Save to update its sources. Full JSON and Cells GeoJSON open an updated copy with your saved edits and any retained river source. The original project keeps its geography and checkpoints. Rivers GeoJSON updates the open world's guides.
+
+## Political and cultural editing
+
+Expand **Civilization import options** in the library before choosing a map. The uninhabited preset disables imported civilization layers while retaining the original files. A world's Manage menu can also make an uninhabited copy.
+
+Use **World Data → Civilization** or the globe's **Civilization** menu to create a nation, culture, religion, or province. A nation can have a capital and wiki article before claiming any territory. Use **Paint territory** to stage a land-cell assignment, transfer, erasure, restoration, or rural population density change. **Apply changes** commits the whole draft as one undoable edit. Political, cultural, religious, and provincial boundaries are independent. [Architecture, population semantics, and benchmark](docs/world-data.md)
 
 ## Worldbuilding studio
 

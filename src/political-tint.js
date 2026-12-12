@@ -18,7 +18,12 @@ export class PoliticalTint {
   }
 
   setModel(model) {
-    if (this.model === model) return;
+    if(this.model===model)return;
+    if(this.model&&model&&this.model.ownership===model.ownership&&this.model.states.length===model.states.length&&
+       this.model.states.every((state,i)=>state.source.color===model.states[i].source.color)){
+      this.model=model;
+      return;
+    }
     this.model = model;
     this.uploaded = false;
     this.theme = null;

@@ -1,3 +1,4 @@
+import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import * as store from './project-store.js';
 import {metadata} from './project-schema.js';
 
@@ -18,6 +19,24 @@ export class ProjectLauncher {
  constructor(actions){
   this.actions=actions;
   this.urls=[];
+  const systems=$('civilization-source-systems');
+  for(const [kind,name] of Object.entries(SOURCE_SYSTEMS)){
+   const label=element('label',name);
+   const control=element('input');
+   control.type='checkbox';
+   control.value=kind;
+   control.checked=true;
+   label.prepend(control);
+   systems.append(label);
+  }
+  $('civilization-preset').onchange=()=>{
+   const populated=$('civilization-preset').value==='populated';
+   for(const control of systems.querySelectorAll('input'))control.checked=populated;
+  };
+  systems.onchange=()=>{
+   const count=systems.querySelectorAll(':checked').length;
+   $('civilization-preset').value=count===Object.keys(SOURCE_SYSTEMS).length?'populated':count?'custom':'uninhabited';
+  };
   $('create-world').onclick=()=>{this.upgradeId=null;$('create-world-files').click();};
   $('open-world-file').onclick=()=>$('world-archive-file').click();
   $('demo-world').onclick=()=>this.run('Creating Damia…',()=>actions.demo());
@@ -26,7 +45,8 @@ export class ProjectLauncher {
    event.target.value='';
    const previous=this.upgradeId;
    this.upgradeId=null;
-   if(files.length)this.run('Reading world geography…',()=>actions.create(files, message=>this.message(message),previous));
+   const mask=[...systems.querySelectorAll('input:not(:checked)')].map(control=>control.value);
+   if(files.length)this.run('Reading world geography…',()=>actions.create(files,message=>this.message(message),previous,mask));
   };
   $('world-archive-file').onchange=event=>{
    const file=event.target.files[0];
@@ -125,6 +145,7 @@ export class ProjectLauncher {
   menu.append(
    this.action('Edit details',event=>this.edit(project,event.currentTarget)),
    this.action('Duplicate',()=>this.run('Duplicating world…',()=>store.duplicateProject(project.id,project.name.length>93?project.name.slice(0,93)+' copy':project.name+' copy'))),
+   this.action('Make uninhabited copy',()=>this.run('Creating uninhabited copy…',()=>this.actions.uninhabitedCopy(project.id,project.name))),
    this.action('Export .world',()=>this.run('Packing world…',()=>this.actions.export(project.id,message=>this.message(message)))),
    this.action('Checkpoints',event=>this.checkpoints(project,event.currentTarget)),
    this.action(project.archived?'Unarchive':'Archive',()=>this.run('Updating library…',()=>store.updateMetadata(project.id,{archived:!project.archived}))),

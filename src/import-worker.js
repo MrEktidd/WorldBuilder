@@ -1,7 +1,7 @@
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
-import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.84';
+import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.85';
 import {buildCellData,cellRings,cellTransfers} from './world/cell-data.js';
 import {importGoods} from './resource-model.js?v=0.1.72';
 const W=4096,H=2048;
@@ -9,15 +9,18 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let current=null;
 function make(name,source){return {width:W,height:H,data:new Uint8Array(W*H*4),name,source,cells:0,rivers:0,notes:[]}}
 function xy(lon,lat){return [(lon+180)/360*W,(90-lat)/180*H]}
-function poly(data, points, elevation, biome, type, temperature = null, temp = 0, ownership = null, state = 0) {
+function poly(data, rings, elevation, biome, type, temperature = null, temp = 0, ownership = null, state = 0) {
+ const [points]=rings;
  if (points.length < 3) return;
  const min = clamp(Math.floor(Math.min(...points.map(p => p[1]))), 0, H - 1);
  const max = clamp(Math.ceil(Math.max(...points.map(p => p[1]))), 0, H - 1);
  for (let y = min; y <= max; y++) {
   const hits = [];
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-   const a = points[i], b = points[j], scan = y + .5;
-   if ((a[1] > scan) !== (b[1] > scan)) hits.push(a[0] + (scan - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+  for(const ring of rings){
+   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j], scan = y + .5;
+    if ((a[1] > scan) !== (b[1] > scan)) hits.push(a[0] + (scan - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+   }
   }
   hits.sort((a, b) => a - b);
   for (let k = 0; k + 1 < hits.length; k += 2) {
@@ -63,7 +66,7 @@ function fromFMG(j){
   const temp=type===1&&typeof value==='number'&&Number.isFinite(value)?Math.round(clamp(value,-79,60))+81:0;
   if(temp&&!s.temperature)s.temperature=new Uint8Array(W*H);
   const state=type===1?politics?.slots.get(c.state)??0:0;
-  poly(s.data,(c.v??[]).map(vertex).filter(Boolean).map(pos),clamp(c.h,0,100),c.biome||0,type,s.temperature,temp,ownership,state);
+  poly(s.data,[(c.v??[]).map(vertex).filter(Boolean).map(pos)],clamp(c.h,0,100),c.biome||0,type,s.temperature,temp,ownership,state);
  }
  s.planet=derivePlanet(j);s.cells=p.cells.length;s.riverModel=[];
  for(const r of p.rivers||[]){
@@ -91,7 +94,7 @@ function fromCells(json,name){
   if(!rings.length)continue;
   const start=Math.floor((data.bounds[index*4]+180)/360),end=Math.floor((data.bounds[index*4+2]+180)/360);
   for(let turn=start;turn<=end;turn++){
-   const points=Array.from({length:rings[0].length/2},(_,i)=>xy(rings[0][i*2]-360*turn,rings[0][i*2+1]));
+   const points=rings.map(ring=>Array.from({length:ring.length/2},(_,i)=>xy(ring[i*2]-360*turn,ring[i*2+1])));
    poly(s.data,points,Number.isFinite(h)?clamp(Math.round(h),0,100):0,data.columns.biome?.[index]||0,type,s.temperature,temp);
   }
  }

@@ -138,7 +138,7 @@ const placementKey = worldKey => 'worldbuilder.labelPositions.v1.' + worldKey;
 export function loadLabelPositions(worldKey) {
   try {
     const entries = JSON.parse(localStorage.getItem(placementKey(worldKey))) ?? [];
-    return new Map(entries.filter(([key, point]) => /^(?:state:\d+|burg:(?:\d+|wb-[a-f0-9-]{36}))$/.test(key) &&
+    return new Map(entries.filter(([key, point]) => /^(?:state|burg):(?:\d+|wb-[a-f0-9-]{36})$/.test(key) &&
       isPoint(point) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90));
   } catch {
     return new Map();

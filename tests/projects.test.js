@@ -80,7 +80,7 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  const project=newProject({surface,foundation});
  const studio={
   places:[{id:'coast',type:'region',name:'Bleeding Coast',position:[179,0],points:[[178,0],[-179,0],[179,1]]}],
-  entities:[],settlements:[],
+  entities:[],settlements:[],civilizations:[],territory:[],sourceMask:[],
   articles:[
    {id:'coast-note',title:'Coast',parent:'west-note',entity:'region:coast',position:[179,0],blocks:[
     {id:'1',type:'article',ref:'west-note'},
@@ -96,7 +96,7 @@ test('portable studio data preserves authored IDs, anchors, media, and relations
  };
  const file=await exportArchive({project,foundation,edits:{...edits,studio}});
  const restored=await importArchive(file);
- assert.equal(restored.project.modules.studio,3);
+ assert.equal(restored.project.modules.studio,4);
  assert.deepEqual(restored.edits.studio,studio);
  assert.equal(await restored.edits.studio.articles[0].blocks[1].images[0].src.text(),'abc');
  const invalid=structuredClone(studio);
@@ -121,8 +121,8 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.1.84');
- assert.equal(upgradedManifest.modules.studio,3);
+ assert.equal(upgradedManifest.appVersion,'0.1.85');
+ assert.equal(upgradedManifest.modules.studio,4);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;
  entries['manifest.json']=new TextEncoder().encode(JSON.stringify(required));
@@ -179,7 +179,7 @@ test('large deep libraries validate and a text edit rewrites only its article ro
  assert.throws(()=>validateEdits({...edits,studio:cyclic}),/ancestor/);
 });
 
-test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.84 changes',async()=>{
+test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.85 changes',async()=>{
  const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
  const {archiveUsage}=await import('../src/projects/project-archive.js');
  const foundation=rasterFoundation(surface,'legacy-cache');
@@ -191,7 +191,7 @@ test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.84 cha
  const studio=JSON.parse(decoded.decode(entries['studio/world.json']));
  manifest.modules.studio=2;
  manifest.appVersion='0.1.83';
- delete studio.settlements;
+ for(const field of ['settlements','civilizations','territory','sourceMask'])delete studio[field];
  entries['manifest.json']=encoded.encode(JSON.stringify(manifest));
  entries['studio/world.json']=encoded.encode(JSON.stringify(studio));
  const migrated=await importArchive(new Blob([zipSync(entries)]));
