@@ -362,3 +362,12 @@ body.launcher-open{overflow:auto}
 #entity-tabs{gap:4px;flex-wrap:wrap}
 #entity-tabs button{flex:1 0 auto}
 .entity-resource-section:first-child{margin-top:0}
+
+#terrain-loading {
+ position:absolute;z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);
+ width:min(300px,calc(100% - 28px));display:grid;gap:8px;padding:14px 16px;
+ background:var(--panel);border:1px solid var(--line);border-radius:8px;
+ box-shadow:0 8px 24px #0006;pointer-events:none;
+}
+#terrain-loading progress {width:100%;height:8px;accent-color:var(--accent);}
+#terrain-loading small {color:var(--muted);line-height:1.4;}

@@ -38,6 +38,7 @@ if(!document.getElementById('territory-editor')){
 const workspaceLayers=['clouds','atmosphere','sunlight','grid','rivers','politics-borders','politics-labels','politics-colors','cell-boundaries'];
 const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
 let editor,terrain,latestFields,terrainActive=false,terrainSuppressed=false,terrainFailed=false;
+let terrainPreparationFrames=0;
 let labelDrag = null, mapRight = null;
 let atlasActive = false, openingAtlas = false;
 let frameRequest;
@@ -243,7 +244,13 @@ function setTerrainActive(active){
  }
  dirty=true;
 }
+function finishTerrainPreparation(){
+ if(!terrainPreparationFrames)return;
+ terrainPreparationFrames=0;
+ $('terrain-loading').hidden=true;
+}
 function suspendTerrain(){
+ finishTerrainPreparation();
  terrainSuppressed=true;
  blend=0;
  bearing=wrap(bearing);
@@ -268,7 +275,20 @@ function terrainError(error){
 function updateTerrain(){
  const next=surface&&!measure.active&&options.mode===0&&!editor?.active&&!$('import').disabled&&!terrainSuppressed&&!terrainFailed
   ?terrainBlend(view.distance-1):0;
+ if(!next)finishTerrainPreparation();
  if(next===blend)return;
+ if(next&&!terrain){
+  if(!terrainPreparationFrames){
+   $('terrain-loading').hidden=false;
+   terrainPreparationFrames=2;
+   return;
+  }
+  // Give the browser a chance to paint the message before compiling shaders.
+  if(terrainPreparationFrames>1){
+   terrainPreparationFrames--;
+   return;
+  }
+ }
  blend=next;
  if(!blend){
   bearing=wrap(bearing);
@@ -1125,12 +1145,13 @@ function frame(ms){
   options.politicalColors = showPolitics&&(options.mode<3&&$('politics-colors').checked||
    options.mode===4&&!thematic.cells?.columns.state);
   options.thematic=thematic.texture;
+  options.thematicPolygons=cells.draw(view,!terrainActive&&!editor.active,options.thematic?.cellColors);
   if(terrainActive){
    try{terrain.render(view,options,time,scale,tilt,bearing,quality,moving,blend,riverTime);}
    catch(error){terrainError(error);renderer.render(view,options,time,scale);}
+   finally{finishTerrainPreparation();}
   }else renderer.render(view,options,time,scale);
   renderer.resourceView.draw(view,options.mode===3&&!terrainActive&&!editor?.active);
-  cells.draw(view,!terrainActive&&!editor.active);
   politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked, showPolitics);
   refreshLabelControls();
   studio.draw(view,terrainPicking());

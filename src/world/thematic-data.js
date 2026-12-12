@@ -63,13 +63,17 @@ export function rasterizeCellSlots(data,width,height){
  return slots;
 }
 
-export function themePixels(data,slots,{kind,radius,selected,colors,patches=[],masked=false}){
+export function themeCellColors(data,{kind,radius,selected,colors,patches=[],masked=false}){
  const patchByRow=new Map(patches);
  const byCell=new Uint32Array(data.ids.length+1);
  const none=hexPixel(UNASSIGNED_COLOR),unavailable=hexPixel(UNKNOWN_COLOR);
- const faded=pixel(70,77,89);
+ const faded=pixel(70,77,89), ocean=pixel(14,27,41), lake=pixel(26,51,61);
  const palette=new Map();
  for(let index=0;index<data.ids.length;index++){
+  if(data.kinds[index]===0||data.kinds[index]===2){
+   byCell[index+1]=data.kinds[index]===2?lake:ocean;
+   continue;
+  }
   const edited=patchByRow.get(index);
   const value=edited??(masked?0:cellValue(data,index,kind));
   let color=unavailable;
@@ -88,6 +92,10 @@ export function themePixels(data,slots,{kind,radius,selected,colors,patches=[],m
   }
   byCell[index+1]=color;
  }
+ return byCell;
+}
+
+export function themePixels(data,slots,settings,byCell=themeCellColors(data,settings)){
  const pixels=new Uint32Array(slots.length);
  for(let i=0;i<slots.length;i++)pixels[i]=byCell[slots[i]];
  return new Uint8Array(pixels.buffer);

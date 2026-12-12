@@ -34,7 +34,7 @@ export function cellCandidates(index,lon,lat) {
  return index.cells.subarray(index.offsets[slot],index.offsets[slot+1]);
 }
 
-export function cellsInView(index,view,aspect,limit) {
+export function cellsInView(index,view,aspect,limit,bounds) {
  const radius=Math.min(Math.acos(1/view.distance),
   2*Math.atan(.48*Math.hypot(1,aspect)*(view.distance-1)));
  const lat=view.pitch/radians, lon=longitude(view.yaw/radians), span=radius/radians;
@@ -42,7 +42,16 @@ export function cellsInView(index,view,aspect,limit) {
  const result=new Set();
  visit(lon-dx,lat-span,lon+dx,lat+span,slot=>{
   if(result.size>=limit)return;
-  for(let i=index.offsets[slot];i<index.offsets[slot+1]&&result.size<limit;i++)result.add(index.cells[i]);
+  for(let i=index.offsets[slot];i<index.offsets[slot+1]&&result.size<limit;i++){
+   const cell=index.cells[i];
+   if(bounds){
+    const b=cell*4, west=bounds[b], east=bounds[b+2];
+    if(bounds[b+3]<lat-span||bounds[b+1]>lat+span)continue;
+    const half=(east-west)/2, midpoint=nearLongitude(west+half,lon);
+    if(dx<180&&Math.abs(midpoint-lon)>dx+half)continue;
+   }
+   result.add(cell);
+  }
  });
  return result;
 }

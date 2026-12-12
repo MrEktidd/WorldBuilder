@@ -1,4 +1,4 @@
-import {rasterizeCellSlots,themePixels} from './thematic-data.js?v=0.1.85';
+import {rasterizeCellSlots,themeCellColors,themePixels} from './thematic-data.js?v=0.1.85';
 
 let cells,slots;
 const width=2048,height=1024;
@@ -7,7 +7,8 @@ self.onmessage=({data:message})=>{
  const {request,settings}=message;
  try{
   slots??=rasterizeCellSlots(cells,width,height);
-  const pixels=themePixels(cells,slots,settings);
-  self.postMessage({request,pixels,width,height},[pixels.buffer]);
+  const cellColors=themeCellColors(cells,settings);
+  const pixels=themePixels(cells,slots,settings,cellColors);
+  self.postMessage({request,pixels,cellColors,width,height},[pixels.buffer,cellColors.buffer]);
  }catch(error){self.postMessage({request,error:error.message});}
 };

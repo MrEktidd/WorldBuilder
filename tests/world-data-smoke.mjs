@@ -2,6 +2,62 @@ import assert from 'node:assert/strict';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
+export async function checkAtlasZoom(browser,baseUrl){
+ const page=await browser.newPage({viewport:{width:1200,height:800},serviceWorkers:'block'});
+ const $=id=>page.locator('#'+id);
+ const zoom=(direction,count)=>$('zoom-'+direction).evaluate((button,count)=>{
+  for(let i=0;i<count;i++)button.click();
+ },count);
+ try{
+  // Two triangles share a diagonal through the initial camera's focal point.
+  const fixture=structuredClone(inspectorFixture);
+  const x=180+DEFAULT_VIEW.yaw*180/Math.PI,y=90-DEFAULT_VIEW.pitch*180/Math.PI;
+  fixture.pack.vertices=[[-12,-12],[12,-12],[12,12],[-12,12]].map(([dx,dy])=>({p:[x+dx,y+dy]}));
+  fixture.pack.cells=[
+   {i:10,p:[x+3,y-3],v:[0,1,2],h:40,biome:6,culture:1},
+   {i:11,p:[x-3,y+3],v:[0,2,3],h:46,biome:4,culture:2}
+  ];
+  fixture.pack.cultures=[{i:1,name:'East',color:'#cc3366'},{i:2,name:'West',color:'#3366cc'}];
+  fixture.pack.burgs=[];
+  fixture.pack.states=[];
+  await page.goto(baseUrl);
+  await page.locator('#project-library[aria-busy=false]').waitFor();
+  await $('create-world-files').setInputFiles({name:'diagonal.json',mimeType:'application/json',
+   buffer:Buffer.from(JSON.stringify(fixture))});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready',null,{timeout:60000});
+  await $('atlas-thematic-mode').selectOption('5');
+  await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
+  await zoom('in',10);
+  await page.waitForFunction(()=>{
+   const overlay=document.querySelector('#cell-overlay');
+   if(overlay.hidden)return false;
+   const {width,height}=overlay,ctx=overlay.getContext('2d');
+   const color=(x,y)=>ctx.getImageData(width/2+x,height/2+y,1,1).data.join(',');
+   return color(70,0)==='204,51,102,255'&&color(-70,0)==='51,102,204,255'&&
+    color(0,-70)==='204,51,102,255'&&color(0,70)==='51,102,204,255';
+  },null,{timeout:30000});
+
+  await page.locator('[data-mode="0"]').click();
+  await page.evaluate(()=>{
+   const indicator=document.querySelector('#terrain-loading');
+   window.terrainPreparationStarts=0;
+   new MutationObserver(records=>{
+    window.terrainPreparationStarts+=records.filter(record=>record.oldValue!==null).length;
+   }).observe(indicator,{attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+  });
+  await zoom('in',4);
+  await page.waitForFunction(()=>document.querySelector('#view-kind').textContent==='3D TERRAIN'&&
+   document.querySelector('#terrain-loading').hidden,null,{timeout:60000});
+  assert.equal(await page.evaluate(()=>window.terrainPreparationStarts),1);
+  await zoom('out',4);
+  await page.waitForFunction(()=>document.querySelector('#view-kind').textContent==='ORBITAL VIEW');
+  await zoom('in',4);
+  await page.waitForFunction(()=>document.querySelector('#view-kind').textContent==='3D TERRAIN',null,{timeout:60000});
+  assert.equal(await page.evaluate(()=>window.terrainPreparationStarts),1);
+  console.log('PASS: close-up polygon fills follow a diagonal cell edge; terrain preparation appears once per session.');
+ }finally{await page.close();}
+}
+
 export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-US',reducedMotion:'reduce',
   acceptDownloads:true,serviceWorkers:'block'});
@@ -247,11 +303,13 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
   const missing=await page.evaluate(async()=>{
-   const key=(await caches.keys()).find(name=>name.endsWith('0.1.85'));
-   if(!key)return ['release cache'];
-   const cache=await caches.open(key);
+   const {scope}=await navigator.serviceWorker.ready;
+   const prefix='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
+   const keys=(await caches.keys()).filter(name=>name.startsWith(prefix));
+   if(keys.length!==1)return ['expected one active shell cache'];
+   const cache=await caches.open(keys[0]);
    const required=['src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
-    'src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
+    'src/world/cell-inspector.js','src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
    const matches=await Promise.all(required.map(path=>cache.match(new URL(path,location.href).href)));
    return required.filter((_,index)=>!matches[index]);
   });

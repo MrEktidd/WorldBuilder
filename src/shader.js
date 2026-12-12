@@ -87,6 +87,7 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
 if(mode>=4){
+ if(politicalColors==3){frag=vec4(vec3(14.,27.,41.)/255.,1.);return;}
  vec4 thematic=politicalColors!=0?texture(politicalTint,t):vec4(0.);
  vec3 base=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
  if(coverage>.5)base=vec3(.314,.341,.396);
