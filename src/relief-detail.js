@@ -76,7 +76,7 @@ export class ReliefDetail{
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),15000);
   try{
-   const response=await fetch(ATLAS_URL,{credentials:'omit',signal:controller.signal});
+   const response=await fetch(ATLAS_URL,{credentials:'same-origin',signal:controller.signal});
    if(!response.ok||!response.body)throw Error('Elevation detail is unavailable');
    const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
    const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
