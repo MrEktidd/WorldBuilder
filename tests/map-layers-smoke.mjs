@@ -49,10 +49,13 @@ export async function checkMapLayers(browser,baseUrl){
   await $('inspect-data').getByRole('button',{name:'High Watch'}).waitFor();
   await $('inspect-data').getByRole('button',{name:'Marches'}).waitFor();
   await $('import').click();
-  await $('import-layer-files').setInputFiles([route,route]);
-  await $('world-import-status').getByText(/only one routes/).waitFor();
+  await page.getByText('✓ Imported · Links.geojson',{exact:true}).waitFor();
+  await $('import-markers-file').setInputFiles(route);
+  await $('world-import-status').getByText(/Incorrect source file for markers/).waitFor();
   page.once('dialog',prompt=>prompt.accept());
-  await $('import-layer-files').setInputFiles(marker('New source title'));
+  await $('import-markers-file').setInputFiles(marker('New source title'));
+  await $('world-import-status').getByText('Imported 1 markers.').waitFor();
+  await page.keyboard.press('Escape');
   await $('world-import-dialog').waitFor({state:'hidden'});
   await page.locator('[data-workspace=data]').click();
   for(const [kind,name] of [['route','Post Road'],['zone','Marches'],['poi','High Watch']]){
@@ -73,7 +76,9 @@ export async function checkMapLayers(browser,baseUrl){
   assert.deepEqual(check,[['markers','routes','zones'],'New source title','High Watch']);
   await $('import').click();
   page.once('dialog',prompt=>prompt.accept());
-  await $('world-layer-files').getByRole('button',{name:'Remove markers'}).click();
+  await $('world-import-dialog').getByRole('button',{name:'Remove markers'}).click();
+  await $('world-import-status').getByText('Removed markers from this world.').waitFor();
+  await page.keyboard.press('Escape');
   await $('world-import-dialog').waitFor({state:'hidden'});
   await $('studio-data').getByText('No entities in this view.').waitFor();
   await $('projects-back').click();

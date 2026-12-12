@@ -397,7 +397,8 @@ export async function checkCellsGeoJSON(browser,baseUrl){
    buffer:Buffer.from(JSON.stringify({type:'FeatureCollection',features:[river]}))});
   await page.waitForFunction(()=>document.querySelector('#river-count').textContent==='1'&&
    !document.querySelector('#projects-back').disabled,null,{timeout:60000});
-  await page.getByRole('dialog',{name:'Import world data'}).waitFor({state:'hidden'});
+  await page.getByText('✓ Saved river guides',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
   assert.deepEqual(errors,[]);
   console.log('PASS: standalone Cells GeoJSON, combined population density, unresolved civilization IDs and Rivers GeoJSON.');
  }finally{await page.close();}

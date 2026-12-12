@@ -36,7 +36,8 @@ export async function checkSourceImport(browser,baseUrl){
   await $('studio-article-title').waitFor();
   await page.getByRole('button',{name:'Minimize article',exact:true}).click();
   await open();
-  await panel.getByText(/original-full\.json.*original-rivers\.geojson/).waitFor();
+  await panel.getByText('✓ Imported · original-full.json',{exact:true}).waitFor();
+  await panel.getByText('✓ Imported · original-rivers.geojson',{exact:true}).waitFor();
   for(const name of ['Choose Full JSON','Choose Cells GeoJSON','Choose Rivers GeoJSON'])
    await panel.getByRole('button',{name}).waitFor();
   await $('import-full-file').setInputFiles(cells);
@@ -57,7 +58,8 @@ export async function checkSourceImport(browser,baseUrl){
   await $('world-name').getByText('Source refresh test (source copy)',{exact:true}).waitFor();
   await $('studio-library').getByText('Survey notes',{exact:true}).waitFor();
   await open();
-  await panel.getByText(/updated-full\.json.*original-rivers\.geojson/).waitFor();
+  await panel.getByText('✓ Imported · updated-full.json',{exact:true}).waitFor();
+  await panel.getByText('✓ Imported · original-rivers.geojson',{exact:true}).waitFor();
   await $('import-cells-file').setInputFiles(cells);
   await panel.waitFor({state:'hidden',timeout:60000});
   await ready();

@@ -11,7 +11,7 @@ In an open world, choose **Import** beside Save to update its sources. Full JSON
 
 ## Routes, markers and zones
 
-Open **Import → Choose GeoJSON layers** to add one or more of these exports to an existing project, including the bundled overview. Use exports from the **same Azgaar map**. These files have no world identifier, so WorldBuilder cannot automatically detect a mismatch. You can remove individual files from the Import panel. Replacing a layer keeps names, notes, relationships and articles tied to its Azgaar IDs. Make a checkpoint first if you may want the old geometry back.
+Open **Import → Choose Routes GeoJSON, Choose Markers GeoJSON, or Choose Zones GeoJSON** to add these exports to an existing project, including the bundled overview. Use exports from the **same Azgaar map**. These files have no world identifier, so WorldBuilder cannot automatically detect a mismatch. You can remove individual files from the Import panel. Replacing a layer keeps names, notes, relationships and articles tied to its Azgaar IDs. Make a checkpoint first if you may want the old geometry back.
 
 - **Routes** use the exported lines. Roads are solid, with different dashed styles for trails, sea, trade and air connections. Use the group selector in **Layers** to isolate a network. Matching Full JSON route records and cell links share the same IDs. If Roads and routes was disabled during world creation, the file is retained but the network stays inactive.
 - **Markers** use geographic coordinates and supported Azgaar glyphs. Notes appear as text. Embedded pages and links do not load. These sites are distinct from hand-placed Studio locations.

@@ -1,8 +1,8 @@
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r7';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r7';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r8';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r8';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -19,17 +19,17 @@ import {ResourceView} from './resource-view.js?v=0.1.78-r3';
 import {bindPinchZoom} from './pinch-zoom.js';
 import {PoliticsOverlay} from './politics-overlay.js?v=0.1.85';
 import {stateAt} from './politics-model.js?v=0.1.85';
-import {WorldInspector} from './world-inspector.js?v=0.1.85-r7';
+import {WorldInspector} from './world-inspector.js?v=0.1.85-r8';
 import {CellInspector} from './world/cell-inspector.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {Studio} from './studio/studio.js?v=0.1.85-r7';
+import {Studio} from './studio/studio.js?v=0.1.85-r8';
 import {NationResources} from './nation-resources.js?v=0.1.85';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.85';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.85-r7'){
-  current.searchParams.set('release','0.1.85-r7');
+ if(current.searchParams.get('release')!=='0.1.85-r8'){
+  current.searchParams.set('release','0.1.85-r8');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
@@ -1025,26 +1025,42 @@ $('terrain-photos').onchange=e=>{
 const importDialog=$('world-import-dialog');
 const importStatus=$('world-import-status');
 let importing=false;
+const layerKinds=['routes','markers','zones'];
+function renderImportSources(active){
+ const {foundation,edits}=active;
+ const [geography,rivers]=foundation.files??[];
+ $('world-import-source').textContent='Current geography · '+(geography?.name??active.surface.source);
+ const sources=[
+  ['import-full-file',foundation.provider==='azgaar'?geography:null],
+  ['import-cells-file',foundation.provider==='cells-geojson'?geography:null],
+  ['files',rivers,edits.rivers!==null?'✓ Saved river guides':null],
+  ...layerKinds.map(kind=>['import-'+kind+'-file',edits.layers?.[kind],null,kind])
+ ];
+ for(const [id,file,indicator,kind] of sources){
+  const row=$(id).parentElement;
+  row.querySelector('.world-import-file')?.remove();
+  const status=document.createElement('div'),label=document.createElement('span');
+  status.className='world-import-file';
+  label.className=file||indicator?'imported':'';
+  label.textContent=file?'✓ Imported · '+file.name:indicator??'Not imported';
+  status.append(label);
+  if(kind&&file){
+   const remove=document.createElement('button');
+   remove.type='button';
+   remove.textContent='Remove '+kind;
+   remove.onclick=()=>{
+    if(confirm('Remove '+kind+' from this world? Authored notes and articles will stay, but links to missing features will be unresolved.'))
+     updateWorldSource(kind,'remove');
+   };
+   status.append(remove);
+  }
+  row.append(status);
+ }
+}
 function openImport(){
  const {active}=projects;
  if(!active||openingAtlas||editor.active||importDialog.open)return;
- const {foundation,edits}=active;
- const [geography,rivers]=foundation.files??[];
- const source=geography?'Current geography · '+geography.name:'Current geography · '+active.surface.source;
- const guides=edits.rivers!==null?' · River edits active':rivers?' · Rivers guide · '+rivers.name:'';
- $('world-import-source').textContent=source+guides;
- $('world-layer-files').replaceChildren(...Object.entries(edits.layers??{}).map(([kind,file])=>{
-  const row=document.createElement('div'),name=document.createElement('span'),remove=document.createElement('button');
-  name.textContent=file.name;
-  remove.type='button';
-  remove.textContent='Remove '+kind;
-  remove.onclick=()=>{
-   if(confirm('Remove '+kind+' from this world? Authored notes and articles will stay, but links to missing features will be unresolved.'))
-    updateWorldSource(kind,'remove');
-  };
-  row.append(name,remove);
-  return row;
- }));
+ renderImportSources(active);
  importStatus.textContent='';
  importStatus.classList.remove('studio-form-error');
  importDialog.showModal();
@@ -1054,22 +1070,18 @@ importDialog.addEventListener('cancel',event=>{if(importing)event.preventDefault
 for(const button of importDialog.querySelectorAll('[data-world-import]')){
  button.onclick=()=>$(button.dataset.worldImport).click();
 }
-for(const [id,kind] of [['import-full-file','full'],['import-cells-file','cells'],['files','rivers']]){
+for(const [id,kind] of [['import-full-file','full'],['import-cells-file','cells'],['files','rivers'],...layerKinds.map(kind=>['import-'+kind+'-file',kind])]){
  $(id).onchange=event=>{
   const file=event.target.files[0];
   event.target.value='';
   if(file)updateWorldSource(file,kind);
  };
 }
-$('import-layer-files').onchange=event=>{
- const files=Array.from(event.target.files);
- event.target.value='';
- if(files.length)updateWorldSource(files,'layers');
-};
 async function updateWorldSource(file,kind){
  const {active}=projects;
  if(!active||openingAtlas||editor.active)return;
  const rivers=kind==='rivers';
+ const layer=layerKinds.includes(kind);
  if(rivers&&active.edits.rivers!==null&&!confirm('Replace the current river edits with these guides?'))return;
  importing=openingAtlas=true;
  for(const button of importDialog.querySelectorAll('button'))button.disabled=true;
@@ -1078,15 +1090,15 @@ async function updateWorldSource(file,kind){
  importStatus.classList.remove('studio-form-error');
  const progress=message=>{importStatus.textContent=$('loading-detail').textContent=message;};
  let success=rivers?'River guides updated.':'Opened the updated source copy.';
- progress(kind==='remove'?'Removing layer…':kind==='layers'?'Reading GeoJSON layers…':rivers?'Reading river guides…':'Reading world geography…');
+ progress(kind==='remove'?'Removing layer…':layer?'Reading GeoJSON layers…':rivers?'Reading river guides…':'Reading world geography…');
  try {
   await projects.flush();
   if(kind==='remove'){
    await projects.removeLayer(file);
    studio.layersChanged();
    success='Removed '+file+' from this world.';
-  }else if(kind==='layers'){
-   const added=await projects.updateLayers(file,progress,keys=>confirm('Replace '+keys.join(', ')+' in this world? Names, notes and links follow matching Azgaar IDs. Use exports from the same map.'));
+  }else if(layer){
+   const added=await projects.updateLayers([file],progress,keys=>confirm('Replace '+keys.join(', ')+' in this world? Names, notes and links follow matching Azgaar IDs. Use exports from the same map.'),[kind]);
    if(!added){importStatus.textContent='No layers changed.';return;}
    studio.layersChanged();
    dirty=true;
@@ -1105,7 +1117,10 @@ async function updateWorldSource(file,kind){
    studio.unmount();
    await mountProject(record);
   }
-  if(importDialog.open){
+  if(importDialog.open&&(layer||rivers||kind==='remove')){
+   renderImportSources(projects.active);
+   importStatus.textContent=success;
+  }else if(importDialog.open){
    importDialog.close();
    requestAnimationFrame(()=>$('import').focus());
   }
