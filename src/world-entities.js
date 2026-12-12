@@ -1,3 +1,4 @@
+import {LAYER_TYPES} from './world/map-layers.js';
 import {labelKey} from './politics-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
 import {toGeographic} from './river-model.js';
@@ -23,7 +24,7 @@ export class WorldEntities {
   this.update(null,{});
  }
 
- update(surface,data,goods) {
+ update(surface,data,goods,layers={}) {
   this.data=data;
   this.overrides=new Map((data.overrides??[]).map(record=>[record.id,record]));
   this.civilizations=new Map((data.civilizations??EMPTY).map(record=>[record.id,record]));
@@ -105,6 +106,17 @@ export class WorldEntities {
    if(type==='state'||typeof readGeographicId(id)!=='string')continue;
    add(type,id,record.name,{...record,id,i:id},{position:record.position,provenance:'authored'});
   }
+  this.layers=layers;
+  for(const [kind,type] of Object.entries(LAYER_TYPES)){
+   if(this.cells.mask.has(type))continue;
+   for(const record of layers[kind]??[]){
+    const catalog=this.entries.get(record.key)?.record;
+    const name=record.name||catalog?.name||ENTITY_NAMES[type]+' '+record.id;
+    const entry=add(type,record.id,name,record,{position:record.position});
+    entry.search+=' '+[record.type,record.note,catalog?.name].filter(Boolean).join(' ');
+   }
+  }
+  this.layerCells=null;
   this.refreshGeography(this.radius);
   for(const river of surface?.riverModel??[]){
    add('river',river.id,river.name,river,{position:toGeographic(river.nodes[Math.floor(river.nodes.length/2)])});
@@ -233,6 +245,22 @@ export class WorldEntities {
  affiliation(kind,id){
   const type={cultures:'culture',religions:'religion',provinces:'province'}[kind]??kind;
   return this.entry(type+':'+id)?.name??null;
+ }
+
+ layersAt(index){
+  if(!this.layerCells){
+   this.layerCells=new Map();
+   const link=(id,record)=>{
+    if(!this.layerCells.has(id))this.layerCells.set(id,[]);
+    this.layerCells.get(id).push(record);
+   };
+   for(const zone of this.layers.zones??[])for(const id of zone.cells??[])link(id,zone);
+   for(const marker of this.layers.markers??[]){
+    const row=this.cells.pick(...marker.position);
+    if(row>=0)link(this.cells.data.ids[row],marker);
+   }
+  }
+  return this.layerCells.get(this.cells.data.ids[index])??EMPTY;
  }
 
  settlementsAt(index){

@@ -47,6 +47,12 @@ function columns(type,directory,planet){
   field('capital','Capital',entry=>status(entry.record.capital)),
   field('port','Port',entry=>status(entry.record.port)),field('walls','Fortification',entry=>status(entry.record.walls))
  ];
+ const classification=field('type','Classification',entry=>entry.record.type||entry.record.group||null);
+ if(type==='route')return [name,classification,field('length','Length (km)',entry=>
+  entry.record.radians!=null?entry.record.radians*planet.radius:null)];
+ if(type==='poi')return [name,classification,field('lat','Latitude',entry=>entry.position[1]),field('lon','Longitude',entry=>entry.position[0])];
+ if(type==='zone')return [name,classification,field('cells','Cells',entry=>entry.record.cells?.length),
+  field('area','Area (km²)',entry=>entry.record.area*planet.radius**2)];
  if(type==='province')return [name,field('nation','Nation',nation(directory,'state')),field('type','Classification',entry=>entry.record.classification)];
  if(['culture','religion'].includes(type))return [name,field('type','Type',entry=>entry.record.classification??entry.record.type),
   field('form','Form',entry=>entry.record.form),field('code','Code',entry=>entry.record.code)];
@@ -109,7 +115,7 @@ export class WorldDatabase {
    this.filter.value=[...this.filter.options].some(option=>option.value===before)?before:'';
   }
   const filterValue=this.filter.hidden?'':this.filter.value;
-  const category=type==='state'?stateType:record=>record.type;
+  const category=type==='state'?stateType:type==='route'?record=>record.type||record.group:record=>record.type;
   const flags=[['capital','Capitals'],['port','Ports'],['walls','Fortified']];
   const categories=type==='burg'?flags:[...new Set(source.map(entry=>category(entry.record)).filter(Boolean))]
    .sort((a,b)=>a.localeCompare(b)).map(value=>[value,value]);

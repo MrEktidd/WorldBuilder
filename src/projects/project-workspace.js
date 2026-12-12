@@ -1,11 +1,17 @@
 import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import {CellData,cellRings} from '../world/cell-data.js';
 import * as store from './project-store.js?v=0.1.85';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85-r7';
 import {validCellCache} from '../world/cell-data.js';
-import {importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85';
+import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85-r7';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
+
+async function loadLayers(edits,progress){
+ const sources=edits.layers??{};
+ const files=Object.values(sources);
+ return files.length?(await importLayers(files,progress,Object.keys(sources))).layers:{};
+}
 
 export class ProjectWorkspace {
  constructor(mount){this.mount=mount;}
@@ -33,11 +39,12 @@ export class ProjectWorkspace {
     }
    }
   }
+  record.mapLayers=await loadLayers(record.edits,progress);
   await this.mount(record);
  }
  async create(files,progress,previous,sourceMask=[]){
   validateSourceFiles(files);
-  const {surface,sourceFiles}=await importGeography(files,progress);
+  const {surface,sourceFiles,layers,layerFiles}=await importGeography(files,progress);
   validateRaster(surface);
   const foundation=sourceFoundation(sourceFiles,surface);
   let project,edits;
@@ -58,7 +65,10 @@ export class ProjectWorkspace {
    edits=defaultEdits();
    edits.studio.sourceMask=sourceMask;
   }
-  const record={project,foundation,edits,surface};
+  edits.layers={...edits.layers,...layerFiles};
+  const mapLayers=previous?await loadLayers(edits,progress):layers;
+  validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
+  const record={project,foundation,edits,surface,mapLayers};
   progress('Saving the new world…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -66,7 +76,7 @@ export class ProjectWorkspace {
  }
  async copyWithGeography(previous,file,kind,progress){
   const files=[file,...(previous.foundation.files?.slice(1)??[])];
-  validateSourceFiles(files);
+  validateSourceFiles([...files,...Object.values(previous.edits.layers??{})]);
   const {surface,sourceFiles}=await importGeography(files,progress);
   validateRaster(surface);
   const foundation=sourceFoundation(sourceFiles,surface);
@@ -94,7 +104,7 @@ export class ProjectWorkspace {
   const project=newProject({surface,foundation,name,
    description:previous.project.description});
   project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
-  const record={project,foundation,edits,surface};
+  const record={project,foundation,edits,surface,mapLayers:previous.mapLayers};
   progress('Saving the updated copy…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -126,7 +136,8 @@ export class ProjectWorkspace {
   const project=newProject({surface,foundation,name,description,createdAt});
   project.planet.radiusKm=restored.edits.planet.radius??surface.planet?.radiusKm??null;
   if(thumbnail)project.thumbnail=thumbnail;
-  const record={project,foundation,edits:restored.edits,surface};
+  const mapLayers=await loadLayers(restored.edits,progress);
+  const record={project,foundation,edits:restored.edits,surface,mapLayers};
   progress('Saving the imported world…');
   await store.createProject(record);
   if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});

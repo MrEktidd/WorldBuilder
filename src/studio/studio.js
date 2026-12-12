@@ -1,3 +1,4 @@
+import {AzgaarOverlay} from './azgaar-overlay.js';
 import {CivilizationEditor} from './civilization-editor.js';
 import {GROUPS} from '../world/civilization.js';
 import {BIOMES} from '../geo.js';
@@ -32,6 +33,7 @@ export class Studio {
   this.radial=new RadialMenu();
   this.layout=new WorkspaceLayout(()=>this.remember());
   this.editor=new ArticleEditor(this);
+  this.imported=new AzgaarOverlay($('azgaar-overlay'),()=>{this.api.redraw();this.remember();});
   this.overlay=new MapOverlay($('studio-map-overlay'));
   this.data=emptyStudio();
   this.articlePins=new Map();
@@ -76,6 +78,7 @@ export class Studio {
   this.library.reset(layout.expandedArticles);
   this.library.index(this.data.articles);
   this.reindex();
+  this.imported.bind(this.api.sources().directory,layout.imported);
   this.api.namesChanged();
   this.updateArticlePins();
   this.editor.mount(layout);
@@ -88,6 +91,9 @@ export class Studio {
   this.saveLayout();
   clearTimeout(this.layoutTimer);
   this.world=null;
+  this.imported.release();
+  this.byId=new Map();
+  this.entries=[];
   this.radial.close(false);
   this.dialog.dialog.close();
   this.editor.minimize(false);
@@ -116,7 +122,7 @@ export class Studio {
    localStorage.setItem(this.layoutKey(id),JSON.stringify({
     section,opacity,width,expanded:this.layout.desktopOpen,presentation:editor.root.dataset.mode,
     tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
-    expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,camera:this.api.camera()
+    expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,imported:this.imported.settings(),camera:this.api.camera()
    }));
   }catch{}
  }
@@ -203,10 +209,19 @@ export class Studio {
    {group:group?id+':'+group:undefined,editing:editing?(group==='title'?'title':'content'):false,article:patch.parent===undefined?next:undefined});
  }
 
+ layersChanged(){
+  this.reindex();
+  this.imported.bind(this.api.sources().directory,this.imported.settings());
+  this.api.namesChanged();
+  this.refresh(false,true);
+  this.api.redraw();
+  this.remember();
+ }
+
  reindex() {
   if(!this.world)return;
   const {surface,directory,goods}=this.api.sources();
-  directory.update(surface,this.data,goods);
+  directory.update(surface,this.data,goods,this.world.mapLayers);
   this.byId=directory.entries;
   this.entries=[...this.byId.values()];
   $('studio-removed-settlements').hidden=!directory.removed.size;
@@ -312,6 +327,7 @@ export class Studio {
   const entity=entry?.type==='custom'?entry.record:null;
   const fields=[required(field('Name','name',entry?.name)),populationField(previous.population??this.population(entry)),
    {...field('Notes','notes',previous.notes,5000),type:'textarea'}];
+  if(entry?.record.layer)fields.splice(1,1);
   if(!entry||entity)fields.splice(1,0,field('Type','kind',entity?.kind,70));
   this.dialog.form(entry?'Edit '+entry.kind.toLowerCase():'New entity',fields,({name,kind,population,notes})=>{
    cleanName(name);
@@ -321,7 +337,7 @@ export class Studio {
     patch.entities=setRow(this.data.entities,key,{id:key,name,kind,position:entity?.position??null});
    }
    const sourcePopulation=this.population(entry,true);
-   const edited=population===''?null:Number(population);
+   const edited=population==null||population===''?null:Number(population);
    patch.overrides=setRow(this.data.overrides,previous.id,{
     ...previous,name:entry&&!entity?name:null,
     population:previous.population==null&&edited===sourcePopulation?null:edited,notes
@@ -386,12 +402,30 @@ export class Studio {
    if(focus&&entry.position)this.focusLocation(entry.position);
    return;
   }
-  if(focus&&entry.position)this.focusLocation(entry.position);
+  const {record}=entry;
+  const focusEntry=()=>{
+   if(record.layer)this.imported.reveal(record);
+   this.focusLocation(entry.position,record.layer?Math.min(.5,Math.max(.055,record.radius*3))+1:undefined);
+  };
+  if(focus&&entry.position)focusEntry();
   this.activePlace=entry.id;
   this.api.redraw();
   const body=node('div','studio-entity-dialog');
   body.append(node('p','studio-kicker',entry.kind));
-  if(entry.position)body.append(button('Show on globe',()=>{this.dialog.dialog.close();this.focusLocation(entry.position);},'studio-chip'));
+  if(entry.position)body.append(button('Show on globe',()=>{this.dialog.dialog.close();focusEntry();},'studio-chip'));
+  if(record.layer){
+   const {planet}=this.api.sources();
+   const facts=['Azgaar #'+record.id,record.type];
+   if(record.layer==='routes')facts.push(planet.length(record.radians*planet.radius));
+   if(record.layer==='zones'){
+    facts.push(planet.area(record.area*planet.radius**2));
+    if(record.cells)facts.push(count(record.cells.length)+' cells');
+    if(record.polygons.length>1)facts.push(record.polygons.length+' parts');
+   }
+   if(record.layer==='markers')facts.push(this.coordinateLabel(record.position));
+   body.append(node('p','',facts.filter(Boolean).join(' · ')));
+   if(record.note)body.append(node('p','studio-entity-notes',record.note));
+  }
   const population=this.population(entry);
   if(population!==null)body.append(node('p','',count(population)+' inhabitants'));
   if(Object.hasOwn(GROUPS,entry.type)){
@@ -410,7 +444,7 @@ export class Studio {
  openEntityArticle(entry) {
   const main=this.data.articles.find(article=>article.entity===entry.id);
   if(main)this.editor.open(main.id);
-  else this.articleForm(null,{title:entry.name,entity:entry.id,position:entry.type==='burg'?null:entry.position});
+  else this.articleForm(null,{title:entry.name,entity:entry.id,position:entry.type==='burg'||entry.record.layer?null:entry.position});
  }
 
  entityLore(key,container,inDialog=false) {
@@ -509,12 +543,13 @@ export class Studio {
   return Math.abs(lat).toFixed(2)+'° '+(lat<0?'S':'N')+' · '+Math.abs(lon).toFixed(2)+'° '+(lon<0?'W':'E');
  }
 
- focusLocation(position) {
+ focusLocation(position,distance) {
   if(this.layout.mobile())this.layout.navigate(this.layout.section,false);
-  this.api.focusLocation(position);
+  this.api.focusLocation(position,distance);
  }
 
- draw(view,terrain) {
+ draw(view,terrain,enabled,terrainAvailable) {
+  this.imported.draw(view,terrain,this.activePlace,enabled,terrainAvailable);
   this.overlay.draw(this.data.places,this.articlePins.values(),this.draft,view,$('studio-markers').checked||Boolean(this.draft),terrain,this.activePlace);
  }
 

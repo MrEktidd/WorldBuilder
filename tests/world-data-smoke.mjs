@@ -335,7 +335,7 @@ export async function checkOfflineWorldData(browser,baseUrl){
    const keys=(await caches.keys()).filter(name=>name.startsWith(prefix));
    if(keys.length!==1)return ['expected one active shell cache'];
    const cache=await caches.open(keys[0]);
-   const required=['src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
+   const required=['src/world/map-layers.js','src/studio/azgaar-overlay.js','src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
     'src/world/cell-inspector.js','src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
    const matches=await Promise.all(required.map(path=>cache.match(new URL(path,location.href).href)));
    return required.filter((_,index)=>!matches[index]);
@@ -344,8 +344,12 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await context.setOffline(true);
   await page.reload();
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await page.locator('#create-world-files').setInputFiles({name:'offline.json',mimeType:'application/json',
-   buffer:Buffer.from(JSON.stringify(inspectorFixture))});
+  const markers={type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[-20,10]},
+   properties:{id:0,name:'Offline refuge',type:'inn'}}]};
+  await page.locator('#create-world-files').setInputFiles([
+   {name:'offline.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(inspectorFixture))},
+   {name:'markers.geojson',mimeType:'application/geo+json',buffer:Buffer.from(JSON.stringify(markers))}
+  ]);
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready'&&
    !document.getElementById('projects-back').disabled,null,{timeout:60000});
   await page.locator('#atlas-thematic-mode').selectOption('5');
@@ -354,7 +358,9 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#studio-data-kind').selectOption('burg');
   await page.locator('#studio-data').getByRole('button',{name:'Westport',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: offline shell, source import, thematic worker and settlement table from '+baseUrl);
+  await page.locator('#studio-data-kind').selectOption('poi');
+  await page.locator('#studio-data').getByRole('button',{name:'Offline refuge',exact:true}).waitFor();
+  console.log('PASS: offline shell, source import, thematic worker, settlements and marker table from '+baseUrl);
  }finally{await context.close();}
 }
 

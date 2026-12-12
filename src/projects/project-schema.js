@@ -1,6 +1,7 @@
+import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r7';
 
 export const APP_VERSION = '0.1.85';
 export const FORMAT_VERSION = 1;
@@ -14,14 +15,14 @@ export const MAX_ARCHIVE_CONTENTS = 640 * MiB;
 export const MAX_SOURCE_CONTENTS = 576 * MiB;
 
 export function validateSourceFiles(files) {
- if (!files.length || files.length > 2 || files.some(file => file.size > MAX_ARCHIVE_ENTRY))
-  throw Error('Choose one geography export and optional Rivers GeoJSON (up to 384 MiB per file).');
+ if (!files.length || files.length > 5 || files.some(file => file.size > MAX_ARCHIVE_ENTRY))
+  throw Error('Choose one geography export and optional Rivers, Routes, Markers and Zones GeoJSON (up to 384 MiB per file).');
  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_SOURCE_CONTENTS)
   throw Error('Choose source files totaling 576 MiB or less to leave room for world edits in a backup.');
 }
 
 export function defaultEdits() {
- return {planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}, studio:emptyStudio()};
+ return {layers:{}, planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}, studio:emptyStudio()};
 }
 
 export function metadata(name, description = '') {
@@ -66,6 +67,8 @@ export function validateManifest(value) {
 
 export function validateEdits(edits) {
  accept(object(edits) && EDIT_MODULES.every(key => Object.hasOwn(edits,key)), 'authored modules');
+ if(edits.layers!==undefined)accept(object(edits.layers)&&Object.entries(edits.layers).every(([key,file])=>
+  LAYER_KEYS.includes(key)&&file instanceof File&&file.size<=MAX_ARCHIVE_ENTRY),'map layers');
  accept(object(edits.planet) && (edits.planet.radius == null ||
   (Number.isFinite(edits.planet.radius) && edits.planet.radius >= 10 && edits.planet.radius <= 10000000)), 'planet settings');
  accept(edits.rivers === null || (Array.isArray(edits.rivers) && edits.rivers.every(river =>

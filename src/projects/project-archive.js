@@ -1,7 +1,8 @@
+import {LAYER_KEYS} from '../world/map-layers.js';
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.85';
-import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.85-r7';
+import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85-r7';
 import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.85';
 
 const mediaPath=id=>'studio/media/'+id;
@@ -25,7 +26,8 @@ const binary={
  ownership:['civilizations/ownership.u16',Uint16Array],
  boundaries:['civilizations/boundaries.f32',Float32Array]
 };
-const allowed=new Set(['manifest.json','geography/raster.json','assets/thumbnail.webp',
+const layerPath=kind=>'sources/'+kind+'.geojson';
+const allowed=new Set([...LAYER_KEYS.map(layerPath),'manifest.json','geography/raster.json','assets/thumbnail.webp',
  'sources/geography.json','sources/rivers.geojson',...Object.values(properties),...Object.values(binary).map(([path])=>path)]);
 const bytes=value=>new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
 const json=value=>encoder.encode(JSON.stringify(value));
@@ -44,7 +46,10 @@ function archiveEntries(record) {
  const {foundationId,thumbnail,revision,...manifest}=project;
  Object.assign(manifest,{modules:MODULES,appVersion:APP_VERSION});
  if(foundation.type==='source')manifest.sourceNames=foundation.files.map(file=>file.name);
+ const layers=Object.entries(edits.layers??{});
+ if(layers.length)manifest.layerNames=Object.fromEntries(layers.map(([kind,file])=>[kind,file.name]));
  const files=new Map([['manifest.json',json(manifest)]]);
+ for(const [kind,file] of layers)files.set(layerPath(kind),file);
  for(const [key,path] of Object.entries(properties)){
   if(key!=='studio'){files.set(path,json(edits[key]));continue;}
   const studio=upgradeStudio(edits.studio);
@@ -179,7 +184,14 @@ export async function importArchive(blob,progress=()=>{}){
  };
  const readJson=async path=>JSON.parse(decoder.decode(await read(path)));
  const project=validateManifest(await readJson('manifest.json'));
- const edits={};
+ const edits={layers:{}};
+ if(project.layerNames!==undefined){
+  if(!project.layerNames||typeof project.layerNames!=='object'||Array.isArray(project.layerNames))throw Error('Invalid layer manifest.');
+  for(const [kind,name] of Object.entries(project.layerNames)){
+   if(!LAYER_KEYS.includes(kind)||typeof name!=='string')throw Error('Unknown map layer.');
+   edits.layers[kind]=new File([await read(layerPath(kind))],/\.(geo)?json$/i.test(name)?name:kind+'.geojson',{type:'application/geo+json'});
+  }
+ }
  for(const [key,path] of Object.entries(properties)){
   if(key==='studio'){
    if(!project.modules.studio){edits.studio=emptyStudio();continue;}

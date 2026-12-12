@@ -36,12 +36,16 @@ export function cellCandidates(index,lon,lat) {
 
 export const viewportRaySlope=aspect=>.48*Math.hypot(1,aspect);
 
-export function cellsInView(index,view,aspect,limit,bounds) {
+export function viewportRadius(view,aspect) {
  // Intersect the diagonal camera ray with the sphere, or use the horizon
  // when the corner is in the sky. The resulting cap encloses the viewport.
  const angle=Math.atan(viewportRaySlope(aspect));
  const sine=view.distance*Math.sin(angle);
- const radius=sine>=1?Math.acos(1/view.distance):Math.asin(sine)-angle;
+ return sine>=1?Math.acos(1/view.distance):Math.asin(sine)-angle;
+}
+
+export function cellsInView(index,view,aspect,limit,bounds) {
+ const radius=viewportRadius(view,aspect);
  const lat=view.pitch/radians, lon=longitude(view.yaw/radians), span=radius/radians;
  const dx=Math.abs(lat)+span>=90?180:Math.asin(Math.min(1,Math.sin(radius)/Math.cos(view.pitch)))/radians;
  const result=new Set();

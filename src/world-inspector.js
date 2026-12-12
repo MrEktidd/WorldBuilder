@@ -1,4 +1,4 @@
-import {WorldEntities} from './world-entities.js?v=0.1.85';
+import {WorldEntities} from './world-entities.js?v=0.1.85-r7';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';

@@ -1,3 +1,4 @@
+import {checkMapLayers} from './map-layers-smoke.mjs';
 import {chromium} from 'playwright';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
@@ -36,6 +37,7 @@ try{
  await checkWorldData(browser,baseUrl);
  await checkCellsGeoJSON(browser,baseUrl);
  await checkSourceImport(browser,baseUrl);
+ await checkMapLayers(browser,baseUrl);
  await checkCivilization(browser,baseUrl);
  await checkOfflineWorldData(browser,process.env.WORLDBUILDER_OFFLINE_TEST_URL??baseUrl);
 }finally{await browser.close();}

@@ -9,7 +9,7 @@ export const MAX_REGION_POINTS = 150;
 
 export const ENTITY_NAMES = Object.freeze({
  state:'Nation', burg:'Settlement', culture:'Culture', religion:'Religion', river:'River',
- province:'Province', market:'Market', route:'Route', feature:'Geographical feature',
+ province:'Province', market:'Market', route:'Route', poi:'Azgaar marker', zone:'Zone', feature:'Geographical feature',
  marker:'Location', region:'Region', custom:'Entity', resource:'Resource', good:'Azgaar resource'
 });
 export const RICH_BLOCKS = new Set(['text','heading','table','columns','stat']);
