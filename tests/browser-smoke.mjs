@@ -13,6 +13,13 @@ try{
  const page=await browser.newPage({viewport:{width:780,height:493}});
  page.on('console',msg=>console.log('[browser]',msg.type(),msg.text()));
  page.on('pageerror',err=>console.error('[pageerror]',err));
+ // Preview hosts require the same session on every material request.
+ await page.context().addCookies([{name:'terrainTest',value:'active',url:baseUrl}]);
+ await page.route('**/assets/materials/**',async route=>{
+  const cookie=await route.request().headerValue('cookie');
+  if(cookie?.includes('terrainTest=active'))await route.continue();
+  else await route.fulfill({status:401});
+ });
  await page.goto(baseUrl+'/tests/terrain-webgl.html',{waitUntil:'load',timeout:60000});
  // Real wall-clock timeout: image decoding and GPU commands must finish.
  await page.waitForFunction(()=>['pass','fail'].includes(document.documentElement.dataset.result),{},{timeout:240000,polling:250});

@@ -30,7 +30,7 @@ export class WeatherMap{
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),15000);
   try{
-   const response=await fetch(WEATHER_URL,{credentials:'omit',signal:controller.signal});
+   const response=await fetch(WEATHER_URL,{credentials:'same-origin',signal:controller.signal});
    if(!response.ok)throw Error('Cloud map is unavailable');
    const image=await createImageBitmap(await response.blob());
    try{

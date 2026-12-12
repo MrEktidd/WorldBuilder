@@ -81,10 +81,10 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.85</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-keyshortcuts="Control+k Meta+k" aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.85</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Atlas</small></button><button class="rail-btn" type="button" data-workspace="library" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▤</span><small>Library</small></button><button class="rail-btn" type="button" data-workspace="data" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▦</span><small>World Data</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>History</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
 <aside class="sidebar studio-sidebar" id="sidebar" aria-label="Workspace panel">
- <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse workspace panel" aria-label="Collapse workspace panel">«</button></header>
+ <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse workspace panel (Esc)" aria-label="Collapse workspace panel">«</button></header>
  <section data-panel="atlas">
   <button class="studio-search-trigger" type="button" data-search><span>⌕</span> Search world <kbd>Ctrl K</kbd></button>
   <div class="studio-side-section"><h2>Saved places</h2><div id="studio-places"></div></div>
@@ -111,6 +111,7 @@
   <select id="studio-data-affiliation" aria-label="Nation affiliation" hidden></select>
   <select id="studio-data-properties" aria-label="Classification or status" hidden></select>
   </div>
+  <button id="studio-clear-filters" type="button" hidden>Clear filters</button>
   <div id="studio-data"></div>
  </section>
  <section data-panel="history" hidden>
@@ -153,9 +154,10 @@
  <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter color means higher estimated resource potential.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><div id="resource-paint-mode" class="resource-paint-mode" hidden><strong>Painting <span id="resource-paint-name"></span></strong><p>Click or drag. Alt-drag to orbit. Esc to stop.</p></div><button id="resource-undo-paint" type="button" hidden>Undo paint stroke</button><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
 </div>
 </div>
-<aside id="thematic-legend" aria-label="Thematic map legend" hidden><strong id="thematic-title"></strong><p id="thematic-note" class="quality-note"></p>
+<aside id="thematic-legend" aria-label="Thematic map legend" hidden><button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-detail"><strong id="thematic-title"></strong><span aria-hidden="true">⌄</span></button>
+ <div id="legend-detail"><p id="thematic-note" class="quality-note"></p>
  <select id="thematic-selection" aria-label="Highlight territory"></select><button id="thematic-open" type="button">Inspect</button>
- <div id="thematic-keys"></div><p id="thematic-status" role="status"></p></aside>
+ <div id="thematic-keys"></div></div><p id="thematic-status" role="status"></p></aside>
 <aside id="territory-editor" aria-label="Territory editor" hidden>
  <header><strong>Territory editor</strong><button type="button" id="territory-close" aria-label="Close territory editor">×</button></header>
  <div class="territory-controls">
@@ -291,7 +293,7 @@
     "./src/planet-settings.js": "./src/planet-settings.js?v=0.1.69",
     "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.1.69",
     "./src/environment-shader.js": "./src/environment-shader.js?v=0.1.69",
-    "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.69",
+    "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.85-r5",
     "./src/political-tint.js": "./src/political-tint.js?v=0.1.85",
     "./src/politics-model.js": "./src/politics-model.js?v=0.1.85",
     "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.1.85",
@@ -307,7 +309,7 @@
     "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.85",
     "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.85",
     "./src/renderer.js": "./src/renderer.js?v=0.1.85",
-    "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.69",
+    "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.85-r5",
     "./src/shader.js": "./src/shader.js?v=0.1.85",
     "./src/river-geometry.js": "./src/river-geometry.js?v=0.1.69",
     "./src/drainage.js": "./src/drainage.js?v=0.1.69",
@@ -320,7 +322,7 @@
     "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.1.69",
     "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.1.69",
     "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.1.69",
-    "./src/weather-map.js": "./src/weather-map.js?v=0.1.69"
+    "./src/weather-map.js": "./src/weather-map.js?v=0.1.85-r5"
   }
 }
 </script><script type="module" src="./src/main.js?v=0.1.85"></script></body></html>

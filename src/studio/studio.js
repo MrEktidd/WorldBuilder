@@ -114,7 +114,7 @@ export class Studio {
   const editor=this.editor;
   try{
    localStorage.setItem(this.layoutKey(id),JSON.stringify({
-    section,opacity,width,expanded:this.layout.expanded(),presentation:editor.root.dataset.mode,
+    section,opacity,width,expanded:this.layout.desktopOpen,presentation:editor.root.dataset.mode,
     tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
     expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,camera:this.api.camera()
    }));
@@ -240,7 +240,7 @@ export class Studio {
   const eventEntries=this.data.events.map(event=>({name:event.title,kind:'Event',search:event.date+' '+event.notes,open:()=>this.eventForm(event.id)}));
   this.dialog.pick('Search world',[
    ...this.articleEntries(true),...this.entries.map(entry=>({...entry,open:()=>this.openEntity(entry,true)})),...eventEntries
-  ],entry=>entry.open(),'Find articles, places, resources and events…');
+  ],entry=>entry.open(),'Search by name, tag or text…',true);
  }
 
  renderLibrary() {this.library.render();}
@@ -374,6 +374,9 @@ export class Studio {
  openEntity(entry,focus=false) {
   if(!entry)return;
   if(entry.type==='article'){this.editor.open(entry.record.id);return;}
+  if(this.layout.mobile()&&this.layout.expanded()&&(focus||['state','burg','resource','good'].includes(entry.type))){
+   this.layout.navigate(this.layout.section,false);
+  }
   if(entry.type==='state'||entry.type==='burg'){
    this.api.openImported(entry.id,focus);
    return;
@@ -636,7 +639,16 @@ export class Studio {
   if(event.key==='Escape'&&!this.dialog.dialog.open&&this.radial.root.hidden){
    if(this.settlementEditor.pick){event.preventDefault();this.settlementEditor.cancel(true);}
    else if(this.draft){event.preventDefault();this.cancelRegion();}
-   else if(this.layout.menu){event.preventDefault();this.layout.popover();}
+   else if(this.layout.menu){
+    event.preventDefault();
+    const trigger=$(this.layout.menu);
+    this.layout.popover();
+    trigger.focus();
+   }else if(this.layout.expanded()&&$('sidebar').contains(event.target)&&
+    !event.target.closest('input,textarea,select,[contenteditable]')){
+    event.preventDefault();
+    this.layout.collapse();
+   }
    return;
   }
   if(!(event.ctrlKey||event.metaKey)||document.querySelector('dialog[open]'))return;
