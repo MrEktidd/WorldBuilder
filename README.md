@@ -1,5 +1,7 @@
 # WorldBuilder — Alpha 0.1.85
 
+**[Open WorldBuilder in your browser](https://mrektidd.github.io/WorldBuilder/)**
+
 A local-first worldbuilding studio for original worlds. Explore an Azgaar map as a WebGL globe and build a linked library of articles, places, entities, and events around it.
 
 ## Run
