@@ -51,6 +51,8 @@ export const OFFLINE_FILES = [
  "./src/resource-rules-dialog.js",
  "./src/resource-rules.js",
  "./src/resource-view.js",
+ "./src/resource-filter-groups.js",
+ "./src/studio/button-select.js",
  "./src/resource-worker.js",
  "./src/resources/species.js",
  "./src/resources/noise.js",

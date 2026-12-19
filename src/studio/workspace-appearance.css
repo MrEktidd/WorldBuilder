@@ -35,33 +35,41 @@
 #atlas-app #studio-sidebar-resize:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--accent) 28%,transparent)}
 
 /* Small owned picker. Do not override native form dropdowns elsewhere. */
-#studio-mapbar .button-select {position:relative;flex:none}
-#studio-mapbar .button-select-trigger {
+#atlas-app .button-select {position:relative;min-width:0;flex:none}
+#atlas-app .button-select-trigger {
  display:flex;align-items:center;justify-content:space-between;gap:7px;
- padding:6px 8px;max-width:146px;border:1px solid var(--line);border-radius:4px;
+ padding:6px 8px;width:100%;border:1px solid var(--line);border-radius:4px;
  background:var(--panel);font-size:11px;color:var(--text);
 }
-#studio-mapbar .button-select-trigger[aria-expanded=true] {border-color:var(--accent)}
-#studio-mapbar .button-select-label {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#studio-mapbar .button-select-arrow {color:var(--accent);font-size:10px}
-#studio-mapbar .button-select-menu {
+#atlas-app .button-select-trigger[aria-expanded=true] {border-color:var(--accent)}
+#atlas-app .button-select-label {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#atlas-app .button-select-arrow {color:var(--accent);font-size:10px}
+#atlas-app .button-select-menu {
  position:absolute;inset-block-start:calc(100% + 8px);inset-inline-start:0;z-index:8;
- min-width:155px;width:max-content;max-width:calc(100vw - 20px);max-height:min(340px,60dvh);
+ min-width:155px;width:max-content;max-width:calc(100vw - 20px);max-height:min(340px,60dvh,var(--button-select-room,340px));
  display:grid;gap:2px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:5px;
  background:var(--panel);box-shadow:0 10px 24px #0008;
 }
-#studio-mapbar .button-select-menu[data-align=end] {inset-inline-start:auto;inset-inline-end:0}
-#studio-mapbar .button-select-option {
+#studio-mapbar .button-select-trigger {max-width:146px}
+#sidebar .button-select {margin-block-end:8px}
+#sidebar .quality-control .button-select {min-width:min(110px,46%);margin:0}
+#sidebar .button-select-menu {width:100%;min-width:0}
+#sidebar .quality-control .button-select-menu {min-width:120px}
+#atlas-app.database-expanded .database-filters .button-select {margin:0}
+#atlas-app.database-expanded .database-filters .button-select-trigger {min-height:36px}
+#atlas-app .button-select-menu[data-side=above] {inset-block-start:auto;inset-block-end:calc(100% + 8px)}
+#atlas-app .button-select-menu[data-align=end] {inset-inline-start:auto;inset-inline-end:0}
+#atlas-app .button-select-option {
  display:flex;align-items:center;justify-content:space-between;gap:14px;
  width:100%;padding:7px 8px;border-radius:3px;text-align:start;font-size:11px;color:var(--text);
 }
-#studio-mapbar .button-select-option[aria-checked=true] {color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
-#studio-mapbar .button-select-option:disabled {color:var(--muted);opacity:.6;cursor:default}
-#studio-mapbar .button-select-option[aria-checked=false] .button-select-check {visibility:hidden}
-#studio-mapbar .button-select-option:focus-visible {outline-offset:-2px}
+#atlas-app .button-select-option[aria-checked=true] {color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
+#atlas-app .button-select-option:disabled {color:var(--muted);opacity:.6;cursor:default}
+#atlas-app .button-select-option[aria-checked=false] .button-select-check {visibility:hidden}
+#atlas-app .button-select-option:focus-visible {outline-offset:-2px}
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
- #studio-mapbar .button-select-menu:not([hidden]) {animation:dropdown-reveal 120ms ease-out}
+ #atlas-app .button-select-menu:not([hidden]) {animation:dropdown-reveal 120ms ease-out}
 }
 @media (forced-colors:active) {
- #atlas-app .rail-btn[aria-pressed=true],#studio-mapbar .button-select-option[aria-checked=true] {border:1px solid Highlight}
+ #atlas-app .rail-btn[aria-pressed=true],#atlas-app .button-select-option[aria-checked=true] {border:1px solid Highlight}
 }

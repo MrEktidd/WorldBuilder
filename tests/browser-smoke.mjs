@@ -5,6 +5,7 @@ import {checkMapSettings} from './map-settings-smoke.mjs';
 import {checkWorldFitRoundtrip} from './world-fit-roundtrip-smoke.mjs';
 import {checkMapSettingsPreview} from './map-settings-preview-smoke.mjs';
 import {checkArticlePanes} from './article-panes-smoke.mjs';
+import {checkResourceGroups} from './resource-group-smoke.mjs';
 import {checkWorkspaceControls} from './workspace-controls-smoke.mjs';
 import {checkWorldInspector,inspectorFixture} from './world-inspector-smoke.mjs';
 import {checkAtlasZoom,checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
@@ -50,6 +51,7 @@ const groups=new Map([
   await checkMapSettingsPreview(browser,baseUrl,inspectorFixture);
   await checkWorldFitRoundtrip(browser,baseUrl,inspectorFixture);
   await checkWorkspaceControls(browser,baseUrl,inspectorFixture);
+  await checkResourceGroups(browser,baseUrl);
   await checkArticlePanes(browser,baseUrl);
  }],
  ['world-data',browser=>checkWorldData(browser,baseUrl)],

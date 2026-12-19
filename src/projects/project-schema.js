@@ -4,7 +4,7 @@ import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-r
 
 import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r9';
 
-export const APP_VERSION = '0.1.86';
+export const APP_VERSION = '0.1.87';
 export const FORMAT_VERSION = 1;
 export const FITTED_GEOGRAPHY_VERSION = 2;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};

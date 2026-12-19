@@ -1,3 +1,4 @@
+import {selectDataKind} from './workspace-controls-smoke.mjs';
 import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
@@ -60,7 +61,7 @@ export async function checkMapLayers(browser,baseUrl){
   await $('world-import-dialog').waitFor({state:'hidden'});
   await page.locator('[data-workspace=data]').click();
   for(const [kind,name] of [['route','Post Road'],['zone','Marches'],['poi','High Watch']]){
-   await $('studio-data-kind').selectOption(kind);
+   await selectDataKind(page,kind);
    await $('studio-data').getByRole('button',{name,exact:true}).waitFor();
   }
   const check=await page.evaluate(async()=>{
@@ -93,8 +94,8 @@ export async function checkMapLayers(browser,baseUrl){
   await page.locator('.project-card').filter({hasText:'Survey'}).getByRole('button',{name:'Open',exact:true}).click();
   await ready();
   assert.equal(await $('layer-markers').isChecked(),true);
-  if(!await $('studio-data-kind').isVisible())await page.locator('[data-workspace=data]').click();
-  await $('studio-data-kind').selectOption('poi');
+  if(!await $('studio-data-kind-trigger').isVisible())await page.locator('[data-workspace=data]').click();
+  await selectDataKind(page,'poi');
   await $('studio-data').getByRole('button',{name:'High Watch',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS: five-file GeoJSON import, feature picking, cell links, safe notes, replacement, duplication, backups and checkpoint recovery.');
