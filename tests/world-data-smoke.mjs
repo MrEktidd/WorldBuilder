@@ -1,4 +1,9 @@
 import {importFreshWorld} from './map-settings-smoke.mjs';
+const chooseTheme=async(page,mode)=>{
+ await page.locator('#atlas-thematic-mode-trigger').click();
+ await page.locator('#atlas-thematic-mode-menu [role=menuitemradio][data-value="'+mode+'"]').click();
+};
+
 import assert from 'node:assert/strict';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -27,7 +32,7 @@ export async function checkAtlasZoom(browser,baseUrl){
   await importFreshWorld(page, {name:'diagonal.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready',null,{timeout:60000});
-  await $('atlas-thematic-mode').selectOption('5');
+  await chooseTheme(page,'5');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
   await $('legend-toggle').click();
   assert.equal(await $('legend-detail').isVisible(),false);
@@ -136,7 +141,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await $('entity-close').click();
 
   for(const mode of ['4','5','6','7']){
-   await $('atlas-thematic-mode').selectOption(mode);
+   await chooseTheme(page,mode);
    await $('thematic-legend').waitFor();
    await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='',null,{timeout:15000});
    if(mode==='5'){
@@ -353,7 +358,7 @@ export async function checkOfflineWorldData(browser,baseUrl){
   ]);
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready'&&
    !document.getElementById('projects-back').disabled,null,{timeout:60000});
-  await page.locator('#atlas-thematic-mode').selectOption('5');
+  await chooseTheme(page,'5');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='',null,{timeout:15000});
   await page.locator('[data-workspace=data]').click();
   await page.locator('#studio-data-kind').selectOption('burg');
@@ -380,7 +385,7 @@ export async function checkCellsGeoJSON(browser,baseUrl){
    buffer:Buffer.from(JSON.stringify({type:'FeatureCollection',features:[feature]}))});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready'&&
    !document.querySelector('#projects-back').disabled,null,{timeout:60000});
-  await page.locator('#atlas-thematic-mode').selectOption('7');
+  await chooseTheme(page,'7');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='',null,{timeout:15000});
   assert.match(await page.locator('#thematic-note').textContent(),/includes settlements/);
   const map=await page.locator('#globe').boundingBox();

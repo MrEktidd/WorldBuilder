@@ -5,7 +5,7 @@ import {BIOMES} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {articleImage} from './storage.js';
 import {ArticleLibrary} from './library.js';
-import {ArticleEditor} from './article-editor.js';
+import {ArticleEditor,secondaryArticleRoot} from './article-editor.js';
 import {StudioDialog,$,button,entryButton,node} from './dialog.js';
 import {RadialMenu} from './radial.js';
 import {MapOverlay,regionCenter} from './map-overlay.js';
@@ -25,6 +25,59 @@ const articleTitle=article=>article?.title??'Untitled article';
 const cleanName=value=>{if(!value)throw Error('Enter a name.');return value;};
 const visibleLimit=100;
 
+// Record only what the action changed. Article body edits can continue in a
+// pane after a world-data change without a later world undo replacing them.
+function historyPatch(current, updates) {
+ const fields={}, articles=[];
+ for(const [key,value] of Object.entries(updates)){
+  if(value===current[key])continue;
+  if(key!=='articles'){fields[key]=value;continue;}
+  const before=new Map(current.articles.map((row,index)=>[row.id,{row,index}]));
+  const after=new Map(value.map((row,index)=>[row.id,{row,index}]));
+  for(const id of new Set([...before.keys(),...after.keys()])){
+   const first=before.get(id),last=after.get(id);
+   if(first?.row===last?.row)continue;
+   if(!first||!last){articles.push({id,entry:last});continue;}
+   const expected={}, target={};
+   for(const field of new Set([...Object.keys(first.row),...Object.keys(last.row)])){
+    if(first.row[field]===last.row[field])continue;
+    expected[field]=first.row[field];
+    target[field]=last.row[field];
+   }
+   if(Object.keys(target).length)articles.push({id,expected,target});
+  }
+ }
+ return {fields,articles};
+}
+
+function historyUpdates(data,step) {
+ const updates={...step.fields};
+ if(step.articles.length){
+  const rows=data.articles.slice();
+  for(const action of step.articles){
+   const index=rows.findIndex(article=>article.id===action.id);
+   if(action.target){
+    if(index<0)continue;
+    const old=rows[index];
+    let next=old;
+    for(const [key,value] of Object.entries(action.target)){
+     // Don't overwrite a newer pane edit to the same field.
+     if(old[key]!==action.expected[key])continue;
+     if(next===old)next={...old};
+     if(value===undefined)delete next[key];
+     else next[key]=value;
+    }
+    rows[index]=next;
+   }else if(action.entry){
+    if(index<0)rows.splice(action.entry.index,0,action.entry.row);
+   }else if(index>=0)rows.splice(index,1);
+  }
+  if(rows.length!==data.articles.length||rows.some((row,index)=>row!==data.articles[index]))updates.articles=rows;
+ }
+ return updates;
+}
+
+
 export class Studio {
  constructor(api) {
   this.api=api;
@@ -33,6 +86,21 @@ export class Studio {
   this.radial=new RadialMenu();
   this.layout=new WorkspaceLayout(()=>this.remember());
   this.editor=new ArticleEditor(this);
+  const secondaryHost=$('studio-secondary-host');
+  this.secondary=secondaryHost?new ArticleEditor(this,secondaryArticleRoot(this.editor.root,secondaryHost)):null;
+  if(this.secondary){
+   this.editor.addSideAction();
+   this.secondary.addSideAction();
+   this.resumeSecondary=button('Resume left article',()=>this.secondary.open(this.secondary.active,true),'workspace-resume-left');
+   this.resumeSecondary.hidden=true;
+   $('sidebar').querySelector('.studio-side-header').after(this.resumeSecondary);
+   for(const control of this.layout.nav)control.addEventListener('click',event=>{
+    if(this.secondary.root.hidden)return;
+    event.stopImmediatePropagation();
+    this.secondary.minimize();
+    this.layout.navigate(control.dataset.workspace,true);
+   },true);
+  }
   this.imported=new AzgaarOverlay($('azgaar-overlay'),()=>{this.api.redraw();this.remember();});
   this.overlay=new MapOverlay($('studio-map-overlay'));
   this.data=emptyStudio();
@@ -67,7 +135,6 @@ export class Studio {
   this.data=record.edits.studio;
   this.history=[];
   this.future=[];
-  this.group=null;
   this.activePlace=null;
 
   $('studio-library-filter').value=$('studio-data-filter').value=$('studio-data-kind').value='';
@@ -82,6 +149,7 @@ export class Studio {
   this.api.namesChanged();
   this.updateArticlePins();
   this.editor.mount(layout);
+  this.secondary?.mount(layout.secondary??{});
   this.refresh();
   this.api.redraw();
   return layout.camera;
@@ -96,10 +164,8 @@ export class Studio {
   this.entries=[];
   this.radial.close(false);
   this.dialog.dialog.close();
-  this.editor.minimize(false);
-  this.editor.active=null;
-  this.editor.rendered=null;
-  this.editor.releaseImages();
+  this.editor.reset();
+  this.secondary?.reset();
   $('studio-resume').hidden=true;
   this.layout.popover();
   this.cancelRegion();
@@ -121,17 +187,42 @@ export class Studio {
   try{
    localStorage.setItem(this.layoutKey(id),JSON.stringify({
     section,opacity,width,expanded:this.layout.desktopOpen,presentation:editor.root.dataset.mode,
-    tabs:editor.tabs,active:editor.active,minimized:editor.root.hidden,pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
+    ...editor.state(),pinned:editor.pinned,dockWidth:editor.dockWidth,window:editor.windowPosition,size:editor.windowSize,
+    secondary:this.secondary?.state(),
     expandedArticles:[...this.library.expanded],markers:$('studio-markers').checked,imported:this.imported.settings(),camera:this.api.camera()
    }));
   }catch{}
+ }
+
+ articlePanesChanged(){
+  const host=$('studio-secondary-host');
+  if(host&&this.secondary)host.hidden=this.secondary.root.hidden;
+  if(this.resumeSecondary){
+   const article=this.secondary.current;
+   this.resumeSecondary.hidden=!this.secondary.root.hidden||!article;
+   this.resumeSecondary.textContent=article?'Resume '+article.title:'Resume left article';
+  }
+ }
+
+ otherEditor(editor){return editor===this.secondary?this.editor:this.secondary;}
+
+ openInOtherPane(id,from=this.editor){
+  $('atlas-app').dispatchEvent(new Event('workspace:show-split'));
+  if(this.editor.root.dataset.mode!=='docked'&&!this.editor.root.hidden)this.editor.mode('docked');
+  this.otherEditor(from)?.open(id,true);
+ }
+
+ pickOtherArticle(from){
+  if(!this.otherEditor(from))return;
+  const entries=this.articleEntries().filter(entry=>entry.id!==from.active);
+  this.dialog.pick('Open beside',entries,entry=>this.openInOtherPane(entry.id,from),'Find another article…');
  }
 
  article(id){return this.library.byId.get(id);}
  entry(id){return this.byId.get(id)??this.articlePins.get(id);}
  override(id){return this.api.sources().directory.override(id);}
 
- change(patch,{group,editing=false,article}={}) {
+ change(patch,{editing=false,article,paneEdit=false}={}) {
   const next={...this.data,...patch};
   try{if(article)validateArticle(article);else validateStudio(next);}
   catch(error){
@@ -139,14 +230,15 @@ export class Studio {
    this.notify(error.message);
    return false;
   }
-  const now=performance.now();
-  if(!group||this.group!==group||now-this.changedAt>800||!this.history.length){
-   this.history.push(this.data);
-   if(this.history.length>55)this.history.shift();
+  if(!paneEdit){
+   const previous=Object.fromEntries(Object.keys(patch).map(key=>[key,this.data[key]]));
+   const step=historyPatch(next,previous);
+   if(step.articles.length||Object.keys(step.fields).length){
+    this.history.push(step);
+    if(this.history.length>55)this.history.shift();
+    this.future=[];
+   }
   }
-  this.group=group;
-  this.changedAt=now;
-  this.future=[];
   this.apply(next,editing,article);
   return true;
  }
@@ -168,31 +260,44 @@ export class Studio {
    if(civilizations||old.overrides!==data.overrides||old.settlements!==data.settlements)this.api.namesChanged();
    this.api.redraw();
   }
-  this.refresh(editing,old.articles===data.articles);
+  this.refresh(editing,old.articles===data.articles,article);
  }
 
  replay(redo=false) {
   if(this.api.discardTerritoryDraft())return;
   const from=redo?this.future:this.history, to=redo?this.history:this.future;
   if(!from.length)return;
-  to.push(this.data);
-  this.group=null;
-  this.apply(from.pop());
+  const changes=historyUpdates(this.data,from.at(-1));
+  const next={...this.data,...changes};
+  try{validateStudio(next);}
+  catch(error){this.notify(error.message);return;}
+  from.pop();
+  const previous=Object.fromEntries(Object.keys(changes).map(key=>[key,this.data[key]]));
+  const inverse=historyPatch(next,previous);
+  if(inverse.articles.length||Object.keys(inverse.fields).length)to.push(inverse);
+  this.apply(next);
  }
 
- refresh(editing=false,referencesOnly=false) {
-  for(const prefix of ['studio-','studio-data-','territory-']){
+ refresh(editing=false,referencesOnly=false,article) {
+  for(const prefix of ['studio-data-','territory-']){
    $(prefix+'undo').disabled=!this.history.length;
    $(prefix+'redo').disabled=!this.future.length;
   }
+  for(const editor of [this.editor,this.secondary].filter(Boolean)){
+   editor.refreshHistory();
+   // Content is already in the typing pane's DOM; neither root should
+   // re-render and disrupt an IME, selection or scroll position.
+   if(editing&&article?.id===editor.active)editor.renderedArticle=editor.current;
+  }
   if(editing==='content')return;
   this.renderLibrary();
-  const {editor}=this;
-  editor.renderTabs();
-  if(editor.active&&!editor.current)editor.close();
-  else if(editor.current&&!editing){
-   if(referencesOnly)editor.refreshReferences();
-   else editor.render();
+  for(const editor of [this.editor,this.secondary].filter(Boolean)){
+   editor.renderTabs();
+   if(editor.active&&!editor.current)editor.close();
+   else if(editor.current&&!editing){
+    if(!referencesOnly&&editor.renderedArticle!==editor.current)editor.render();
+    else if(!editor.blocks.contains(document.activeElement))editor.refreshReferences();
+   }
   }
   if(editing)return;
   this.renderDirectory();
@@ -201,12 +306,12 @@ export class Studio {
   this.api.refreshInspector();
  }
 
- patchArticle(id,patch,group,editing) {
+ patchArticle(id,patch,group,editing,paneEdit=false) {
   const article=this.article(id);
   if(!article)return false;
   const next={...article,...patch};
   return this.change({articles:setRow(this.data.articles,id,next)},
-   {group:group?id+':'+group:undefined,editing:editing?(group==='title'?'title':'content'):false,article:patch.parent===undefined?next:undefined});
+   {paneEdit,editing:editing?(group==='title'?'title':'content'):false,article:patch.parent===undefined?next:undefined});
  }
 
  layersChanged(){
@@ -300,7 +405,7 @@ export class Studio {
    else if(keepCover==='clear')delete next.cover;
    if(this.change({articles:setRow(this.data.articles,next.id,next)},{article:article?next:undefined})){
     this.dialog.dialog.close();
-    this.editor.open(next.id,!article);
+    (context.editor??this.editor).open(next.id,!article);
    }
   },article?'Save':'Create article',article?{
    label:'Delete article',

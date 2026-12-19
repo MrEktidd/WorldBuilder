@@ -11,6 +11,8 @@ The project launcher opens first. **Create from Azgaar** accepts one Full JSON o
 
 New Azgaar maps open **Map Settings** before the atlas. Set **Geology** and **Ecology** independently, then choose **Open Map**. The ecology step controls generated habitat potential for trees, plants, wildlife, freshwater fish and marine species. Open **Settings → Map Settings** on an existing map to opt into ecology or revise the seeds and rules. **Filters → Resources** shows the generated species layers and keeps imported deposits and painted strokes distinct.
 
+The preview uses the current draft and selected resource or species. Rerolling either stage does not change the other; **Cancel** leaves the saved world untouched.
+
 Existing worlds are not rerolled on upgrade. Each world keeps its selected rules, including in `.world` exports. These are map-authoring layers. There is no population or settlement simulation.
 
 
@@ -36,7 +38,7 @@ Use **World Data → Civilization** or the globe's **Civilization** menu to crea
 
 ## Worldbuilding studio
 
-The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity. On portrait phones, workspace navigation sits below the globe. Select a theme legend’s heading to collapse or reopen it. Double-click the sidebar divider to reset its width.
+The globe stays open as you switch between **Atlas**, **Library**, **World Data**, and **History**. On desktop, the map toolbar stays in place as you resize the workspace. Drag a pane’s edge, use its expand control to fill the workspace, or double-click the edge to reset its width. **Settings → Appearance** keeps your chosen highlight colour local to the browser. Use **Open beside…** in an article to edit two different articles side by side. Article Undo affects that article; World Data Undo affects world changes. The map toolbar controls the view, overlays, and editing tools. Open **Settings** to change rendering options or article opacity. On portrait phones, workspace navigation sits below the globe. Select a theme legend’s heading to collapse or reopen it. Double-click the sidebar divider to reset its width.
 
 Use **Ctrl/Command + K** to search across the world, then choose a category to narrow the results. In World Data tables, click any cell to select a row, or use the arrow keys on a name and press Enter. Esc clears the selection when a row name has focus. **Clear filters** keeps your current entity type and sort order.
 

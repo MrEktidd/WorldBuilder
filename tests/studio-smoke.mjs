@@ -123,10 +123,15 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   assert.match(await $('place-results').textContent(),/Westmark Crownlands/);
   await $('entity-content').getByRole('button',{name:'Open article',exact:true}).click();
   await page.getByText('42,000 inhabitants',{exact:true}).waitFor();
-  await control('Undo studio change').click();
+  await $('studio-article-title').fill('Westmark handbook draft');
+  await page.locator('[data-workspace=data]').click();
+  await control('Undo world data change').click();
   await page.getByText('25,000 inhabitants',{exact:true}).waitFor();
-  await control('Redo studio change').click();
+  assert.equal(await $('studio-article-title').inputValue(),'Westmark handbook draft','world undo leaves newer article edits intact');
+  await control('Redo world data change').click();
   await page.getByText('42,000 inhabitants',{exact:true}).waitFor();
+  assert.equal(await $('studio-article-title').inputValue(),'Westmark handbook draft');
+  await $('studio-article-title').fill('Westmark handbook');
   await control('Minimize article').click();
   await $('entity-close').click();
   await $('reset').click();
