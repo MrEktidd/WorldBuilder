@@ -13,12 +13,49 @@
  --studio-motion-accent:var(--highlight,var(--accent));
  --studio-motion-focus:var(--focus,var(--studio-motion-accent));
  --studio-motion-ink:var(--ink,#10141c);
+ --studio-glass:color-mix(in srgb,var(--panel) 83%,transparent);
+ --studio-glass-strong:color-mix(in srgb,var(--panel) 91%,transparent);
+ --studio-glass-blur:blur(12px);
 }
-#atlas-app .top,#atlas-app .rail,#studio-mapbar,#atlas-app .studio-popover,#atlas-app .planet-panel {
+/* Same horizon artwork and asymmetric charcoal fade as World Sim's launcher. */
+@media (min-width:801px) {
+ #project-launcher .project-intro > p { max-width:65ch; }
+ #project-launcher {
+  --launcher-art-width:min(80vw,1400px);
+  background:
+   linear-gradient(to right,var(--bg),color-mix(in srgb,var(--bg) 86%,transparent) 30%,transparent 72%) right top / var(--launcher-art-width) 100% no-repeat,
+   linear-gradient(to bottom,transparent 190px,var(--bg) 680px),
+   url("../../assets/world-creation.webp") right 64px / var(--launcher-art-width) auto no-repeat,
+   var(--bg);
+ }
+}
+#project-launcher .project-header,
+#project-launcher .project-card {
+ background:var(--studio-glass-strong);
+}
+#project-launcher .project-card {border-radius:var(--radius);}
+#project-launcher .project-card-actions button,
+#project-launcher .project-start button {border-radius:var(--radius);}
+#atlas-app :is(.top,.rail,.studio-sidebar) {
+ background:var(--panel);
+ border-color:var(--line);
+}
+#studio-mapbar,#atlas-app :is(.studio-popover,.planet-panel,.terrain-panel,.river-panel,.inspector,#world-inspector) {
  color:var(--text);
- background:color-mix(in srgb,var(--panel) 96%,transparent);
+ background:var(--studio-glass);
+ backdrop-filter:var(--studio-glass-blur);
  border-color:color-mix(in srgb,var(--muted) 34%,var(--panel));
+ border-radius:var(--radius);
  box-shadow:0 12px 30px #0008;
+}
+/* The atlas title is already in the top breadcrumb. Keep it from showing
+   through a floating menu when both would occupy the same pixels. */
+#viewport:has(.studio-popover:not([hidden])) .view-header {visibility:hidden;}
+@media (forced-colors:active) {
+ #project-launcher,.map-settings {background:Canvas;}
+ #atlas-app :is(.studio-popover,.planet-panel,.terrain-panel,.river-panel,.inspector,#world-inspector),#studio-mapbar {
+  background:Canvas;backdrop-filter:none;border-color:CanvasText;
+ }
 }
 #studio-mapbar button:is([aria-pressed=true],[aria-expanded=true]),
 #atlas-app .studio-tool-list button[aria-pressed=true] {

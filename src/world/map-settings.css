@@ -4,18 +4,19 @@
  --map-settings-inset:var(--surface-inset,var(--bg));
  display:block; width:min(920px,calc(100vw - 32px)); max-width:none;
  max-height:var(--map-settings-height); padding:0; overflow:hidden;
- color:var(--text); background:var(--panel); border:1px solid var(--edge,var(--line));
+ color:var(--text); background:var(--studio-glass-strong,var(--panel));
+ backdrop-filter:var(--studio-glass-blur,none); border:1px solid var(--edge,var(--line));
  border-radius:var(--radius,2px); box-shadow:0 20px 70px #0009;
 }
 .map-settings:not([open]),.map-settings [hidden] { display:none!important; }
-.map-settings::backdrop { background:#0009; }
+.map-settings::backdrop { background:#08090b78; }
 .map-settings-form {
  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto;
  max-height:calc(var(--map-settings-height) - 2px);
 }
 .map-settings-head,.map-settings-actions {
  display:flex; align-items:center; gap:12px; padding:14px 22px;
- background:var(--panel);
+ background:var(--studio-glass-strong,var(--panel));
 }
 .map-settings-head { justify-content:space-between; border-bottom:1px solid var(--line); }
 .map-settings-head h2 { font:600 clamp(23px,3vw,32px)/1.12 Spectral,Georgia,serif; margin:3px 0 0; }
@@ -88,4 +89,7 @@
  .map-settings-head,.map-settings-actions { padding:11px 13px; }
  .map-settings-body { grid-template-columns:minmax(0,1fr); padding:13px; gap:12px; }
  .map-settings-summary { position:static; }
+}
+@media (forced-colors:active) {
+ .map-settings,.map-settings-head,.map-settings-actions {background:Canvas;backdrop-filter:none;}
 }
