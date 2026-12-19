@@ -1,3 +1,4 @@
+import {ResourceFilterGroups} from './resource-filter-groups.js';
 import {CLASSIC_RESOURCES,RESOURCES,visibleResources,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
 import {project,sample,wrap} from './geo.js';
 import {occurrenceSampler} from './resources/ecology.js';
@@ -24,8 +25,9 @@ export class ResourceView {
    if(this.surface)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
   };
+  this.groups=new ResourceFilterGroups($('resource-filters'),this.selected);
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
-  $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
+  $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.selectionChanged();};
   $('resource-undo-paint').onclick=()=>this.painter.undo();
  }
  filters(container,records,selection,change,brushes=false){
@@ -59,7 +61,7 @@ export class ResourceView {
     input.checked=true;
     this.painter.select(r);
     document.querySelector('.app').classList.remove('sidebar-open');
-    this.refresh();
+    this.selectionChanged();
    };
    row.append(label,brush);
    return row;
@@ -73,22 +75,21 @@ export class ResourceView {
   return [...generated,...RESOURCES.filter(resource=>painted.has(resource.id)&&!ids.has(resource.id))];
  }
  naturalFilters(){
-  const container=$('resource-filters');
-  const resources=this.selectableResources();
-  const groups=[...new Set(resources.map(resource=>resource.group))];
-  container.replaceChildren(...groups.map(group=>{
-   const section=document.createElement('fieldset');
-   const title=document.createElement('legend');
-   title.textContent=group;
-   const filters=document.createElement('div');
-   filters.className='resource-filters';
-   this.filters(filters,resources.filter(resource=>resource.group===group),this.selected,()=>{
-    for (const id of this.failed) if (!this.selected.has(id)) this.failed.delete(id);
-    this.refresh();
-   },true);
-   section.append(title,filters);
-   return section;
-  }));
+  this.groups.render(this.selectableResources(),(body,records)=>{
+   this.filters(body,records,this.selected,()=>this.selectionChanged(),true);
+  },(records,enabled)=>{
+   for(const {id} of records){
+    if(enabled)this.selected.add(id);
+    else this.selected.delete(id);
+   }
+   if(!enabled&&this.painter.resource&&!this.selected.has(this.painter.resource.id))this.stopPainting();
+   this.selectionChanged();
+  });
+ }
+ selectionChanged(){
+  this.groups.sync();
+  for(const id of this.failed)if(!this.selected.has(id))this.failed.delete(id);
+  this.refresh();
  }
  paintControls(){
   const {resource,strokes,stroke}=this.painter;
@@ -117,7 +118,7 @@ export class ResourceView {
   this.surface=null;this.coast=null;this.generation=null;this.ecologySurface=null;this.ecologySource=null;this.riverMarks=null;
   this.goods=[];this.imported.clear();this.byId?.clear();
   this.painter.setWorld([]);
-  this.selected=new Set(['copper']);
+  this.selected.clear();this.selected.add('copper');
   this.generated.checked=true;
   this.naturalFilters();
   this.setEnabled(false);
@@ -214,12 +215,13 @@ export class ResourceView {
     this.pending.delete(data.id);
     if(data.error)this.failed.add(data.id);
     else this.fields.set(data.id,data.field);
-    // Composite once when the selected batch is ready.
-    if(this.selected.has(data.id)&&![...this.pending].some(id=>this.selected.has(id)))this.refresh();
+    // Read the latest selection before dispatching another expensive job.
+    // For a bulk change, composite once the remaining selected batch is ready.
+    if(!this.scheduleField(this.chosenResources()))this.refresh();
    };
    worker.onerror=()=>{
     if(this.worker!==worker)return;
-    for(const pending of this.pending)this.failed.add(pending);
+    for(const resource of this.chosenResources())if(!this.fields.has(resource.id))this.failed.add(resource.id);
     this.pending.clear();
     worker.terminate();
     this.worker=null;
@@ -232,19 +234,29 @@ export class ResourceView {
   this.pending.add(id);
   this.worker.postMessage({id,generation:this.generation});
  }
+ chosenResources(){
+  return this.enabled&&this.surface&&this.generated.checked?
+   visibleResources(this.generation).filter(resource=>this.selected.has(resource.id)):[];
+ }
+ scheduleField(chosen){
+  if(this.pending.size)return false;
+  const next=chosen.find(({id})=>!this.fields.has(id)&&!this.failed.has(id));
+  if(!next)return false;
+  this.requestField(next.id);
+  return true;
+ }
  refresh(){
   if(this.enabled&&this.surface){
-   const chosen=this.generated.checked?visibleResources(this.generation).filter(resource=>this.selected.has(resource.id)):[];
+   const chosen=this.chosenResources();
+   this.scheduleField(chosen);
    const land=[],water=[];
    for(const resource of chosen){
     if(this.fields.has(resource.id)){
      (resource.province==='water'?water:land).push({resource,field:this.fields.get(resource.id)});
-    }else if(!this.pending.has(resource.id)&&!this.failed.has(resource.id)){
-     this.requestField(resource.id);
     }
    }
    const status=$('resource-progress');
-   const loading=chosen.some(resource=>this.pending.has(resource.id));
+   const loading=chosen.some(({id})=>!this.fields.has(id)&&!this.failed.has(id));
    const failed=chosen.some(resource=>this.failed.has(resource.id));
    status.textContent=loading?'Building resource fields…':failed?'A resource field could not load. Toggle its filter to retry.':'';
    status.hidden=!status.textContent;

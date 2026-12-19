@@ -1,4 +1,4 @@
-# World data in Alpha 0.1.86
+# World data in Alpha 0.1.87
 
 ## Authoring civilizations
 

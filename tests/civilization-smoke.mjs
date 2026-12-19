@@ -1,3 +1,4 @@
+import {selectDataKind} from './workspace-controls-smoke.mjs';
 import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
@@ -63,7 +64,7 @@ export async function checkCivilization(browser,url){
    buffer:Buffer.from(JSON.stringify(fixture))});
   await ready();
   await page.locator('[data-workspace=data]').click();
-  await $('studio-data-kind').selectOption('state');
+  await selectDataKind(page,'state');
   await $('studio-data').getByText('No nations in this world.').waitFor();
 
   await createGroup('culture','Salt Shore');

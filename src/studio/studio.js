@@ -1,3 +1,4 @@
+import {syncButtonSelect} from './button-select.js';
 import {AzgaarOverlay} from './azgaar-overlay.js';
 import {CivilizationEditor} from './civilization-editor.js';
 import {GROUPS} from '../world/civilization.js';
@@ -138,6 +139,7 @@ export class Studio {
   this.activePlace=null;
 
   $('studio-library-filter').value=$('studio-data-filter').value=$('studio-data-kind').value='';
+  syncButtonSelect($('studio-data-kind'));
   this.database.reset();
   let layout={};
   try{layout=JSON.parse(localStorage.getItem(this.layoutKey())??'{}')??{};}catch{}

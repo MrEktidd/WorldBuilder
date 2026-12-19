@@ -1,3 +1,4 @@
+import {selectDataKind} from './workspace-controls-smoke.mjs';
 import {importFreshWorld} from './map-settings-smoke.mjs';
 const chooseTheme=async(page,mode)=>{
  await page.locator('#atlas-thematic-mode-trigger').click();
@@ -178,7 +179,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await $('entity-close').click();
 
   await page.locator('[data-workspace=data]').click();
-  await $('studio-data-kind').selectOption('burg');
+  await selectDataKind(page,'burg');
   await $('studio-data-filter').fill('no matching settlement');
   await $('studio-clear-filters').click();
   assert.equal(await $('studio-data-filter').inputValue(),'');
@@ -361,10 +362,10 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await chooseTheme(page,'5');
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='',null,{timeout:15000});
   await page.locator('[data-workspace=data]').click();
-  await page.locator('#studio-data-kind').selectOption('burg');
+  await selectDataKind(page,'burg');
   await page.locator('#studio-data').getByRole('button',{name:'Westport',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  await page.locator('#studio-data-kind').selectOption('poi');
+  await selectDataKind(page,'poi');
   await page.locator('#studio-data').getByRole('button',{name:'Offline refuge',exact:true}).waitFor();
   console.log('PASS: offline shell, source import, thematic worker, settlements and marker table from '+baseUrl);
  }finally{await context.close();}

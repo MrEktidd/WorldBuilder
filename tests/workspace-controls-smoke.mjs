@@ -34,7 +34,23 @@ export async function checkWorkspaceControls(browser,baseUrl,fixture){
   await page.keyboard.press('Escape');
   assert.equal(await menu.isVisible(),false);
   assert.equal(await page.locator('#atlas-thematic-mode-trigger').evaluate(e=>e===document.activeElement),true);
+  await page.locator('[data-workspace=data]').click();
+  const kind=page.getByRole('button',{name:'Entity type: All types'});
+  await kind.press('ArrowDown');
+  const types=page.locator('#studio-data-kind-menu');
+  assert.equal(await types.getByRole('menuitemradio',{name:'All types'}).getAttribute('aria-checked'),'true');
+  assert.equal(await types.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await page.keyboard.press('End');
+  assert.equal(await types.evaluate(el=>el.contains(document.activeElement)),true);
+  await page.keyboard.press('Escape');
+  assert.equal(await kind.evaluate(el=>el===document.activeElement),true);
+  await selectDataKind(page,'burg');
+  assert.equal(await page.locator('#studio-data-kind').inputValue(),'burg');
+  assert.equal(await page.locator('#studio-data-affiliation').isVisible(),true);
   await page.locator('[data-workspace=settings]').click();
+  await page.getByRole('button',{name:'Graphics quality: Adaptive'}).click();
+  await page.locator('#quality-menu').getByRole('menuitemradio',{name:'Performance'}).click();
+  assert.equal(await page.locator('#quality').inputValue(),'performance');
   const highlight=page.getByLabel('Highlight colour');
   await highlight.fill('#d97852');
   await highlight.dispatchEvent('change');
@@ -43,4 +59,10 @@ export async function checkWorkspaceControls(browser,baseUrl,fixture){
   assert.deepEqual(errors,[]);
   console.log('PASS: fixed world title and toolbar, full-width workspace, keyboard Themes menu, and persistent highlight.');
  }finally{await page.close();}
+}
+
+// Drive the visible World Data menu; its backing select is intentionally hidden.
+export async function selectDataKind(page,kind){
+ await page.locator('#studio-data-kind-trigger').click();
+ await page.locator('#studio-data-kind-menu [role="menuitemradio"][data-value='+JSON.stringify(kind)+']').click();
 }
