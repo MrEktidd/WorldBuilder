@@ -1,10 +1,12 @@
+import {validPlacement} from '../world/world-placement.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
 import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r9';
 
-export const APP_VERSION = '0.1.85';
+export const APP_VERSION = '0.1.86';
 export const FORMAT_VERSION = 1;
+export const FITTED_GEOGRAPHY_VERSION = 2;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});
 export const EDIT_MODULES = ['planet', 'rivers', 'paint', 'geology', 'labels', 'generation', 'studio'];
@@ -56,7 +58,8 @@ export function validateManifest(value) {
  const versions=[1,2,3].includes(studioVersion)?{...LEGACY_MODULES,studio:studioVersion}:
   Object.hasOwn(value.modules??{},'studio')?MODULES:LEGACY_MODULES;
  accept(object(value.modules) && Object.keys(value.modules).length === Object.keys(versions).length &&
-  Object.entries(versions).every(([key, version]) => value.modules[key] === version), 'module versions');
+  Object.entries(versions).every(([key, version]) => value.modules[key] === version ||
+   (key==='geography'&&value.modules.studio===MODULES.studio&&value.modules.geography===FITTED_GEOGRAPHY_VERSION)), 'module versions');
  const names = metadata(value.name, value.description);
  accept(typeof value.name === 'string' && typeof value.id === 'string' && value.id.length <= 128 &&
   validDate(value.createdAt) && validDate(value.modifiedAt), 'identity');
@@ -71,6 +74,8 @@ export function validateEdits(edits) {
   LAYER_KEYS.includes(key)&&file instanceof File&&file.size<=MAX_ARCHIVE_ENTRY),'map layers');
  accept(object(edits.planet) && (edits.planet.radius == null ||
   (Number.isFinite(edits.planet.radius) && edits.planet.radius >= 10 && edits.planet.radius <= 10000000)), 'planet settings');
+ accept(validPlacement(edits.planet.placement)&&
+  (edits.planet.placement==null||Number.isFinite(edits.planet.radius)), 'planetary map placement');
  accept(edits.rivers === null || (Array.isArray(edits.rivers) && edits.rivers.every(river =>
   object(river) && typeof river.id === 'string' && typeof river.name === 'string' &&
   Number.isFinite(river.widthScale) && Array.isArray(river.nodes) && river.nodes.length >= 2 &&

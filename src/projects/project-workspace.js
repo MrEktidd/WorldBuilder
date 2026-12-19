@@ -1,9 +1,10 @@
+import {identityPlacement,transformMapLayers,validPlacement} from '../world/world-placement.js';
 import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import {CellData,cellRings} from '../world/cell-data.js';
 import * as store from './project-store.js?v=0.1.85';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.85-r9';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.86';
 import {validCellCache} from '../world/cell-data.js';
-import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.85-r9';
+import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.86';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
@@ -15,6 +16,32 @@ async function loadLayers(edits,progress){
 
 export class ProjectWorkspace {
  constructor(mount,configureNewWorld){this.mount=mount;this.configureNewWorld=configureNewWorld;}
+ async applyPlacement(record,progress=()=>{}){
+  const source=record.sourceSurface??record.surface;
+  record.sourceSurface=source;
+  const {placement,radius}=record.edits.planet;
+  if(!validPlacement(placement))throw Error('Invalid planetary map placement.');
+  if(placement==null){
+   // Step 1 explicitly saves the physical scale even when angular geometry
+   // stays unchanged. Older projects lack the placement key and keep their
+   // historical resource rendering until a future migration opts them in.
+   if(Object.hasOwn(record.edits.planet,'placement')&&Number.isFinite(radius))
+    record.surface={...source,planet:{...source.planet,radiusKm:radius}};
+   return record;
+  }
+  if(!source.cellData)throw Error('This fitted world requires its original source cells.');
+  const reference=source.planet?.radiusKm??6371;
+  if(!Number.isFinite(radius)||Math.abs(radius*placement.scale-reference)>Math.max(1e-4,reference*1e-7))
+   throw Error('This source scale does not match the fitted map. Use its original geography files.');
+  if(!identityPlacement(placement)){
+   progress('Fitting the imported geography to the planet…');
+   record.surface=validateRaster(await runWorker('../world/world-placement-worker.js',
+    {surface:source,placement}));
+   record.mapLayers=transformMapLayers(record.mapLayers,placement);
+  }
+  record.surface={...record.surface,planet:{...source.planet,radiusKm:radius}};
+  return record;
+ }
  async open(id,progress){
   const record=await store.openProject(id);
   const {foundation}=record;
@@ -40,6 +67,7 @@ export class ProjectWorkspace {
    }
   }
   record.mapLayers=await loadLayers(record.edits,progress);
+  await this.applyPlacement(record,progress);
   await this.mount(record);
  }
  async create(files,progress,previous,sourceMask=[]){
@@ -74,7 +102,12 @@ export class ProjectWorkspace {
    const settings=await this.configureNewWorld(record);
    if(!settings){progress('Create cancelled. No world was saved.');return;}
    edits.generation=settings.generation;
+   if(settings.planet){
+    edits.planet={...edits.planet,...settings.planet};
+    project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
+   }
   }
+  await this.applyPlacement(record,progress);
   progress('Saving the new world…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -89,13 +122,14 @@ export class ProjectWorkspace {
   const full=kind==='full';
   if(foundation.provider!==(full?'azgaar':'cells-geojson'))
    throw Error(full?'Choose an Azgaar Full JSON export.':'Choose a Cells GeoJSON export.');
-  const current=previous.surface.planet, incoming=surface.planet;
+  const previousSource=previous.sourceSurface??previous.surface;
+  const current=previousSource.planet, incoming=surface.planet;
   if(full&&current?.id&&current.id!==incoming?.id&&
-   (!current.seed||current.seed!==incoming?.seed||previous.surface.name!==surface.name))
+   (!current.seed||current.seed!==incoming?.seed||previousSource.name!==surface.name))
    throw Error('This Full JSON appears to belong to a different world. Use Worlds to import it as a separate project.');
   const {edits}=previous;
   if(edits.studio.territory?.length){
-   const old=new CellData(previous.surface.cellData), next=new CellData(surface.cellData);
+   const old=new CellData(previousSource.cellData), next=new CellData(surface.cellData);
    for(const [id] of edits.studio.territory){
     const a=old.row(id), b=next.row(id);
     const before=a>=0?cellRings(old.data,a):null, after=b>=0?cellRings(next.data,b):null;
@@ -117,7 +151,9 @@ export class ProjectWorkspace {
    ...(oldKind&&oldFile?{[oldKind]:oldFile.name}:{}),
    [kind]:file.name
   };
-  const record={project,foundation,edits,surface,mapLayers:previous.mapLayers};
+  const mapLayers=await loadLayers(edits,progress);
+  const record={project,foundation,edits,surface,mapLayers};
+  await this.applyPlacement(record,progress);
   progress('Saving the updated copy…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -158,6 +194,7 @@ export class ProjectWorkspace {
   }
   const mapLayers=await loadLayers(restored.edits,progress);
   const record={project,foundation,edits:restored.edits,surface,mapLayers};
+  await this.applyPlacement(record,progress);
   progress('Saving the imported world…');
   await store.createProject(record);
   if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});

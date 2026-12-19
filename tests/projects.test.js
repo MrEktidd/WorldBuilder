@@ -25,6 +25,7 @@ test('a portable migrated raster retains binary terrain, source records and auth
  const file=await exportArchive({project,foundation,edits});
  const result=await importArchive(file);
  assert.equal(result.project.id,project.id);
+ assert.equal(result.project.modules.geography,1);
  assert.equal(result.project.description,'The Great Return');
  assert.deepEqual(result.surface,surface);
  assert.deepEqual(result.edits,edits);
@@ -66,7 +67,7 @@ test('truncation, invalid check sums, and unsupported versions are rejected',asy
  corrupt[directory+16]^=1;
  await assert.rejects(importArchive(new Blob([corrupt])),/Corrupt project data/);
  assert.throws(()=>validateManifest({...project,formatVersion:2}),/Unsupported world format/);
- assert.throws(()=>validateManifest({...project,modules:{...project.modules,geography:2}}),/module versions/);
+ assert.throws(()=>validateManifest({...project,modules:{...project.modules,geography:3}}),/module versions/);
 });
 
 test('source imports reserve room for authored edits in portable exports',()=>{
@@ -121,7 +122,7 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.1.85');
+ assert.equal(upgradedManifest.appVersion,'0.1.86');
  assert.equal(upgradedManifest.modules.studio,4);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;
@@ -179,7 +180,7 @@ test('large deep libraries validate and a text edit rewrites only its article ro
  assert.throws(()=>validateEdits({...edits,studio:cyclic}),/ancestor/);
 });
 
-test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.85 changes',async()=>{
+test('0.1.83 archives hydrate an empty settlement layer before saving current changes',async()=>{
  const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
  const {archiveUsage}=await import('../src/projects/project-archive.js');
  const foundation=rasterFoundation(surface,'legacy-cache');
@@ -213,4 +214,31 @@ test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.85 cha
  delete invalid.settlements;
  contents['studio/world.json']=encoded.encode(JSON.stringify(invalid));
  await assert.rejects(importArchive(new Blob([zipSync(contents)])),/Invalid studio settlements/);
+});
+
+test('planetary fit round-trips without rewriting canonical geography or displayed author anchors',async()=>{
+ const source=new File(['{"pack":{"cells":[{"i":42,"v":[0,1,2]}],"vertices":[0,1,2]},"info":{}}'],'original.json');
+ const foundation=sourceFoundation([source],surface);
+ const project=newProject({surface,foundation});
+ const fitted={
+  ...edits,
+  planet:{...edits.planet,radius:4000,placement:{version:1,scale:8032/4000,lon:5,lat:0}},
+  studio:{...edits.studio,places:[{id:crypto.randomUUID(),name:'Home after fitting',type:'marker',position:[7,21],notes:''}]}
+ };
+ const archive=await exportArchive({project,foundation,edits:fitted});
+ const restored=await importArchive(archive);
+ assert.equal(restored.project.modules.geography,2);
+ // Old WorldBuilder requires geography v1. A fitted archive advertises v2
+ // rather than showing the source shape alongside projected authored points.
+ const {zipSync,unzipSync}=await import('../src/vendor/fflate.js');
+ const entries=unzipSync(new Uint8Array(await archive.arrayBuffer()));
+ const manifest=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
+ manifest.modules.geography=1;
+ entries['manifest.json']=new TextEncoder().encode(JSON.stringify(manifest));
+ await assert.rejects(importArchive(new Blob([zipSync(entries)])),/fit does not match/);
+ assert.deepEqual(restored.edits.planet,fitted.planet);
+ assert.deepEqual(restored.edits.studio.places,fitted.studio.places);
+ assert.equal(await restored.files[0].text(),await source.text());
+ assert.throws(()=>validateEdits({...fitted,planet:{...fitted.planet,radius:null}}),/map placement/);
+ assert.throws(()=>validateEdits({...fitted,planet:{...fitted.planet,placement:{version:1,scale:0,lon:0,lat:0}}}),/map placement/);
 });

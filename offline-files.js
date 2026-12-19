@@ -57,6 +57,8 @@ export const OFFLINE_FILES = [
  "./src/resources/ecology.js",
  "./src/resources/waterways.js",
  "./src/world/map-settings.js",
+ "./src/world/world-placement.js",
+ "./src/world/world-placement-worker.js",
  "./src/world/map-settings-preview.js",
  "./src/world/map-settings-preview-worker.js",
  "./src/world/map-settings.css",

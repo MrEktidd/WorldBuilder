@@ -91,3 +91,28 @@ export function parseLayer(kind,json){
   return {...record,...cap,position,polygons,area,color:text(p.color),cells:p.cells};
  });
 }
+
+// Project imported geometry once, before rendering, inspection or distance/area
+// readouts. Keep Azgaar IDs and metadata so authored references remain stable.
+export function projectOverlayLayers(layers,point,path){
+ const projected={...layers};
+ if(layers.markers)projected.markers=layers.markers.map(marker=>{
+  const position=point(marker.position);
+  return {...marker,position,center:normal(position)};
+ });
+ if(layers.routes)projected.routes=layers.routes.map(route=>{
+  const points=path(route.points);
+  return {...route,...bounds(points),points,radians:routeLength(points.map(coordinate),1),
+   position:points[Math.floor(points.length/2)].slice(0,2)};
+ });
+ if(layers.zones)projected.zones=layers.zones.map(zone=>{
+  const polygons=zone.polygons.map(part=>part.map(path));
+  let area=0;
+  for(const part of polygons)part.forEach((r,i)=>{area+=(i?-1:1)*polygonArea(r.map(coordinate),1);});
+  const cap=bounds(polygons.flatMap(part=>part[0]));
+  const [x,y,z]=cap.center;
+  const position=[Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI];
+  return {...zone,...cap,position,polygons,area};
+ });
+ return projected;
+}

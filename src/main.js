@@ -1,9 +1,10 @@
+import {transformRivers} from './world/world-placement.js';
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {MapSettings} from './world/map-settings.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r9';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r9';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.86';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.86';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -31,8 +32,8 @@ import {renderScale,adjustScale} from './render-quality.js';import {GlobeRendere
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.85-r9'){
-  current.searchParams.set('release','0.1.85-r9');
+ if(current.searchParams.get('release')!=='0.1.86'){
+  current.searchParams.set('release','0.1.86');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
@@ -179,7 +180,7 @@ const cells=new CellInspector($('cell-overlay'),{
   return painter.valuesAt(position,new Set(painter.strokes.map(stroke=>stroke.resource)));
  }
 });
-const planet=new PlanetSettings(profile=>{entityInspector.directory?.refreshGeography(planet.radius);if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshMeasurements();if(surface)renderer?.resourceView.setEcologyGeography(surface,planet.radius);if(cells.selected>=0)cells.render();studio.database.render();thematic.switch(options.mode,entityInspector.directory,planet.radius);studio.editor.refreshCards();dirty=true;},message=>toast(message),settings=>projects.update({planet:settings}));
+const planet=new PlanetSettings(profile=>{entityInspector.directory?.refreshGeography(planet.radius);if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshMeasurements();if(surface)renderer?.resourceView.setEcologyGeography(surface,planet.radius);if(cells.selected>=0)cells.render();studio.database.render();thematic.switch(options.mode,entityInspector.directory,planet.radius);studio.editor.refreshCards();dirty=true;},message=>toast(message),settings=>projects.update({planet:{...projects.active?.edits.planet,...settings}}));
 const measure=new MeasurementTool({canvas,view,planet,surface:()=>surface,notify:toast,onToggle:active=>{
  if(!active){mapTools.release('measure');dirty=true;return true;}
  if(!surface||editor?.active){toast('Finish river editing first.');return false;}
@@ -1122,9 +1123,10 @@ async function updateWorldSource(file,kind){
    if(added.routes&&active.edits.studio.sourceMask.includes('route'))success+=' Routes are inactive in this world.';
   }else if(rivers){
    if(file.size>384*1024*1024)throw Error('Choose a Rivers GeoJSON file up to 384 MiB.');
-   const guides=await importRiverGuides(file,progress);
+   const placement=active.edits.planet.placement;
+   const {rivers:guides,projected}=await importRiverGuides(file,progress,placement);
    renderer.resourceView.stopPainting();cancelLabelDrag();suspendTerrain();zoomTarget=null;
-   await installRiverEdits(guides);
+   await installRiverEdits(projected?guides:transformRivers(guides,placement));
    await projects.flush();
   }else{
    const record=await workspace.copyWithGeography(active,file,kind,progress);
@@ -1234,7 +1236,7 @@ function frame(ms){
   $('scale').textContent=(terrainActive?'3D TERRAIN':view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
 }
-editor=new RiverEditor({canvas,view,getSurface:()=>surface,notify:toast,onToggle:active=>{focusTarget=zoomTarget=null;if(active){mapTools.activate('rivers');suspendTerrain();}else mapTools.release('rivers');spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?(touchControls?'Drag nodes · Pinch to zoom':'Drag nodes · Drag empty space to orbit · Scroll to zoom'):orbitHint;dirty=true;},apply:installRiverEdits});
+editor=new RiverEditor({canvas,view,getSurface:()=>surface,getPlacement:()=>projects.active?.edits.planet.placement,notify:toast,onToggle:active=>{focusTarget=zoomTarget=null;if(active){mapTools.activate('rivers');suspendTerrain();}else mapTools.release('rivers');spinning=false;$('spin').textContent='▷';$('import').disabled=active;document.querySelector('.app').classList.toggle('river-editing',active);$('hint').textContent=active?(touchControls?'Drag nodes · Pinch to zoom':'Drag nodes · Drag empty space to orbit · Scroll to zoom'):orbitHint;dirty=true;},apply:installRiverEdits});
 async function installRiverEdits(model){
  const record=projects.active;
  if(!record)throw Error('Open a world before editing rivers.');

@@ -6,6 +6,8 @@ const ready=page=>page.waitForFunction(()=>document.getElementById('status').tex
 export async function importFreshWorld(page,files){
  await page.locator('#create-world-files').setInputFiles(files);
  await wizard(page).waitFor({timeout:60000});
+ assert.equal(await numbered(page,'step-title').textContent(),'Planet');
+ await numbered(page,'next').click();
  assert.equal(await numbered(page,'step-title').textContent(),'Geology');
  await numbered(page,'next').click();
  assert.equal(await numbered(page,'step-title').textContent(),'Ecology');
@@ -30,12 +32,14 @@ export async function checkMapSettings(browser,baseUrl,fixture){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await upload();
   await wizard(page).waitFor({timeout:60000});
-  assert.equal(await $('step-title').textContent(),'Geology');
+  assert.equal(await $('step-title').textContent(),'Planet');
   await $('cancel').click();
   await page.locator('#project-library[aria-busy=false]').waitFor();
   assert.equal(await page.locator('.project-card').count(),0,'Cancel before opening does not create a world');
   await upload();
   await wizard(page).waitFor({timeout:60000});
+  await $('next').click();
+  assert.equal(await $('step-title').textContent(),'Geology');
   const ecologyBefore=await $('ecology-summary').textContent();
   const geologyBefore=await $('layout').inputValue();
   await $('reroll').click();

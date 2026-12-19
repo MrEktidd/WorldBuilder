@@ -12,15 +12,33 @@ export async function checkMapSettingsPreview(browser,baseUrl,fixture){
  try{
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await page.locator('#create-world-files').setInputFiles({
+  const upload=()=>page.locator('#create-world-files').setInputFiles({
    name:'live-preview.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))
   });
+  await upload();
   await page.locator('#map-settings[open]').waitFor();
+  assert.equal(await $('step-title').innerText(),'Planet');
+  await page.locator('#map-settings-preview[data-preview-planet]').waitFor();
+  const originalPlanet=await map.getAttribute('data-preview-planet');
+  const originalFootprint=await image();
+  const originalRadius=await $('planet-radius').inputValue();
+  await $('fit').click();
+  await page.waitForFunction(key=>{
+   const planet=document.querySelector('#map-settings-preview').dataset.previewPlanet;
+   return planet&&planet!==key;
+  },originalPlanet);
+  const fittedPlanet=await map.getAttribute('data-preview-planet');
+  assert.notEqual(await $('planet-radius').inputValue(),originalRadius);
+  assert.notEqual(await image(),originalFootprint,'Fit changes the actual map raster, not only its label');
+  assert.match(await $('coverage-summary').innerText(),/%/,'worker returns the placed land coverage');
+  await $('next').click();
   assert.equal(await $('step-title').innerText(),'Geology');
-  await result('copper');const copper=await image();
+  await result('copper');
+  assert.equal(await map.getAttribute('data-preview-planet'),fittedPlanet,'geology uses the same proposed placement');const copper=await image();
   await $('next').click();
   assert.equal(await $('step-title').innerText(),'Ecology');
   await result('oak');
+  assert.equal(await map.getAttribute('data-preview-planet'),fittedPlanet,'ecology uses the same proposed placement');
   assert.ok(await $('target').isVisible(),'the species picker is available without opening the advanced panel');
   await $('reroll').click();
   const target=$('target');
@@ -40,6 +58,16 @@ export async function checkMapSettingsPreview(browser,baseUrl,fixture){
   await $('cancel').click();
   await page.locator('#project-library[aria-busy=false]').waitFor();
   assert.equal(await page.locator('.project-card').count(),0,'previewing settings never persists a project');
+
+  // Losing the preview worker must not block setup or leave a permanent spinner.
+  await page.route('**/map-settings-preview-worker.js',route=>route.abort());
+  await upload();
+  await page.locator('#map-settings[open]').waitFor();
+  await page.waitForFunction(()=>/could not be built/.test(document.querySelector('#map-settings-preview-status').textContent));
+  assert.equal(await $('coverage-summary').innerText(),'Unavailable');
+  assert.equal(await $('area-summary').innerText(),'Unavailable');
+  assert.ok(await $('next').isEnabled());
+  await $('cancel').click();
   assert.deepEqual(errors,[]);
   console.log('PASS: live Map Settings preview uses the latest selection and cancels cleanly.');
  }finally{await page.close();}
