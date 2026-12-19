@@ -71,6 +71,11 @@ export async function checkArticlePanes(browser,baseUrl='http://localhost:8080')
   assert.equal(await title(secondary).inputValue(),'Harbour notes');
   assert.equal(await body(primary).textContent(),'Edited inland report.');
   assert.equal(await body(secondary).textContent(),'Edited harbour report.');
+  await page.locator('[data-workspace=settings]').click();
+  assert.equal(await secondary.isVisible(),false);
+  assert.equal(await page.getByLabel('Highlight colour').isVisible(),true);
+  await page.getByRole('button',{name:'Resume Harbour notes',exact:true}).click();
+  assert.equal(await body(secondary).textContent(),'Edited harbour report.');
   assert.deepEqual(errors,[]);
   if(process.env.WORLDBUILDER_PANES_SCREENSHOT)
    await page.screenshot({path:process.env.WORLDBUILDER_PANES_SCREENSHOT});

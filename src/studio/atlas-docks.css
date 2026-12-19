@@ -10,6 +10,7 @@
 #atlas-app .view-header #view-name {display:none;}
 #atlas-app .top-right {margin-left:0;flex:none;}
 #workspace-right {display:contents;}
+.workspace-resume-left {width:100%;padding:7px 9px;margin-bottom:12px;text-align:left;color:var(--accent);background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);overflow-wrap:anywhere;}
 #workspace-toolbar[hidden],#studio-secondary-host[hidden] {display:none!important;}
 .workspace-pane-max,#workspace-right-resize,#workspace-secondary-resize {display:none;}
 #studio-secondary-host {

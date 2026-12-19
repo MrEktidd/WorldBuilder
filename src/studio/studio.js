@@ -91,6 +91,15 @@ export class Studio {
   if(this.secondary){
    this.editor.addSideAction();
    this.secondary.addSideAction();
+   this.resumeSecondary=button('Resume left article',()=>this.secondary.open(this.secondary.active,true),'workspace-resume-left');
+   this.resumeSecondary.hidden=true;
+   $('sidebar').querySelector('.studio-side-header').after(this.resumeSecondary);
+   for(const control of this.layout.nav)control.addEventListener('click',event=>{
+    if(this.secondary.root.hidden)return;
+    event.stopImmediatePropagation();
+    this.secondary.minimize();
+    this.layout.navigate(control.dataset.workspace,true);
+   },true);
   }
   this.imported=new AzgaarOverlay($('azgaar-overlay'),()=>{this.api.redraw();this.remember();});
   this.overlay=new MapOverlay($('studio-map-overlay'));
@@ -188,6 +197,11 @@ export class Studio {
  articlePanesChanged(){
   const host=$('studio-secondary-host');
   if(host&&this.secondary)host.hidden=this.secondary.root.hidden;
+  if(this.resumeSecondary){
+   const article=this.secondary.current;
+   this.resumeSecondary.hidden=!this.secondary.root.hidden||!article;
+   this.resumeSecondary.textContent=article?'Resume '+article.title:'Resume left article';
+  }
  }
 
  otherEditor(editor){return editor===this.secondary?this.editor:this.secondary;}

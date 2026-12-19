@@ -68,7 +68,10 @@ export class ArticleEditor {
   this.imageUrls=[];
   for(const name of ['undo','redo'])this.control('studio-'+name).onclick=()=>this.replay(name==='redo');
   this.control('studio-close').onclick=()=>this.close();
-  this.control('studio-minimize').onclick=()=>this.minimize();
+  this.control('studio-minimize').onclick=()=>{
+   this.minimize();
+   if(this.secondary)this.studio.layout.navigate(this.studio.layout.section??'atlas',true);
+  };
   if(!this.secondary)$('studio-resume').onclick=()=>{if(this.active)this.open(this.active);};
   this.control('studio-add-child').onclick=()=>studio.articleForm(null,{parent:this.active,editor:this});
   this.control('studio-move-article').onclick=()=>studio.library.chooseParent(this.active);
@@ -146,7 +149,7 @@ export class ArticleEditor {
    this.menu(rect.left+30,rect.bottom,block.dataset.block,event.target);
   };
   if(!this.secondary)this.setupWindow();
-  else for(const control of ['studio-pin','studio-minimize','studio-presentation']){
+  else for(const control of ['studio-pin','studio-presentation']){
    const element=this.control(control);
    (control==='studio-presentation'?element.closest('label'):element).remove();
   }
