@@ -390,3 +390,8 @@ body.launcher-open{overflow:auto}
 }
 #terrain-loading progress {width:100%;height:8px;accent-color:var(--accent);}
 #terrain-loading small {color:var(--muted);line-height:1.4;}
+
+.project-usage-stats {margin-top:16px;padding-top:10px;border-top:1px solid var(--line);max-width:480px}
+.project-usage-stats label {display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.project-usage-stats input {accent-color:var(--accent);margin:0}
+.project-usage-stats p {font-size:11px;margin:5px 0 0}

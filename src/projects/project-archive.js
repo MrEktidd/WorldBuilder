@@ -1,7 +1,7 @@
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION, FITTED_GEOGRAPHY_VERSION} from './project-schema.js?v=0.1.89';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION, FITTED_GEOGRAPHY_VERSION} from './project-schema.js?v=0.1.90';
 import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85-r9';
 import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.85';
 

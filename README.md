@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.89
+# WorldBuilder — Alpha 0.1.90
 
 **[Open WorldBuilder in your browser](https://mrektidd.github.io/WorldBuilder/)**
 
@@ -17,6 +17,10 @@ Existing worlds are not rerolled on upgrade. Each world keeps its selected rules
 
 
 In an open world, choose **Import** beside Save to update its sources. Full JSON and Cells GeoJSON open an updated copy with your saved edits and any retained river source and map layers. The original project keeps its geography and checkpoints. Rivers GeoJSON updates the open world's guides.
+
+### Optional usage stats
+
+On the official GitHub Pages launch page, **Share usage stats** is on by default. Unless you opt out, WorldBuilder sends a launcher pageview and a count when a new Azgaar world finishes opening to [Umami Cloud](https://docs.umami.is/docs/api/sending-stats). It does not send project names, files, map content, project IDs, URL queries, or referrers. The provider receives normal connection information such as IP address and browser user agent. You can switch this off anytime on **Worlds**. WorldBuilder also honors Global Privacy Control. Offline or blocked requests are not retried and do not affect world creation.
 
 ## Routes, markers and zones
 
