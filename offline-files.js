@@ -41,6 +41,8 @@ export const OFFLINE_FILES = [
  "./src/projects/project-schema.js",
  "./src/projects/project-store.js",
  "./src/projects/project-workspace.js",
+ "./src/projects/world-creation.js",
+ "./src/projects/world-creation.css",
  "./src/relief-detail.js",
  "./src/render-fields.js",
  "./src/render-quality.js",

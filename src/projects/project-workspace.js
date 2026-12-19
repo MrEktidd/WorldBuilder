@@ -2,9 +2,9 @@ import {identityPlacement,transformMapLayers,validPlacement} from '../world/worl
 import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import {CellData,cellRings} from '../world/cell-data.js';
 import * as store from './project-store.js?v=0.1.85';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.88';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.89';
 import {validCellCache} from '../world/cell-data.js';
-import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.88';
+import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.89';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
@@ -15,7 +15,11 @@ async function loadLayers(edits,progress){
 }
 
 export class ProjectWorkspace {
- constructor(mount,configureNewWorld){this.mount=mount;this.configureNewWorld=configureNewWorld;}
+ constructor(mount,configureNewWorld,showWorldCreation=operation=>operation()){
+  this.mount=mount;
+  this.configureNewWorld=configureNewWorld;
+  this.showWorldCreation=showWorldCreation;
+ }
  async applyPlacement(record,progress=()=>{}){
   const source=record.sourceSurface??record.surface;
   record.sourceSurface=source;
@@ -97,7 +101,8 @@ export class ProjectWorkspace {
   const mapLayers=previous?await loadLayers(edits,progress):layers;
   validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
   const record={project,foundation,edits,surface,mapLayers};
-  if(!previous&&this.configureNewWorld){
+  const freshSetup=!previous&&this.configureNewWorld;
+  if(freshSetup){
    progress('Configure your map.');
    const settings=await this.configureNewWorld(record);
    if(!settings){progress('Create cancelled. No world was saved.');return;}
@@ -107,11 +112,15 @@ export class ProjectWorkspace {
     project.planet.radiusKm=edits.planet.radius??project.planet.radiusKm;
    }
   }
-  await this.applyPlacement(record,progress);
-  progress('Saving the new world…');
-  await store.createProject(record);
-  store.cacheSurface(foundation.id,surface).catch(()=>{});
-  await this.mount(record);
+  const openNewMap=async()=>{
+   await this.applyPlacement(record,progress);
+   progress('Saving the new world…');
+   await store.createProject(record);
+   store.cacheSurface(foundation.id,surface).catch(()=>{});
+   await this.mount(record);
+  };
+  if(freshSetup)await this.showWorldCreation(openNewMap);
+  else await openNewMap();
  }
  async copyWithGeography(previous,file,kind,progress){
   const files=[file,...(previous.foundation.files?.slice(1)??[])];

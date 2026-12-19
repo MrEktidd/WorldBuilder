@@ -1,3 +1,4 @@
+import {checkWorldCreation} from './world-creation-smoke.mjs';
 import {checkMapLayers} from './map-layers-smoke.mjs';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
@@ -44,6 +45,7 @@ const groups=new Map([
  ['projects',async browser=>{
   await checkProjectLibrary(browser,baseUrl);
   await checkMapSettings(browser,baseUrl,inspectorFixture);
+  await checkWorldCreation(browser,baseUrl,inspectorFixture);
  }],
  ['inspector',browser=>checkWorldInspector(browser,baseUrl)],
  ['studio',browser=>checkStudio(browser,baseUrl)],

@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.88"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.88"><link rel="stylesheet" href="./src/studio/control-feedback.css"><link rel="stylesheet" href="./src/world/map-settings.css"><link rel="stylesheet" href="./src/studio/workspace-appearance.css?v=0.1.88"><link rel="stylesheet" href="./src/studio/atlas-docks.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.89"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.89"><link rel="stylesheet" href="./src/studio/control-feedback.css"><link rel="stylesheet" href="./src/world/map-settings.css"><link rel="stylesheet" href="./src/studio/workspace-appearance.css?v=0.1.89"><link rel="stylesheet" href="./src/studio/atlas-docks.css"><link rel="stylesheet" href="./src/projects/world-creation.css"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="WorldBuilder project manager">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>world<span class="accent">builder</span><small>PROJECT MANAGER</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.1.88</p>
+  <p>Local library <span>·</span> Alpha 0.1.89</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -34,6 +34,15 @@
   <p class="project-local">Projects are stored in this browser. Export a .world file for a portable backup.</p>
  </div>
 </main>
+<dialog id="world-creation" aria-labelledby="world-creation-title" aria-describedby="world-creation-stage">
+ <img class="world-creation-art" src="./assets/world-creation.webp" alt="">
+ <div class="world-creation-copy">
+  <h2 id="world-creation-title">Creating your world</h2>
+  <div class="world-creation-status">
+   <span class="loader" aria-hidden="true"></span><span id="world-creation-stage" role="status">Applying map settings…</span>
+  </div>
+ </div>
+</dialog>
 <dialog id="project-dialog" aria-labelledby="project-dialog-title">
  <form method="dialog" class="project-dialog-close"><button aria-label="Close dialog">×</button></form>
  <h2 id="project-dialog-title"></h2><div id="project-dialog-body"></div>
@@ -81,7 +90,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb workspace-title"><strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-keyshortcuts="Control+k Meta+k" aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.88</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb workspace-title"><strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-keyshortcuts="Control+k Meta+k" aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.89</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
 <div id="workspace-toolbar" hidden></div>
 <nav class="rail" aria-label="Workspace"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Atlas</small></button><button class="rail-btn" type="button" data-workspace="library" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▤</span><small>Library</small></button><button class="rail-btn" type="button" data-workspace="data" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▦</span><small>World Data</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>History</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
 <aside class="sidebar studio-sidebar" id="sidebar" aria-label="Workspace panel">
@@ -326,7 +335,7 @@
     "./src/politics-model.js": "./src/politics-model.js?v=0.1.85",
     "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.1.85",
     "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.1.85",
-    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.1.88",
+    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.1.89",
     "./src/world/cell-index.js": "./src/world/cell-index.js?v=0.1.85-r9",
     "./src/world/cell-inspector.js": "./src/world/cell-inspector.js?v=0.1.85-r9",
     "./src/studio/map-overlay.js": "./src/studio/map-overlay.js?v=0.1.85-r9",
@@ -338,8 +347,8 @@
     "./src/studio/studio.js": "./src/studio/studio.js?v=0.1.85-r9",
     "./src/world-entities.js": "./src/world-entities.js?v=0.1.85-r9",
     "./src/world-inspector.js": "./src/world-inspector.js?v=0.1.85-r9",
-    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.88",
-    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.88",
+    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.89",
+    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.89",
     "./src/renderer.js": "./src/renderer.js?v=0.1.85",
     "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.85-r5",
     "./src/shader.js": "./src/shader.js?v=0.1.85",
@@ -357,4 +366,4 @@
     "./src/weather-map.js": "./src/weather-map.js?v=0.1.85-r5"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.88"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.1.89"></script></body></html>

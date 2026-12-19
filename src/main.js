@@ -1,10 +1,11 @@
+import {WorldCreation} from './projects/world-creation.js';
 import {transformRivers} from './world/world-placement.js';
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {MapSettings} from './world/map-settings.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.88';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.88';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.89';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.89';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -32,8 +33,8 @@ import {renderScale,adjustScale} from './render-quality.js';import {GlobeRendere
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.88'){
-  current.searchParams.set('release','0.1.88');
+ if(current.searchParams.get('release')!=='0.1.89'){
+  current.searchParams.set('release','0.1.89');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
@@ -314,7 +315,7 @@ function updateTerrain(){
 function motion(){lastMotion=performance.now();dirty=true;studio.remember();}
 function prepareFields(s,settings,regenerateRivers,politicalGeography){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.1.78-r2',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.1.89',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -366,6 +367,7 @@ async function setSurface(record){
  $('import').disabled=true;$('edit-rivers').disabled=true;
  try{
   const {working,fields}=await prepareProjectSurface(record.surface,record.edits,true);
+  reportAtlasLoading('Assembling the atlas…');
   installSurface(working,fields);
   ruler.release();measure.toggle(false);planet.setSurface(working,record.edits.planet);
   options.geology=record.edits.geology;refreshGeology();
@@ -1036,6 +1038,7 @@ const sourceInputs={full:'import-full-file',cells:'import-cells-file',rivers:'fi
  ...Object.fromEntries(layerKinds.map(kind=>[kind,'import-'+kind+'-file']))};
 function reportAtlasLoading(message){
  $('loading-detail').textContent=message;
+ worldCreation.progress(message);
  if(importing&&importDialog.open)importStatus.textContent=message;
 }
 function renderImportSources(active){
@@ -1310,7 +1313,11 @@ async function mountProject(record){
 installWorkspaceAppearance({onThemeOpen:()=>studio.layout.popover()});
 installAtlasDocks();
 const mapSettings=new MapSettings();
-const workspace=new ProjectWorkspace(mountProject,record=>mapSettings.open(record,{newWorld:true}));
+const worldCreation=new WorldCreation($('world-creation'),$('world-creation-stage'));
+const workspace=new ProjectWorkspace(mountProject,record=>mapSettings.open(record,{newWorld:true}),async operation=>{
+ await worldCreation.run(operation);
+ if(atlasActive)canvas.focus({preventScroll:true});
+});
 $('map-settings-open').onclick=async()=>{
  const record=projects.active;
  if(!record||openingAtlas)return;
@@ -1324,7 +1331,9 @@ $('map-settings-open').onclick=async()=>{
 };
 const launcher=new ProjectLauncher({
  open:(id,progress)=>workspace.open(id,progress),
- create:(files,progress,previous,mask)=>workspace.create(files,progress,previous,mask),
+ create:(files,progress,previous,mask)=>workspace.create(files,message=>{
+  worldCreation.progress(message);progress(message);
+ },previous,mask),
  uninhabitedCopy:(id,name)=>workspace.uninhabitedCopy(id,name),
  import:(file,progress)=>workspace.import(file,progress),
  demo:()=>workspace.demo(),

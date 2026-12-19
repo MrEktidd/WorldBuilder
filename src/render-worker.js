@@ -15,6 +15,7 @@ self.onmessage=async({data})=>{
    applyRiverAlpha(data.data,sourceRiver.alpha);
    data.riverSegments=sourceRiver.segments;
   }
+  self.postMessage({progress:'Preparing terrain, coastlines and climate…'});
   const fields=buildRenderFields(data);
   if(data.ownership?.length)fields.nationGeography=measureNationGeography(data,data.ownership,data.stateCount);
   fields.lakes=buildLakeLevels(data);
