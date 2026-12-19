@@ -18,13 +18,13 @@ export function runWorker(path, data, progress=()=>{}){
  });
 }
 
-export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.1.89',{files},progress);
-export const importLayers=(files,progress,expected)=>runWorker('../import-worker.js?v=0.1.89',{files,layersOnly:true,expected},progress);
-export const importRiverGuides=(file,progress,placement)=>runWorker('../import-worker.js?v=0.1.89',{files:[file],riversOnly:true,placement},progress);
-export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.1.89',{files:[file],cellsOnly:true},progress);
-export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.89',{archive},progress);
-export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.1.89',{record,usage:true});
-export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.89',{record},progress);
+export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.1.90',{files},progress);
+export const importLayers=(files,progress,expected)=>runWorker('../import-worker.js?v=0.1.90',{files,layersOnly:true,expected},progress);
+export const importRiverGuides=(file,progress,placement)=>runWorker('../import-worker.js?v=0.1.90',{files:[file],riversOnly:true,placement},progress);
+export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.1.90',{files:[file],cellsOnly:true},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.90',{archive},progress);
+export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.1.90',{record,usage:true});
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.90',{record},progress);
 
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}

@@ -1,11 +1,12 @@
+import {createUsageStats} from './projects/usage-stats.js';
 import {WorldCreation} from './projects/world-creation.js';
 import {transformRivers} from './world/world-placement.js';
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {MapSettings} from './world/map-settings.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.89';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.89';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.90';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.90';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -33,8 +34,8 @@ import {renderScale,adjustScale} from './render-quality.js';import {GlobeRendere
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.89'){
-  current.searchParams.set('release','0.1.89');
+ if(current.searchParams.get('release')!=='0.1.90'){
+  current.searchParams.set('release','0.1.90');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});
@@ -315,7 +316,7 @@ function updateTerrain(){
 function motion(){lastMotion=performance.now();dirty=true;studio.remember();}
 function prepareFields(s,settings,regenerateRivers,politicalGeography){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.1.89',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.1.90',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -1314,9 +1315,16 @@ installWorkspaceAppearance({onThemeOpen:()=>studio.layout.popover()});
 installAtlasDocks();
 const mapSettings=new MapSettings();
 const worldCreation=new WorldCreation($('world-creation'),$('world-creation-stage'));
+const usageStats=createUsageStats();
+$('project-usage-stats').hidden=!usageStats.available;
+$('share-usage-stats').checked=usageStats.enabled;
+$('share-usage-stats').onchange=event=>usageStats.setEnabled(event.target.checked);
 const workspace=new ProjectWorkspace(mountProject,record=>mapSettings.open(record,{newWorld:true}),async operation=>{
  await worldCreation.run(operation);
- if(atlasActive)canvas.focus({preventScroll:true});
+ if(atlasActive){
+  canvas.focus({preventScroll:true});
+  usageStats.worldCreated();
+ }
 });
 $('map-settings-open').onclick=async()=>{
  const record=projects.active;
@@ -1424,7 +1432,7 @@ try{
 }catch(error){
  try{await launcher.show();}catch{}
  launcher.message('Local library could not finish loading. '+error.message,true);
-}finally{launcher.setBusy(false);}
+}finally{launcher.setBusy(false);usageStats.launcherReady();}
 
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
  navigator.serviceWorker.register(new URL('../offline-worker.js',import.meta.url),{type:'module',updateViaCache:'none'}).catch(()=>{});
