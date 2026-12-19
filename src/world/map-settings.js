@@ -1,4 +1,5 @@
 import {RESOURCES} from '../resource-model.js';
+import {MapSettingsPreview} from './map-settings-preview.js';
 import {
  RULE_SLIDERS, defaultResourceRules, enableEcosystem,
  RESOURCE_GENERATION_VERSION, validResourceGeneration
@@ -54,8 +55,6 @@ export class MapSettings {
        <details id="map-settings-custom">
         <summary id="map-settings-custom-label">Customize a resource</summary>
         <div class="map-settings-custom-body">
-         <label for="map-settings-target" id="map-settings-target-label"></label>
-         <select id="map-settings-target"></select>
          <p id="map-settings-habitat" class="map-settings-note"></p>
          <label id="map-settings-species-row" class="toggle" hidden>
           <span>Generate this species</span><input id="map-settings-species" type="checkbox"><span class="switch"></span>
@@ -71,6 +70,13 @@ export class MapSettings {
      <aside class="map-settings-summary" aria-label="Map configuration summary">
       <p class="map-settings-kicker">CONFIGURATION</p>
       <h3 id="map-settings-name"></h3>
+      <div class="map-settings-preview">
+       <label for="map-settings-target" id="map-settings-target-label"></label>
+       <select id="map-settings-target"></select>
+       <canvas id="map-settings-preview" aria-label="Map preview of generated potential"></canvas>
+       <div class="map-settings-preview-legend"><span>Lower</span><i aria-hidden="true"></i><span>Higher potential</span></div>
+       <p id="map-settings-preview-status" class="map-settings-note" role="status"></p>
+      </div>
       <dl><div><dt>Geology seed</dt><dd id="map-settings-geology-summary"></dd></div>
       <div><dt>Ecology seed</dt><dd id="map-settings-ecology-summary"></dd></div>
       <div><dt>Wild species enabled</dt><dd id="map-settings-species-summary"></dd></div></dl>
@@ -87,6 +93,7 @@ export class MapSettings {
   document.body.append(this.dialog);
   this.$=id=>this.dialog.querySelector('#map-settings-'+id);
   this.form=this.dialog.querySelector('form');
+  this.preview=new MapSettingsPreview(this.$('preview'),this.$('preview-status'));
   this.ranges=this.makeRanges('ranges',RULE_SLIDERS,()=>this.profile().world);
   this.targetRanges=this.makeRanges('target-ranges',RULE_SLIDERS,()=>this.profile().overrides[this.$('target').value]);
   this.ecosystemRanges=this.makeRanges('ecosystem',[
@@ -103,29 +110,32 @@ export class MapSettings {
    this.ecologyEnabled=this.$('enable').checked;
    this.$('controls').hidden=!this.ecologyEnabled;
    this.$('layout').disabled=!this.ecologyEnabled;
-   this.summary();
+   this.summary();this.requestPreview();
   };
   this.$('layout').oninput=()=>{
    const input=this.$('layout');
-   if(input.validity.valid){this.profile().layout=input.valueAsNumber;this.summary();}
+   if(input.validity.valid){this.profile().layout=input.valueAsNumber;this.summary();this.requestPreview();}
   };
   this.$('reroll').onclick=()=>{
    this.profile().layout=reroll(this.profile().layout);
    this.$('layout').value=this.profile().layout;
-   this.summary();
+   this.summary();this.requestPreview();
   };
-  this.$('target').onchange=()=>this.customize();
+  this.$('target').onchange=()=>{
+   this.targets[this.step]=this.$('target').value;
+   this.customize();this.requestPreview();
+  };
   this.$('species').onchange=()=>{
    const id=this.$('target').value;
    this.ecosystem.species??=Object.fromEntries(this.wild.map(record=>[record.id,1]));
    this.ecosystem.species[id]=this.$('species').checked?1:0;
-   this.summary();
+   this.summary();this.requestPreview();
   };
   this.$('override').onchange=()=>{
    const profile=this.profile(),id=this.$('target').value;
    if(this.$('override').checked)profile.overrides[id]={...profile.world};
    else delete profile.overrides[id];
-   this.customize();
+   this.customize();this.requestPreview();
   };
   this.dialog.querySelector('.map-settings-close').onclick=()=>this.finish(null);
   this.$('cancel').onclick=()=>this.finish(null);
@@ -163,13 +173,14 @@ export class MapSettings {
    input.oninput=()=>{
     const values=bind();if(values)values[key]=input.valueAsNumber;update();
     if(container==='ranges'&&!this.$('override').checked)this.customize();
+    this.requestPreview();
    };
    row.append(title,readout,input,detail);
    this.$(container).append(row);
    return {key,input,set:value=>{input.value=value;update();}};
   });
  }
- open(record,{newWorld=false}={}){
+ open(record,{newWorld=false,ecologySurface=record.surface}={}){
   if(this.resolve)return Promise.resolve(null);
   this.original=structuredClone(record.edits?.generation??{resources:RESOURCE_GENERATION_VERSION});
   this.root=structuredClone(this.original.rules??defaultResourceRules());
@@ -180,6 +191,8 @@ export class MapSettings {
   this.$('name').textContent=record.project?.name??record.surface?.name??'Untitled map';
   this.$('error').textContent='';
   this.invoker=document.activeElement;
+  this.targets=['copper',this.wild[0]?.id];
+  this.preview.open(record,ecologySurface);
   this.show(0);
   const result=new Promise(resolve=>{this.resolve=resolve;});
   this.dialog.showModal();
@@ -203,7 +216,7 @@ export class MapSettings {
   this.$('groups').open=false;
   this.$('custom').open=false;
   this.$('custom-label').textContent=ecology?'Customize a species':'Customize a resource';
-  this.$('target-label').textContent=ecology?'Species':'Resource';
+  this.$('target-label').textContent=ecology?'Preview species':'Preview resource';
   this.$('target').replaceChildren();
   const groups=new Map();
   for(const resource of ecology?this.wild:this.geology){
@@ -213,6 +226,7 @@ export class MapSettings {
    }
    groups.get(resource.group).append(new Option(resource.name,resource.id));
   }
+  if(this.targets[step])this.$('target').value=this.targets[step];
   this.$('layout').max=MAX_LAYOUT;
   this.$('layout').value=profile.layout;
   this.$('layout').disabled=ecology&&!this.ecologyEnabled;
@@ -230,9 +244,20 @@ export class MapSettings {
    else item.removeAttribute('aria-current');
    item.toggleAttribute('data-complete',index<step);
   }
-  this.customize();this.summary();
+  this.customize();this.summary();this.requestPreview();
   this.dialog.querySelector('.map-settings-body').scrollTop=0;
   if(focus)this.$('step-title').focus({preventScroll:true});
+ }
+ requestPreview(){
+  const id=this.$('target').value;
+  const ecology=this.step===1;
+  const resource=(ecology?this.wild:this.geology).find(record=>record.id===id);
+  if(!resource)return;
+  this.$('preview').parentElement.style.setProperty('--preview-color',resource.color);
+  const rules=structuredClone(this.root);
+  if(this.ecologyEnabled)rules.ecosystem=structuredClone(this.ecosystem);
+  else delete rules.ecosystem;
+  this.preview.request(resource,{resources:RESOURCE_GENERATION_VERSION,rules},ecology&&(!this.ecologyEnabled||!this.speciesEnabled(id)));
  }
  speciesEnabled(id){return !this.ecosystem.species||this.ecosystem.species[id]!==0;}
  customize(){
@@ -258,6 +283,7 @@ export class MapSettings {
  finish(value){
   const resolve=this.resolve;
   this.resolve=null;
+  this.preview.close();
   this.dialog.close();
   if(this.invoker?.isConnected)this.invoker.focus();
   this.invoker=null;

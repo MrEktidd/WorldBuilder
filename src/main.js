@@ -24,6 +24,8 @@ import {WorldInspector} from './world-inspector.js?v=0.1.85-r9';
 import {CellInspector} from './world/cell-inspector.js';
 import {ThematicMap} from './world/thematic-map.js';
 import {Studio} from './studio/studio.js?v=0.1.85-r9';
+import {installAtlasDocks} from './studio/atlas-docks.js';
+import {installWorkspaceAppearance,syncWorkspaceThemePicker} from './studio/workspace-appearance.js';
 import {NationResources} from './nation-resources.js?v=0.1.85';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.1.85';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
@@ -941,6 +943,7 @@ function setMapMode(mode,openFilters=false){
  }
  $('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES','RESOURCES','POLITICAL','CULTURES','RELIGIONS','POPULATION DENSITY','PROVINCES'][mode];
  $('atlas-thematic-mode').value=mode>=4?String(mode):'';
+ syncWorkspaceThemePicker();
  thematic.switch(mode,entityInspector.directory,planet.radius);
  renderer?.resourceView.setEnabled(mode===3);
  studio.layout.setMode(mode,openFilters);
@@ -1154,6 +1157,7 @@ let last=0,weatherTime=0,riverTime=0;
 function frame(ms){
  if(!atlasActive||!surface)return;
  frameRequest=requestAnimationFrame(frame);
+ if(!canvas.clientWidth||!canvas.clientHeight){last=ms;return;}
  const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);
  last=ms;
  if(focusTarget){
@@ -1301,13 +1305,15 @@ async function mountProject(record){
   $('projects-back').disabled=false;
  }
 }
+installWorkspaceAppearance({onThemeOpen:()=>studio.layout.popover()});
+installAtlasDocks();
 const mapSettings=new MapSettings();
 const workspace=new ProjectWorkspace(mountProject,record=>mapSettings.open(record,{newWorld:true}));
 $('map-settings-open').onclick=async()=>{
  const record=projects.active;
  if(!record||openingAtlas)return;
  try{
-  const settings=await mapSettings.open(record);
+  const settings=await mapSettings.open(record,{ecologySurface:surface});
   if(settings&&projects.active===record){
    renderer.resourceView.regenerate(settings.generation,null,false);
    toast('Map settings applied. Painted layers were kept.');

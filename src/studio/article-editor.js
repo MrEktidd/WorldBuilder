@@ -14,24 +14,65 @@ const rangeEditor=range=>{
  const element=start?.nodeType===Node.ELEMENT_NODE?start:start?.parentElement;
  return element?.closest('.studio-editable');
 };
+function selectionPoint(root,child,offset){
+ const path=[];
+ for(let node=child;node!==root;node=node.parentNode){
+  if(!node?.parentNode)return null;
+  path.unshift([...node.parentNode.childNodes].indexOf(node));
+ }
+ return {path,offset};
+}
+
+function selectionNode(root,{path,offset}){
+ let node=root;
+ for(const index of path){node=node.childNodes[index];if(!node)return null;}
+ return [node,Math.min(offset,node.nodeType===Node.TEXT_NODE?node.length:node.childNodes.length)];
+}
+
 const validModes=['docked','floating','focus'];
+
+// Both panes use the same editor structure. Prefix cloned IDs so old entry
+// points retain their existing IDs and neither pane queries the other's controls.
+export function secondaryArticleRoot(primary,host) {
+ const root=primary.cloneNode(true);
+ const scoped=[root,...root.querySelectorAll('[id]')];
+ const ids=new Set(scoped.map(element=>element.id));
+ for(const element of scoped)element.id='secondary-'+element.id;
+ for(const element of root.querySelectorAll('[for],[aria-controls],[aria-labelledby],[aria-describedby]')){
+  for(const attr of ['for','aria-controls','aria-labelledby','aria-describedby']){
+   const value=element.getAttribute(attr);
+   if(value)element.setAttribute(attr,value.split(/\s+/).map(id=>ids.has(id)?'secondary-'+id:id).join(' '));
+  }
+ }
+ root.querySelectorAll('.studio-window-resize,.studio-dock-resize').forEach(element=>element.remove());
+ root.dataset.secondary='true';
+ root.setAttribute('aria-label','Second article editor');
+ host.append(root);
+ return root;
+}
 export class ArticleEditor {
- constructor(studio) {
+ constructor(studio, root=$('studio-article')) {
   this.studio=studio;
-  this.root=$('studio-article');
-  this.scroll=$('studio-article-scroll');
-  this.blocks=$('studio-blocks');
-  this.title=$('studio-article-title');
+  this.root=root;
+  this.secondary=root.dataset.secondary==='true';
+  this.controls=new Map([...root.querySelectorAll('[id]')].map(control=>[
+   this.secondary?control.id.slice('secondary-'.length):control.id,control
+  ]));
+  this.history=new Map();
+  this.cursors=new Map();
+  this.scroll=this.control('studio-article-scroll');
+  this.blocks=this.control('studio-blocks');
+  this.title=this.control('studio-article-title');
   this.scrolls=new Map();
   this.tabs=[];
   this.imageUrls=[];
-  for(const name of ['undo','redo'])$('studio-'+name).onclick=()=>studio.replay(name==='redo');
-  $('studio-close').onclick=()=>this.close();
-  $('studio-minimize').onclick=()=>this.minimize();
-  $('studio-resume').onclick=()=>{if(this.active)this.open(this.active);};
-  $('studio-add-child').onclick=()=>studio.articleForm(null,{parent:this.active});
-  $('studio-move-article').onclick=()=>studio.library.chooseParent(this.active);
-  $('studio-mention').onclick=()=>this.insertMention(this.editingRange());
+  for(const name of ['undo','redo'])this.control('studio-'+name).onclick=()=>this.replay(name==='redo');
+  this.control('studio-close').onclick=()=>this.close();
+  this.control('studio-minimize').onclick=()=>this.minimize();
+  if(!this.secondary)$('studio-resume').onclick=()=>{if(this.active)this.open(this.active);};
+  this.control('studio-add-child').onclick=()=>studio.articleForm(null,{parent:this.active,editor:this});
+  this.control('studio-move-article').onclick=()=>studio.library.chooseParent(this.active);
+  this.control('studio-mention').onclick=()=>this.insertMention(this.editingRange());
   this.blocks.addEventListener('click',event=>{
    const chip=event.target.closest('[data-wb-kind]');
    if(!chip)return;
@@ -43,20 +84,27 @@ export class ArticleEditor {
   document.addEventListener('selectionchange',()=>{
    const range=getSelection()?.rangeCount?getSelection().getRangeAt(0):null;
    const editable=rangeEditor(range);
-   if(editable&&this.blocks.contains(editable)&&editable.contains(range.endContainer))this.formatRange=range.cloneRange();
+   if(editable&&this.blocks.contains(editable)&&editable.contains(range.endContainer)){
+    this.formatRange=range.cloneRange();
+    const block=editable.closest('[data-block]');
+    const column=[...block.querySelectorAll('.studio-editable')].indexOf(editable);
+    this.cursors.set(this.active,{block:block.dataset.block,column,
+     start:selectionPoint(editable,range.startContainer,range.startOffset),
+     end:selectionPoint(editable,range.endContainer,range.endOffset)});
+   }
   });
-  $('studio-article-settings').onclick=()=>studio.articleForm(this.active);
-  $('studio-insert').onclick=event=>{
+  this.control('studio-article-settings').onclick=()=>studio.articleForm(this.active,{editor:this});
+  this.control('studio-insert').onclick=event=>{
    const rect=event.currentTarget.getBoundingClientRect();
    this.menu(rect.x+rect.width/2,rect.bottom,null,event.currentTarget);
   };
-  $('studio-pin').onclick=()=>this.pin(!this.pinned);
-  $('studio-presentation').onchange=event=>this.mode(event.target.value);
+  this.control('studio-pin').onclick=()=>this.pin(!this.pinned);
+  this.control('studio-presentation').onchange=event=>this.mode(event.target.value);
   this.title.oninput=()=>{
    if(this.title.value.trim())this.update({title:this.title.value.trim()},'title',true);
   };
-  this.title.onblur=()=>{if(this.current)this.title.value=this.current.title;};
-  for(const control of $('studio-format').querySelectorAll('[data-format]')){
+  this.title.onblur=()=>{this.breakUndoGroup();if(this.current)this.title.value=this.current.title;};
+  for(const control of this.control('studio-format').querySelectorAll('[data-format]')){
    control.onpointerdown=event=>event.preventDefault();
    control.onclick=()=>{
     if(!this.restoreRange(this.editingRange()))return;
@@ -97,12 +145,45 @@ export class ArticleEditor {
    const rect=range?.height?range:block.getBoundingClientRect();
    this.menu(rect.left+30,rect.bottom,block.dataset.block,event.target);
   };
-  this.setupWindow();
+  if(!this.secondary)this.setupWindow();
+  else for(const control of ['studio-pin','studio-minimize','studio-presentation']){
+   const element=this.control(control);
+   (control==='studio-presentation'?element.closest('label'):element).remove();
+  }
+  this.root.addEventListener('keydown',event=>{
+   if(!(event.ctrlKey||event.metaKey)||event.isComposing)return;
+   const key=event.key.toLowerCase();
+   if(key!=='z'&&key!=='y')return;
+   event.preventDefault();
+   this.replay(key==='y'||event.shiftKey);
+  });
+ }
+
+ control(id){return this.controls.get(id);}
+
+ addSideAction(){
+  const controls=this.root.querySelector('.studio-window-controls');
+  const action=button('Open beside…',()=>this.studio.pickOtherArticle(this),'studio-open-beside');
+  action.title='Open another article in the other pane';
+  controls.prepend(action);
  }
 
  editingRange() {
   const editor=rangeEditor(this.formatRange);
   if(editor&&this.blocks.contains(editor))return this.formatRange;
+  const cursor=this.cursors.get(this.active);
+  if(cursor?.start&&cursor?.end){
+   const block=[...this.blocks.children].find(element=>element.dataset.block===cursor.block);
+   const editable=block?.querySelectorAll('.studio-editable')[cursor.column];
+   const start=editable&&selectionNode(editable,cursor.start);
+   const end=editable&&selectionNode(editable,cursor.end);
+   if(start&&end){
+    const range=document.createRange();
+    range.setStart(...start);
+    range.setEnd(...end);
+    return range;
+   }
+  }
   const first=this.blocks.querySelector('.studio-editable');
   if(!first)return null;
   const range=document.createRange();
@@ -153,7 +234,13 @@ export class ArticleEditor {
  get current(){return this.studio.article(this.active);}
 
  mount(layout) {
-  this.scrolls.clear();
+  this.scrolls=new Map(Array.isArray(layout.scrolls)?layout.scrolls.filter(
+   entry=>Array.isArray(entry)&&typeof entry[0]==='string'&&Number.isFinite(entry[1])
+  ):[]);
+  this.history.clear();
+  this.cursors.clear();
+  this.formatRange=null;
+  this.rendered=null;
   this.tabs=Array.isArray(layout.tabs)?[...new Set(layout.tabs)].filter(id=>this.studio.article(id)):[];
   this.active=this.tabs.includes(layout.active)?layout.active:this.tabs.at(-1);
   this.dockWidth=Number.isFinite(layout.dockWidth)?layout.dockWidth:null;
@@ -161,51 +248,100 @@ export class ArticleEditor {
   this.root.style.removeProperty('width');
   this.root.style.removeProperty('height');
   this.windowSize=Array.isArray(layout.size)&&layout.size.length===2&&layout.size.every(Number.isFinite)?layout.size:null;
-  this.pin(Boolean(layout.pinned),false);
+  if(!this.secondary)this.pin(Boolean(layout.pinned),false);
   this.mode(validModes.includes(layout.presentation)?layout.presentation:'docked',false);
-  if(this.active&&!layout.minimized)this.open(this.active,false,false);
+  if(this.active&&!layout.minimized){this.open(this.active,false,false);this.scroll.scrollTop=this.scrolls.get(this.active)??0;}
   else this.minimize(false);
+ }
+
+ state(){
+  const scrolls=new Map(this.scrolls);
+  if(this.active&&!this.root.hidden)scrolls.set(this.active,this.scroll.scrollTop);
+  return {tabs:this.tabs,active:this.active,minimized:this.root.hidden,scrolls:
+   this.tabs.filter(id=>scrolls.has(id)).map(id=>[id,scrolls.get(id)])};
+ }
+
+ reset(){
+  this.minimize(false);
+  this.active=null;
+  this.rendered=null;
+  this.renderedArticle=null;
+  this.tabs=[];
+  this.scrolls.clear();
+  this.history.clear();
+  this.cursors.clear();
+  this.formatRange=null;
+  this.releaseImages();
+  this.blocks.replaceChildren();
  }
 
  open(id, focus=false, persist=true) {
   if(!this.studio.article(id))return;
+  const other=this.studio.otherEditor(this);
+  if(other?.active===id&&!other.root.hidden){
+   if(this.active===id&&this.root.hidden){this.active=null;this.tabs=this.tabs.filter(tab=>tab!==id);}
+   $('atlas-app').dispatchEvent(new Event('workspace:show-split'));
+   other.focusArticle();
+   return;
+  }
+  if(other?.active===id&&other.root.hidden){
+   other.active=null;
+   other.tabs=other.tabs.filter(tab=>tab!==id);
+   other.minimize(false);
+  }
+  const wasHidden=this.root.hidden;
   const same=this.active===id;
   if(!same&&this.active)this.scrolls.set(this.active,this.scroll.scrollTop);
   this.active=id;
   if(!this.tabs.includes(id))this.tabs=[...this.tabs,id];
   this.root.hidden=false;
-  $('studio-resume').hidden=true;
+  if(!this.secondary)$('studio-resume').hidden=true;
   if(!same||this.rendered!==id)this.render();
   this.renderTabs();
   this.studio.library.reveal(id);
   this.studio.renderLibrary();
   this.placeWindow();
-  if(!same)this.scroll.scrollTop=this.scrolls.get(id)??0;
+  if(!same||wasHidden)this.scroll.scrollTop=this.scrolls.get(id)??0;
+  this.refreshHistory();
+  this.studio.articlePanesChanged();
   if(persist)this.studio.remember();
-  if(focus)this.title.focus({preventScroll:true});
+  if(focus)this.focusArticle();
  }
+
+ focusArticle(){this.title.focus({preventScroll:true});}
 
  close(id=this.active) {
   this.tabs=this.tabs.filter(tab=>tab!==id);
   if(id===this.active){
    this.active=null;
-   if(this.tabs.length)this.open(this.tabs.at(-1));
+   const next=this.tabs.findLast(tab=>{
+    const other=this.studio.otherEditor(this);
+    return !other||other.active!==tab||other.root.hidden;
+   });
+   if(next&&!this.root.hidden)this.open(next);
+   else if(next)this.active=next;
    else{this.releaseImages();this.minimize();}
   }else{this.renderTabs();this.studio.remember();}
   this.studio.renderLibrary();
  }
 
  minimize(persist=true) {
+  if(this.active&&!this.root.hidden)this.scrolls.set(this.active,this.scroll.scrollTop);
   this.root.hidden=true;
-  $('studio-resume').hidden=!this.current;
-  if(this.current)$('studio-resume').textContent='▤  '+this.current.title;
+  if(!this.secondary){
+   $('studio-resume').hidden=!this.current;
+   if(this.current)$('studio-resume').textContent='▤  '+this.current.title;
+  }
+  this.studio.articlePanesChanged();
   if(persist)this.studio.remember();
  }
 
  mode(mode,persist=true) {
-  this.root.dataset.mode=mode;
-  $('studio-pin').hidden=mode!=='floating';
-  $('studio-presentation').value=mode;
+  this.root.dataset.mode=this.secondary?'docked':mode;
+  if(!this.secondary){
+   this.control('studio-pin').hidden=mode!=='floating';
+   this.control('studio-presentation').value=mode;
+  }
   this.placeWindow();
   if(persist)this.studio.remember();
  }
@@ -213,7 +349,7 @@ export class ArticleEditor {
  pin(pinned,persist=true) {
   this.pinned=pinned;
   this.root.dataset.pinned=String(pinned);
-  const control=$('studio-pin');
+  const control=this.control('studio-pin');
   control.setAttribute('aria-pressed',String(pinned));
   control.title=pinned?'Unpin window position':'Pin window position';
   control.setAttribute('aria-label',control.title);
@@ -240,7 +376,7 @@ export class ArticleEditor {
  }
 
  setupWindow() {
-  const header=$('studio-article-header');
+  const header=this.control('studio-article-header');
   header.onpointerdown=event=>{
    if(this.pinned||this.root.dataset.mode!=='floating'||innerWidth<=760||event.button!==0||event.target.closest('button,select'))return;
    const bounds=this.root.getBoundingClientRect();
@@ -312,7 +448,7 @@ export class ArticleEditor {
 
  renderTabs() {
   this.tabs=this.tabs.filter(id=>this.studio.article(id));
-  $('studio-tabs').replaceChildren(...this.tabs.map(id=>{
+  this.control('studio-tabs').replaceChildren(...this.tabs.map(id=>{
    const group=node('div','studio-tab');
    const open=button(entryName(this.studio.article(id)),()=>this.open(id));
    open.setAttribute('aria-pressed',String(id===this.active));
@@ -324,8 +460,56 @@ export class ArticleEditor {
   }));
  }
 
+ breakUndoGroup(){
+  const last=this.history.get(this.active)?.undo.at(-1);
+  if(last)last.now=-Infinity;
+ }
+
+ refreshHistory(){
+  const entry=this.history.get(this.active);
+  this.control('studio-undo').disabled=!entry?.undo.length;
+  this.control('studio-redo').disabled=!entry?.redo.length;
+ }
+
  update(patch, group, editing=false) {
-  return this.studio.patchArticle(this.active,patch,group,editing);
+  const article=this.current;
+  if(!article)return false;
+  const before=Object.fromEntries(Object.keys(patch).map(key=>[key,article[key]]));
+  if(!this.studio.patchArticle(this.active,patch,group,editing,true))return false;
+  const entry=this.history.get(article.id)??{undo:[],redo:[]};
+  const now=performance.now(),previous=entry.undo.at(-1);
+  if(group&&previous?.group===group&&now-previous.now<=800&&entry.redo.length===0){
+   previous.after=patch;
+   previous.now=now;
+  }else{
+   entry.undo.push({before,after:patch,group,now});
+   if(entry.undo.length>55)entry.undo.shift();
+  }
+  entry.redo=[];
+  this.history.set(article.id,entry);
+  this.refreshHistory();
+  return true;
+ }
+
+ replay(redo=false){
+  const entry=this.history.get(this.active);
+  if(!entry)return;
+  const from=redo?entry.redo:entry.undo,to=redo?entry.undo:entry.redo;
+  const change=from.at(-1);
+  if(!change)return;
+  // An unrelated operation (e.g. global Studio undo) replaced this article.
+  // Never replace that record with the stale copy held by the pane.
+  const expected=redo?change.before:change.after;
+  if(Object.entries(expected).some(([key,value])=>this.current?.[key]!==value)){
+   this.history.delete(this.active);
+   this.refreshHistory();
+   return;
+  }
+  if(!this.studio.patchArticle(this.active,redo?change.after:change.before,undefined,false,true))return;
+  from.pop();
+  change.now=-Infinity;
+  to.push(change);
+  this.refreshHistory();
  }
 
  render(focusBlock) {
@@ -334,10 +518,11 @@ export class ArticleEditor {
   this.releaseImages();
   this.formatRange=null;
   this.rendered=article.id;
+  this.renderedArticle=article;
   this.title.value=article.title;
   this.renderTabs();
   this.metadata();
-  const cover=$('studio-article-cover');
+  const cover=this.control('studio-article-cover');
   cover.replaceChildren(...(article.cover?[this.image(article.cover)]:[]));
   cover.hidden=!article.cover;
   const keep=this.scroll.scrollTop;
@@ -352,7 +537,7 @@ export class ArticleEditor {
  }
 
  metadata() {
-  const article=this.current, meta=$('studio-article-meta');
+  const article=this.current, meta=this.control('studio-article-meta');
   const path=this.studio.library.path(article.id).slice(0,-1);
   meta.replaceChildren(node('span','studio-kicker',article.icon??'▤'));
   if(path.length>4){
@@ -366,7 +551,7 @@ export class ArticleEditor {
    this.studio.library.filter.oninput();
   },'studio-tag'));
   const children=this.studio.library.children.get(article.id)??[];
-  const pages=$('studio-subarticles');
+  const pages=this.control('studio-subarticles');
   pages.replaceChildren();
   if(children.length){
    pages.append(node('h3','','Subarticles'));
@@ -388,7 +573,7 @@ export class ArticleEditor {
 
  renderBacklinks() {
   if(!this.current)return;
-  const footer=$('studio-backlinks');
+  const footer=this.control('studio-backlinks');
   const links=backlinks(this.studio.data.articles,this.active);
   footer.replaceChildren(node('h3','','Backlinks'));
   if(!links.length)footer.append(node('p','studio-empty','No incoming article links.'));
@@ -425,6 +610,7 @@ export class ArticleEditor {
     editable.append(richFragment(html));
     this.refreshMentions(editable);
     editable.onpaste=pasteRich;
+    editable.onblur=()=>this.breakUndoGroup();
     editable.ondrop=event=>event.preventDefault();
     editable.oninput=event=>{
      if(event.isComposing||this.active!==articleId)return;
