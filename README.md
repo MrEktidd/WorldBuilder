@@ -7,6 +7,11 @@ Serve the repository root with any static HTTP server, e.g. `python -m http.serv
 
 The project launcher opens first. **Create from Azgaar** accepts one Full JSON or Cells GeoJSON file. Select up to four companion GeoJSON files in the same file picker, one each for Rivers, Routes, Markers and Zones. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
 
+New Azgaar maps open **Map Settings** before the atlas. Set **Geology** and **Ecology** independently, then choose **Open Map**. The ecology step controls generated habitat potential for trees, plants, wildlife, freshwater fish and marine species. Open **Settings → Map Settings** on an existing map to opt into ecology or revise the seeds and rules. **Filters → Resources** shows the generated species layers and keeps imported deposits and painted strokes distinct.
+
+Existing worlds are not rerolled on upgrade. Each world keeps its selected rules, including in `.world` exports. These are map-authoring layers. There is no population or settlement simulation.
+
+
 In an open world, choose **Import** beside Save to update its sources. Full JSON and Cells GeoJSON open an updated copy with your saved edits and any retained river source and map layers. The original project keeps its geography and checkpoints. Rivers GeoJSON updates the open world's guides.
 
 ## Routes, markers and zones

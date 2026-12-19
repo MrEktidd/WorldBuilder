@@ -1,0 +1,173 @@
+/* Shared atlas control feedback, adapted from World Sim. Styling only:
+   native controls and existing Studio state handlers still own all input. */
+/* WorldBuilder keeps its mint accent and authoring layout. Use the shared
+   neutral atlas surfaces for chrome, without changing the globe's palette. */
+:root {
+ --bg:#161617;
+ --panel:#222223;
+ --panel-2:#29292b;
+ --line:#3b3b3d;
+ --text:#ededee;
+ --muted:#a7a7ad;
+ --radius:4px;
+ --studio-motion-accent:var(--highlight,var(--accent));
+ --studio-motion-focus:var(--focus,var(--studio-motion-accent));
+ --studio-motion-ink:var(--ink,#10141c);
+ --studio-glass:color-mix(in srgb,var(--panel) 83%,transparent);
+ --studio-glass-strong:color-mix(in srgb,var(--panel) 91%,transparent);
+ --studio-glass-blur:blur(12px);
+}
+/* Same horizon artwork and asymmetric charcoal fade as World Sim's launcher. */
+@media (min-width:801px) {
+ #project-launcher .project-intro > p { max-width:65ch; }
+ #project-launcher {
+  --launcher-art-width:min(80vw,1400px);
+  background:
+   linear-gradient(to right,var(--bg),color-mix(in srgb,var(--bg) 86%,transparent) 30%,transparent 72%) right top / var(--launcher-art-width) 100% no-repeat,
+   linear-gradient(to bottom,transparent 190px,var(--bg) 680px),
+   url("../../assets/world-creation.webp") right 64px / var(--launcher-art-width) auto no-repeat,
+   var(--bg);
+ }
+}
+#project-launcher .project-header,
+#project-launcher .project-card {
+ background:var(--studio-glass-strong);
+}
+#project-launcher .project-card {border-radius:var(--radius);}
+#project-launcher .project-card-actions button,
+#project-launcher .project-start button {border-radius:var(--radius);}
+#atlas-app :is(.top,.rail,.studio-sidebar) {
+ background:var(--panel);
+ border-color:var(--line);
+}
+#studio-mapbar,#atlas-app :is(.studio-popover,.planet-panel,.terrain-panel,.river-panel,.inspector,#world-inspector) {
+ color:var(--text);
+ background:var(--studio-glass);
+ backdrop-filter:var(--studio-glass-blur);
+ border-color:color-mix(in srgb,var(--muted) 34%,var(--panel));
+ border-radius:var(--radius);
+ box-shadow:0 12px 30px #0008;
+}
+/* The atlas title is already in the top breadcrumb. Keep it from showing
+   through a floating menu when both would occupy the same pixels. */
+#viewport:has(.studio-popover:not([hidden])) .view-header {visibility:hidden;}
+@media (forced-colors:active) {
+ #project-launcher,.map-settings {background:Canvas;}
+ #atlas-app :is(.studio-popover,.planet-panel,.terrain-panel,.river-panel,.inspector,#world-inspector),#studio-mapbar {
+  background:Canvas;backdrop-filter:none;border-color:CanvasText;
+ }
+}
+#studio-mapbar button:is([aria-pressed=true],[aria-expanded=true]),
+#atlas-app .studio-tool-list button[aria-pressed=true] {
+ color:var(--studio-motion-accent);
+ background:color-mix(in srgb,var(--studio-motion-accent) 16%,var(--panel));
+ border-color:color-mix(in srgb,var(--studio-motion-accent) 42%,var(--panel));
+}
+#atlas-app :is(.planet-panel,.studio-popover) :is(input,select,button):focus-visible {
+ outline:2px solid var(--studio-motion-focus);
+ outline-offset:2px;
+}
+
+/* Shared button feedback. The decoration never takes clicks or reflows a control.
+   The fill stays while hovered; only the hovered button gets one short light pass. */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button:not(#scale-ruler)) {
+  position:relative;
+  isolation:isolate;
+  --button-fill-time:460ms;
+  --button-light-time:360ms;
+  --button-hover-color:color-mix(in srgb,var(--studio-motion-accent) 88%,white);
+  --button-fill-tint:color-mix(in srgb,var(--button-hover-color) 26%,transparent);
+  --button-light-tint:color-mix(in srgb,var(--studio-motion-focus) 36%,transparent);
+  --button-progress-edge:color-mix(in srgb,var(--button-hover-color) 72%,transparent);
+ }
+ /* Light primary controls need a darker accent edge, not a white-on-white strip. */
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button.primary) {
+  --button-progress-edge:color-mix(in srgb,var(--studio-motion-accent) 62%,var(--studio-motion-ink));
+ }
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button:not(#scale-ruler))::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  background-color:var(--button-fill-tint);
+  background-image:linear-gradient(110deg,transparent 39%,var(--button-light-tint) 50%,transparent 61%),
+   linear-gradient(var(--button-progress-edge),var(--button-progress-edge));
+  background-size:300% 100%,100% 2px;
+  background-repeat:no-repeat;
+  background-position:100% 0,0 100%;
+  transform-origin:left;
+  scale:0 1;
+  transition:scale 150ms ease-out;
+ }
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button:not(#scale-ruler):dir(rtl))::before {transform-origin:right}
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button:not(#scale-ruler):hover:not(:disabled,[aria-disabled=true]))::before {
+  scale:1 1;
+  transition-duration:var(--button-fill-time);
+  transition-timing-function:cubic-bezier(.18,.72,.3,1);
+  animation:button-hover-light var(--button-light-time) var(--button-fill-time) ease-out 1;
+ }
+ :where(:is(#atlas-app,#project-launcher,#map-settings) button:not(#scale-ruler):is(:disabled,[aria-disabled=true]))::before {content:none}
+}
+@keyframes button-hover-light {
+ from {background-position:100% 0,0 100%}
+ to {background-position:0% 0,0 100%}
+}
+
+/* Motion for owned menus only; native selects keep their system popup. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+ #atlas-app .studio-popover:not([hidden]) {
+  animation:dropdown-reveal 120ms ease-out;
+ }
+}
+@keyframes dropdown-reveal {
+ from {opacity:.80;translate:0 -3px}
+ to {opacity:1;translate:0 0}
+}
+
+/* The native checkbox owns focus and state. Only the visual switch travels. */
+.toggle .switch {
+ --switch-travel:14px;
+ position:relative;
+ flex:none;
+ width:32px;
+ height:18px;
+ border-radius:18px;
+ background:var(--panel-2);
+ box-shadow:inset 0 0 0 1px var(--line);
+ pointer-events:none;
+}
+.toggle .switch:dir(rtl) {--switch-travel:-14px}
+.toggle .switch::after {
+ content:"";
+ position:absolute;
+ inset-block-start:3px;
+ inset-inline-start:3px;
+ width:12px;
+ height:12px;
+ border-radius:50%;
+ background:var(--muted);
+}
+.toggle input:checked+.switch {
+ background:var(--studio-motion-focus);
+ box-shadow:inset 0 0 0 1px var(--studio-motion-focus);
+}
+.toggle input:checked+.switch::after {
+ transform:translateX(var(--switch-travel));
+ background:var(--studio-motion-ink);
+}
+.toggle input:focus-visible+.switch {outline:2px solid var(--accent);outline-offset:2px}
+.toggle input:disabled+.switch {opacity:.5}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+ .toggle .switch {transition:background-color 130ms ease-out,box-shadow 130ms ease-out}
+ .toggle .switch::after {transition:transform 130ms cubic-bezier(.2,.75,.25,1),background-color 130ms ease-out}
+}
+@media (forced-colors:active) {
+ .toggle .switch {forced-color-adjust:none;background:ButtonFace;outline:1px solid ButtonText}
+ .toggle .switch::after {background:ButtonText}
+ .toggle input:checked+.switch {background:Highlight}
+ .toggle input:checked+.switch::after {background:HighlightText}
+ .toggle input:focus-visible+.switch {outline:2px solid Highlight}
+}

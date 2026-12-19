@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 
@@ -23,7 +24,7 @@ export async function checkMapLayers(browser,baseUrl){
    note:'A <b>safe</b> site.<iframe src="https://invalid.example"></iframe>'});
   const zone=upload('Districts','Polygon',[[[-13,6],[2,6],[2,24],[-13,24],[-13,6]]],
    {id:0,name:'Marches',type:'Frontier',cells:[24],color:'url(#hatch2)'});
-  await $('create-world-files').setInputFiles([route,marker('Watchtower'),zone,cells,rivers]);
+  await importFreshWorld(page, [route,marker('Watchtower'),zone,cells,rivers]);
   await ready();
   assert.equal(await $('river-count').textContent(),'1');
   const map=await $('globe').boundingBox();

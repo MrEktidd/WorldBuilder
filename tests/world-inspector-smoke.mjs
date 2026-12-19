@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 
@@ -47,7 +48,7 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
  try{
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await $('create-world-files').setInputFiles({name:'westmark.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'westmark.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(inspectorFixture))});
   await page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready' &&
    !document.getElementById('projects-back').disabled,null,{timeout:60000});

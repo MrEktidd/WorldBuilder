@@ -1,10 +1,13 @@
-import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
-import {project,sample} from './geo.js';
+import {CLASSIC_RESOURCES,RESOURCES,visibleResources,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
+import {project,sample,wrap} from './geo.js';
+import {occurrenceSampler} from './resources/ecology.js';
+import {waterways} from './resources/waterways.js';
 import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
 import {rulesFor,changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
 import {ResourceRulesDialog} from './resource-rules-dialog.js?v=0.1.77-r3';
 const $=id=>document.getElementById(id);
 const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
+const freshwater=RESOURCES.filter(resource=>resource.components?.habitat?.medium==='fresh');
 const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
  constructor(gl,program,change,saveEdits,activateBrush){
@@ -16,7 +19,7 @@ export class ResourceView {
   this.painter=new ResourcePainter(gl,()=>{this.paintControls();change();},paint=>saveEdits({paint}));
   this.activateBrush=activateBrush;
   this.saveEdits=saveEdits;
-  this.rules=new ResourceRulesDialog(RESOURCES,(generation,target,clearPaint)=>this.regenerate(generation,target,clearPaint));
+  this.rules=new ResourceRulesDialog(CLASSIC_RESOURCES,(generation,target,clearPaint)=>this.regenerate(generation,target,clearPaint));
   $('resource-rules-open').onclick=()=>{
    if(this.surface)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
@@ -62,16 +65,24 @@ export class ResourceView {
    return row;
   }));
  }
+ selectableResources(){
+  const generated=visibleResources(this.generation);
+  const painted=new Set(this.painter.strokes.map(stroke=>stroke.resource));
+  if(!painted.size)return generated;
+  const ids=new Set(generated.map(resource=>resource.id));
+  return [...generated,...RESOURCES.filter(resource=>painted.has(resource.id)&&!ids.has(resource.id))];
+ }
  naturalFilters(){
   const container=$('resource-filters');
-  const groups=[...new Set(RESOURCES.map(resource=>resource.group))];
+  const resources=this.selectableResources();
+  const groups=[...new Set(resources.map(resource=>resource.group))];
   container.replaceChildren(...groups.map(group=>{
    const section=document.createElement('fieldset');
    const title=document.createElement('legend');
    title.textContent=group;
    const filters=document.createElement('div');
    filters.className='resource-filters';
-   this.filters(filters,RESOURCES.filter(resource=>resource.group===group),this.selected,()=>{
+   this.filters(filters,resources.filter(resource=>resource.group===group),this.selected,()=>{
     for (const id of this.failed) if (!this.selected.has(id)) this.failed.delete(id);
     this.refresh();
    },true);
@@ -103,7 +114,7 @@ export class ResourceView {
   this.worker?.terminate();
   this.worker=null;
   this.pending.clear();this.failed.clear();this.fields.clear();
-  this.surface=null;this.coast=null;
+  this.surface=null;this.coast=null;this.generation=null;this.ecologySurface=null;this.ecologySource=null;this.riverMarks=null;
   this.goods=[];this.imported.clear();this.byId?.clear();
   this.painter.setWorld([]);
   this.selected=new Set(['copper']);
@@ -120,7 +131,7 @@ export class ResourceView {
   this.worker?.terminate();
   this.worker=null;
   this.pending.clear();this.failed.clear();this.coast=coast;
-  this.surface=surface;this.fields.clear();this.imported.clear();
+  this.surface=surface;this.ecologySource=null;this.ecologySurface=null;this.riverMarks=null;this.fields.clear();this.imported.clear();
   const deposits=surface.goods?.deposits??[],ids=new Set(deposits.map(d=>String(d.goodId)));
   this.goods=(surface.goods?.goods??[]).filter(g=>ids.has(String(g.i))).map(g=>({id:String(g.i),name:String(g.name??'Unknown good'),color:/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#ddd'}));
   this.byId=new Map(this.goods.map(g=>[g.id,g]));
@@ -130,6 +141,17 @@ export class ResourceView {
   this.generation=edits.generation;
   this.fishRichness=rulesFor(this.generation,'fish').richness/100;
   this.painter.setWorld(edits.paint);
+  this.naturalFilters();
+  this.refresh();
+ }
+ setEcologyGeography(surface,radiusKm){
+  if(!surface||this.ecologySource===surface&&this.ecologySurface?.planet?.radiusKm===radiusKm)return;
+  this.ecologySource=surface;
+  this.ecologySurface={...surface,planet:{...surface.planet,radiusKm}};
+  this.riverMarks=null;
+  if(!this.generation?.rules?.ecosystem)return;
+  this.worker?.terminate();this.worker=null;this.pending.clear();this.failed.clear();
+  for(const resource of RESOURCES)if(resource.kind==='wild')this.fields.delete(resource.id);
   this.refresh();
  }
  setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled){this.failed.clear();this.refresh();}else{this.rules.close();this.stopPainting();}}
@@ -138,6 +160,7 @@ export class ResourceView {
    this.imported.add(id);
    this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
   }else{
+   if(!this.selectableResources().some(resource=>resource.id===id))return;
    this.selected.add(id);
    if(source==='generated')this.generated.checked=true;
    this.naturalFilters();
@@ -157,7 +180,13 @@ export class ResourceView {
   const changed=!sameResourceRules(this.generation,generation);
   const edits={};
   if(changed){
+   const wasPainting=this.painter.resource;
    this.generation=generation;
+   this.riverMarks=null;
+   const visible=new Set(this.selectableResources().map(r=>r.id));
+   for(const id of this.selected)if(!visible.has(id))this.selected.delete(id);
+   if(wasPainting&&!visible.has(wasPainting.id))this.stopPainting();
+   this.naturalFilters();
    this.fishRichness=rulesFor(generation,'fish').richness/100;
    edits.generation=generation;
   }
@@ -166,7 +195,8 @@ export class ResourceView {
    edits.paint=[];
   }
   if(changed||clearPaint)this.saveEdits(edits);
-  const preview=target??affected[0]?.id??'copper';
+  const visible=visibleResources(this.generation);
+  const preview=target??affected.find(r=>visible.some(item=>item.id===r.id))?.id??'copper';
   if((!this.selected.size||affected.some(({id})=>id===target))&&!this.selected.has(preview)){
    this.selected.add(preview);
    this.naturalFilters();
@@ -195,15 +225,16 @@ export class ResourceView {
     this.worker=null;
     this.refresh();
    };
-   const {width,height,data,name,source,planet}=this.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet},coast:this.coast});
+   const {width,height,data,name,source,planet,temperature}=this.surface;
+   worker.postMessage({surface:{width,height,data,name,source,planet,temperature},
+    ecologyPlanet:this.ecologySurface?.planet,coast:this.coast});
   }
   this.pending.add(id);
   this.worker.postMessage({id,generation:this.generation});
  }
  refresh(){
   if(this.enabled&&this.surface){
-   const chosen=this.generated.checked?RESOURCES.filter(resource=>this.selected.has(resource.id)):[];
+   const chosen=this.generated.checked?visibleResources(this.generation).filter(resource=>this.selected.has(resource.id)):[];
    const land=[],water=[];
    for(const resource of chosen){
     if(this.fields.has(resource.id)){
@@ -246,8 +277,13 @@ export class ResourceView {
    .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
   if(!this.generated.checked)return details;
   const type=sample(this.surface,p.lon,p.lat).type;
-  return details.concat(RESOURCES.filter(r=>this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
-   const fish=resource.province==='water';
+  return details.concat(visibleResources(this.generation).filter(r=>this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
+   if(resource.kind==='wild'){
+    const at=occurrenceSampler(this.ecologySurface??this.surface,resource,this.generation);
+    const habitat=at?.(p.lon,p.lat);
+    return resource.name+' potential: '+(habitat?.current?Math.round(habitat.current*100)/100:0)+' '+resource.unit+' (generated)';
+   }
+   const fish=resource.id==='fish';
    const matchesTerrain=fish?type!==1:type===1;
    const field=matchesTerrain?fieldAt(this.fields.get(resource.id),p.lon,p.lat):0;
    const minimum=fish&&matchesTerrain?Math.min(1,(type===2?.20:.075)*this.fishRichness):0;
@@ -265,6 +301,39 @@ export class ResourceView {
    const p=project(...dep.position,w,h,view);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;
    const key=Math.floor(p.x/7)+','+Math.floor(p.y/7)+','+id;if(occupied.has(key))continue;occupied.add(key);
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+  if(this.generated.checked&&this.ecologySurface){
+   const eco=this.generation?.rules?.ecosystem;
+   const fresh=eco?freshwater.filter(r=>this.selected.has(r.id)&&(eco.species?.[r.id]??1)===1):[];
+   const key=fresh.map(r=>r.id).join(',');
+   if(this.riverMarks?.key!==key){
+    const marks=[];
+    if(fresh.length){
+     const prepared=fresh.map(resource=>[resource,occurrenceSampler(this.ecologySurface,resource,this.generation)]);
+     const {segments}=waterways(this.ecologySurface);
+     // Bound display samples for large maps; exact inspection still uses the river index.
+     const stride=Math.max(1,Math.ceil(segments.length/8000));
+     for(let i=0;i<segments.length;i+=stride){
+      const segment=segments[i],lon=wrap((segment.a[0]+segment.b[0])/2),lat=(segment.a[1]+segment.b[1])/2;
+      let best=null;
+      for(const [resource,at] of prepared){
+       const point=at?.(lon,lat,{river:segment});
+       const intensity=point?.habitat==='river'?point.current/point.reference:0;
+       if(intensity>(best?.intensity??0))best={color:resource.color,intensity};
+      }
+      if(best)marks.push({segment,...best});
+     }
+    }
+    this.riverMarks={key,marks};
+   }
+   ctx.lineWidth=2;
+   for(const {segment,color,intensity} of this.riverMarks.marks){
+    const a=project(...segment.a,w,h,view),b=project(...segment.b,w,h,view);
+    if(!a||!b||Math.max(a.x,b.x)<0||Math.min(a.x,b.x)>w||Math.max(a.y,b.y)<0||Math.min(a.y,b.y)>h)continue;
+    ctx.strokeStyle=color;ctx.globalAlpha=Math.max(.28,Math.min(1,intensity));
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+   }
+   ctx.globalAlpha=1;
   }
   this.painter.preview(ctx,w,h,view);
  }

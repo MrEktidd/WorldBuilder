@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -58,7 +59,7 @@ export async function checkCivilization(browser,url){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.getByText('Civilization import options',{exact:true}).click();
   await $('civilization-preset').selectOption('uninhabited');
-  await $('create-world-files').setInputFiles({name:'lake-endless.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'lake-endless.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await ready();
   await page.locator('[data-workspace=data]').click();

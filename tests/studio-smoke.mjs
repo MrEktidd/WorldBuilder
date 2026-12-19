@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
@@ -26,7 +27,7 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
  try{
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await $('create-world-files').setInputFiles({name:'studio.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'studio.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(inspectorFixture))});
   await ready();
 

@@ -1,6 +1,7 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
  "./index.html",
+ "./assets/world-creation.webp",
  "./src/coast-field.js",
  "./src/drainage-pools.js",
  "./src/drainage-sampler.js",
@@ -47,6 +48,13 @@ export const OFFLINE_FILES = [
  "./src/resource-rules.js",
  "./src/resource-view.js",
  "./src/resource-worker.js",
+ "./src/resources/species.js",
+ "./src/resources/noise.js",
+ "./src/resources/ecology.js",
+ "./src/resources/waterways.js",
+ "./src/world/map-settings.js",
+ "./src/world/map-settings.css",
+ "./src/studio/control-feedback.css",
  "./src/river-edit-worker.js",
  "./src/river-editor.js",
  "./src/river-geometry.js",

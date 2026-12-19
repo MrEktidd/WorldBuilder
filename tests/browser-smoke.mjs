@@ -2,7 +2,8 @@ import {checkMapLayers} from './map-layers-smoke.mjs';
 import {chromium} from 'playwright';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
-import {checkWorldInspector} from './world-inspector-smoke.mjs';
+import {checkMapSettings} from './map-settings-smoke.mjs';
+import {checkWorldInspector,inspectorFixture} from './world-inspector-smoke.mjs';
 import {checkAtlasZoom,checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
 import {checkStudio} from './studio-smoke.mjs';
 import {checkCivilization} from './civilization-smoke.mjs';
@@ -31,6 +32,7 @@ try{
  if(state!=='pass')throw Error(message);
  await checkMobilePinch(browser,baseUrl);
  await checkProjectLibrary(browser,baseUrl);
+ await checkMapSettings(browser,baseUrl,inspectorFixture);
  await checkWorldInspector(browser,baseUrl);
  await checkStudio(browser,baseUrl);
  await checkAtlasZoom(browser,baseUrl);

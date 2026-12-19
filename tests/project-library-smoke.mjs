@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -86,7 +87,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   });
   assert.deepEqual(other,['Recovered Damia',1]);
 
-  await page.locator('#create-world-files').setInputFiles({name:'independent.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'independent.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await atlasReady(page);
   assert.equal(await page.locator('#view-name').textContent(),'Independent world');

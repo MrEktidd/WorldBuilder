@@ -2,9 +2,11 @@ import {sample, toUV} from './geo.js';
 import {DAMIA_PLANET, validRadius} from './planet-model.js';
 import {buildOceanShelfField} from './render-fields.js?v=0.1.77-r4';
 import {rulesFor} from './resource-rules.js';
+import {species} from './resources/species.js';
+import {biologicalField} from './resources/ecology.js';
 
 export const GOODS_VERSION = 1, W = 1024, H = 512;
-export const RESOURCES = [
+export const CLASSIC_RESOURCES = [
  ['copper', 'Copper', '#ed915b', 'Metals', 'belt', 54, 310],
  ['iron', 'Iron', '#db7464', 'Metals', 'shield', 76, 390],
  ['gold', 'Gold', '#f5cb5e', 'Metals', 'belt', 38, 205],
@@ -33,6 +35,14 @@ export const RESOURCES = [
  ['timber', 'Timber', '#74d894', 'Living resources', 'forest'],
  ['fish', 'Fish', '#5bc8ed', 'Living resources', 'water']
 ].map(([id, name, color, group, province, count, radiusKm]) => ({id, name, color, group, province, count, radiusKm}));
+
+export const RESOURCES = [...CLASSIC_RESOURCES, ...species];
+export function visibleResources(generation) {
+ return generation?.rules?.ecosystem
+  ? RESOURCES.filter(resource => resource.kind !== 'wild' ||
+      (generation.rules.ecosystem.species?.[resource.id] ?? 1) === 1)
+  : CLASSIC_RESOURCES;
+}
 
 export function importGoods(j,position){
  const p=j.pack,defs=p.goods??j.settings?.options?.map?.goods??j.settings?.options?.goods;
@@ -261,6 +271,7 @@ function paintHabitat(data, surface, resource, radius, seed, width, height, coas
 }
 
 export function generateField(surface, resource, width = W, height = H, coast, generation) {
+ if (resource.kind === 'wild') return biologicalField(surface, resource, width, height, generation);
  const rules = rulesFor(generation,resource.id);
  const data = new Uint8Array(width * height);
  if (!rules.richness) return data;
