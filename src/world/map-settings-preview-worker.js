@@ -5,6 +5,7 @@ import { validResourceGeneration } from '../resource-rules.js';
 import { occurrenceSampler } from '../resources/ecology.js';
 import { toGeographic } from '../river-model.js';
 import { PREVIEW_WIDTH, PREVIEW_HEIGHT } from './map-settings-preview.js';
+import { identityPlacement,landSolidAngle,resampleSurface,transformRivers } from './world-placement.js';
 
 const resources=new Map(RESOURCES.map(resource=>[resource.id,resource]));
 const palette=[
@@ -12,7 +13,7 @@ const palette=[
  [66,108,73],[72,109,75],[42,91,63],[51,93,81],[67,91,79],
  [109,130,124],[177,189,193],[54,105,103]
 ];
-let geography,ecology,coast;
+let geography,ecology,cellData,cache;
 
 export function previewBase(surface,width=PREVIEW_WIDTH,height=PREVIEW_HEIGHT){
  const pixels=new Uint8ClampedArray(width*height*4);
@@ -66,21 +67,45 @@ export function previewCoverage(field,width=PREVIEW_WIDTH,height=PREVIEW_HEIGHT)
  return 100*positive/total;
 }
 
+export function previewSurface(source,radius,placement){
+ const planet={...source.planet,radiusKm:radius??source.planet?.radiusKm};
+ if(identityPlacement(placement))return {...source,planet};
+ // Keep worker cost bounded for drafts; the final editor renders at source resolution.
+ const raster=resampleSurface(source,placement,PREVIEW_WIDTH*2,PREVIEW_HEIGHT*2);
+ return {...source,...raster,planet,riverModel:transformRivers(source.riverModel,placement)};
+}
+
 if(typeof self!=='undefined')self.onmessage=({data})=>{
  if(data.geography){
-  ({geography,ecology}=data);
-  const pixels=previewBase(geography);
-  self.postMessage({pixels},[pixels.buffer]);
-  return;
+  ({geography,ecology,cellData}=data);
+  cache=null;return;
  }
- const {sequence,id,generation}=data;
+ const {sequence,id,generation,planetKey,radius,placement,needBase,needLand,disabled}=data;
  try{
-  const resource=resources.get(id);
-  if(!geography||!resource||!validResourceGeneration(generation))throw Error('Preview input unavailable.');
-  const source=resource.kind==='wild'?ecology:geography;
-  if(resource.kind!=='wild'&&!resource.count&&resource.province==='water')coast??=buildCoastField(geography);
-  const field=generateField(source,resource,PREVIEW_WIDTH,PREVIEW_HEIGHT,coast,generation);
-  const rivers=previewRiverGuides(source,resource,generation);
-  self.postMessage({sequence,id,field,rivers,coverage:previewCoverage(field)},[field.buffer]);
- }catch{self.postMessage({sequence,id,error:true});}
+  if(!geography)throw Error('Preview input unavailable.');
+  if(cache?.key!==planetKey)cache={key:planetKey};
+  const cacheSurface=wild=>wild
+   ?(cache.ecology??=previewSurface(ecology,radius,placement))
+   :(cache.geography??=previewSurface(geography,radius,placement));
+  const reply={sequence,id,planetKey},transfer=[];
+  if(needBase){
+   cache.base??=previewBase(cacheSurface(false));
+   reply.pixels=cache.base.slice();transfer.push(reply.pixels.buffer);
+  }
+  if(needLand){
+   if(cache.solidAngle===undefined)cache.solidAngle=cellData?landSolidAngle(cellData,placement):null;
+   reply.solidAngle=cache.solidAngle;
+  }
+  if(id&&!disabled){
+   const resource=resources.get(id);
+   if(!resource||!validResourceGeneration(generation))throw Error('Preview input unavailable.');
+   const source=cacheSurface(resource.kind==='wild');
+   if(resource.kind!=='wild'&&!resource.count&&resource.province==='water')cache.coast??=buildCoastField(source);
+   reply.field=generateField(source,resource,PREVIEW_WIDTH,PREVIEW_HEIGHT,cache.coast,generation);
+   reply.rivers=previewRiverGuides(source,resource,generation);
+   reply.coverage=previewCoverage(reply.field);
+   transfer.push(reply.field.buffer);
+  }
+  self.postMessage(reply,transfer);
+ }catch{self.postMessage({sequence,id,planetKey,error:true});}
 };

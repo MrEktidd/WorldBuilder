@@ -108,3 +108,19 @@
  background:linear-gradient(to right,var(--line),var(--preview-color,var(--accent)));
 }
 .map-settings-preview [role=status] { min-height:32px; }
+
+.map-settings-new-world .map-settings-steps {grid-template-columns:repeat(3,minmax(0,1fr))}
+#map-settings-planet-controls {display:grid;gap:10px}
+#map-settings-planet-controls>fieldset:first-child {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:5px;
+}
+.map-settings-sizing-option {
+ display:flex;align-items:flex-start;gap:8px;padding:7px 3px;
+ cursor:pointer;
+}
+.map-settings-sizing-option input {margin-top:4px;accent-color:var(--accent)}
+.map-settings-sizing-option span {display:grid;gap:3px}
+.map-settings-sizing-option:has(input:disabled) {cursor:default;opacity:.56}
+.map-settings-planet-actions {display:flex;gap:7px;flex-wrap:wrap;margin:7px 0}
+#map-settings-planet-error {color:#f0aaaa}
+#map-settings-planet-stats dd {text-align:end}

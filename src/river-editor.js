@@ -5,8 +5,8 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function segmentHit(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),0,1);return {distance:Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy),t};}
 export class RiverEditor{
- constructor({canvas,view,getSurface,apply,notify,onToggle}){
-  Object.assign(this,{canvas,view,getSurface,apply,notify,onToggle});this.overlay=$('river-overlay');this.ctx=this.overlay.getContext('2d');this.active=false;this.busy=false;this.draft=null;this.mode='select';this.node=-1;this.history=[];this.future=[];
+ constructor({canvas,view,getSurface,getPlacement=()=>null,apply,notify,onToggle}){
+  Object.assign(this,{canvas,view,getSurface,getPlacement,apply,notify,onToggle});this.overlay=$('river-overlay');this.ctx=this.overlay.getContext('2d');this.active=false;this.busy=false;this.draft=null;this.mode='select';this.node=-1;this.history=[];this.future=[];
   $('edit-rivers').onclick=()=>this.toggle();$('river-close').onclick=()=>this.toggle();
   $('river-new').onclick=()=>{if(this.discard()){this.draft=makeRiver('wb-'+crypto.randomUUID(),[],{name:'New river',discharge:150});this.original=null;this.mode='draw';this.node=-1;this.refresh();}};
   $('river-select').onclick=()=>{if(this.discard()){this.clear();this.refresh();}};
@@ -70,5 +70,5 @@ export class RiverEditor{
  for(let i=0;i<this.draft.nodes.length;i++){const p=this.screen(this.draft.nodes[i]);if(!p||p.x< -10||p.y< -10||p.x>w+10||p.y>h+10)continue;c.beginPath();c.arc(p.x,p.y,i===this.node?6:4,0,Math.PI*2);c.fillStyle=i===this.node?'#ffffff':i===0?'#f5c980':i===this.draft.nodes.length-1?'#9fbaff':'#83d9c8';c.fill();c.strokeStyle='#12222b';c.lineWidth=1.5;c.stroke();}}
  async save(remove){if(this.busy||!this.draft)return;const before=this.model();try{const next=replaceRiver(before,this.draft,remove);this.busy=true;this.refresh();await this.apply(next);this.history.push(before);if(this.history.length>15)this.history.shift();this.future=[];this.clear();this.search();this.notify(remove?'River deleted. Use Undo to restore.':'River changes applied. Check the status bar for local save status.');}catch(e){this.notify(e.message);}finally{this.busy=false;this.refresh();}}
  async replay(redo){if(this.busy||this.changed())return;const from=redo?this.future:this.history,to=redo?this.history:this.future;if(!from.length)return;const before=this.model();this.busy=true;this.refresh();try{await this.apply(from.at(-1));from.pop();to.push(before);this.clear();this.search();}catch(e){this.notify(e.message);}finally{this.busy=false;this.refresh();}}
- export(){const blob=new Blob([JSON.stringify(exportRivers(this.model()))],{type:'application/geo+json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='WorldBuilder-rivers.geojson';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ export(){const guides=exportRivers(this.model()),placement=this.getPlacement();if(placement)guides.worldbuilderPlacement=placement;const blob=new Blob([JSON.stringify(guides)],{type:'application/geo+json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='WorldBuilder-rivers.geojson';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }

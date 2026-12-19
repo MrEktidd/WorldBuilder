@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.85
+# WorldBuilder — Alpha 0.1.86
 
 **[Open WorldBuilder in your browser](https://mrektidd.github.io/WorldBuilder/)**
 
@@ -9,7 +9,7 @@ Serve the repository root with any static HTTP server, e.g. `python -m http.serv
 
 The project launcher opens first. **Create from Azgaar** accepts one Full JSON or Cells GeoJSON file. Select up to four companion GeoJSON files in the same file picker, one each for Rivers, Routes, Markers and Zones. **Explore Damia** creates a project from the bundled overview. The app processes files locally and stores projects in IndexedDB. Use **Import .world** to open a portable backup.
 
-New Azgaar maps open **Map Settings** before the atlas. Set **Geology** and **Ecology** independently, then choose **Open Map**. The ecology step controls generated habitat potential for trees, plants, wildlife, freshwater fish and marine species. Open **Settings → Map Settings** on an existing map to opt into ecology or revise the seeds and rules. **Filters → Resources** shows the generated species layers and keeps imported deposits and painted strokes distinct.
+New Azgaar maps open **Map Settings → Planet → Geology → Ecology** before the atlas. Enter a radius or choose **Fit planet to map** to fit the imported geography while keeping mapped distances close to the imported scale and leaving open ocean at the poles. With **Keep map coverage**, changing radius changes distances without moving the map on the globe. The setup preview shows land coverage and area. The fitted geography carries through to both resource previews, the atlas, and exported backups; the original import is preserved. Existing worlds are not refitted. Backups of fitted worlds require WorldBuilder 0.1.86 or newer. Set Geology and Ecology independently, then choose **Open Map**. The ecology step controls generated habitat potential for trees, plants, wildlife, freshwater fish and marine species. Open **Settings → Map Settings** on an existing map to opt into ecology or revise the seeds and rules. **Filters → Resources** shows the generated species layers and keeps imported deposits and painted strokes distinct.
 
 The preview uses the current draft and selected resource or species. Rerolling either stage does not change the other; **Cancel** leaves the saved world untouched.
 

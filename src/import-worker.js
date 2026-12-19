@@ -1,3 +1,4 @@
+import {inversePoint,validPlacement} from './world/world-placement.js';
 import {collectionKind,LAYER_KEYS,parseLayer} from './world/map-layers.js';
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
@@ -104,7 +105,24 @@ function fromCells(json,name){
  return s;
 }
 function refreshRivers(s){const {segments,alpha}=deriveRivers(s.riverModel,s.width,s.height);applyRiverAlpha(s.data,alpha);s.riverSegments=segments;s.rivers=s.riverModel.length;s.riverEdited=false;}
-function addRivers(s,j){s.riverModel=fromGeoJSON(j);refreshRivers(s);s.notes=s.notes.filter(n=>!n.startsWith('River centerlines')&&!n.startsWith('River paths from GeoJSON'));s.notes.push('Editable river paths from GeoJSON; visual widths estimated from discharge.');}
+function rawRiverGuides(document){
+ const placement=document.worldbuilderPlacement;
+ if(placement==null)return document;
+ if(document.worldbuilderLayer!=='rivers'||!validPlacement(placement))throw Error('Invalid fitted river guide coordinates.');
+ const features=document.features.map(feature=>{
+  if(feature.geometry?.type!=='LineString'||!Array.isArray(feature.geometry.coordinates))return feature;
+  const coordinates=feature.geometry.coordinates.map(raw=>{
+   if(!Array.isArray(raw)||!Number.isFinite(raw[0])||!Number.isFinite(raw[1]))return raw;
+   const [lon,lat]=inversePoint(raw,placement);
+   if(Math.abs(lon)>180.0001||Math.abs(lat)>90.0001)
+    throw Error('These edited river guides extend beyond the original map. Use the .world backup to preserve them.');
+   return [clamp(lon,-180,180),clamp(lat,-90,90)];
+  });
+  return {...feature,geometry:{...feature.geometry,coordinates}};
+ });
+ return {...document,features};
+}
+function addRivers(s,j){s.riverModel=fromGeoJSON(rawRiverGuides(j));refreshRivers(s);s.notes=s.notes.filter(n=>!n.startsWith('River centerlines')&&!n.startsWith('River paths from GeoJSON'));s.notes.push('Editable river paths from GeoJSON; visual widths estimated from discharge.');}
 self.onmessage=async ({data})=>{
  try {
   if(Object.hasOwn(data,'restore')){current=data.restore;return;}
@@ -144,7 +162,12 @@ self.onmessage=async ({data})=>{
   }
   if(task&&data.riversOnly){
    if(full||cells||!rivers)throw Error('Choose Rivers GeoJSON. To import another geography, create a new world.');
-   postMessage({result:fromGeoJSON(rivers.json)});
+   const fit=rivers.json.worldbuilderPlacement;
+   // When bringing an editor export back into that exact fitted world,
+   // use its displayed coordinates as-is, including rivers in new ocean margins.
+   const matchingFit=fit&&validPlacement(fit)&&rivers.json.worldbuilderLayer==='rivers'&&
+    JSON.stringify(fit)===JSON.stringify(data.placement);
+   postMessage({result:{rivers:fromGeoJSON(matchingFit?rivers.json:rawRiverGuides(rivers.json)),projected:Boolean(matchingFit)}});
    return;
   }
   if(task&&data.cellsOnly){

@@ -2,6 +2,7 @@ import {checkMapLayers} from './map-layers-smoke.mjs';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
 import {checkMapSettings} from './map-settings-smoke.mjs';
+import {checkWorldFitRoundtrip} from './world-fit-roundtrip-smoke.mjs';
 import {checkMapSettingsPreview} from './map-settings-preview-smoke.mjs';
 import {checkArticlePanes} from './article-panes-smoke.mjs';
 import {checkWorkspaceControls} from './workspace-controls-smoke.mjs';
@@ -47,6 +48,7 @@ const groups=new Map([
  ['studio',browser=>checkStudio(browser,baseUrl)],
  ['workspace',async browser=>{
   await checkMapSettingsPreview(browser,baseUrl,inspectorFixture);
+  await checkWorldFitRoundtrip(browser,baseUrl,inspectorFixture);
   await checkWorkspaceControls(browser,baseUrl,inspectorFixture);
   await checkArticlePanes(browser,baseUrl);
  }],

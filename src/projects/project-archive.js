@@ -1,7 +1,7 @@
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.85-r9';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION, FITTED_GEOGRAPHY_VERSION} from './project-schema.js?v=0.1.86';
 import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85-r9';
 import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.85';
 
@@ -44,7 +44,8 @@ function crc32(data){
 function archiveEntries(record) {
  const {project,foundation,edits}=record;
  const {foundationId,thumbnail,revision,...manifest}=project;
- Object.assign(manifest,{modules:MODULES,appVersion:APP_VERSION});
+ const modules=edits.planet.placement==null?MODULES:{...MODULES,geography:FITTED_GEOGRAPHY_VERSION};
+ Object.assign(manifest,{modules,appVersion:APP_VERSION});
  if(foundation.type==='source')manifest.sourceNames=foundation.files.map(file=>file.name);
  const layers=Object.entries(edits.layers??{});
  if(layers.length)manifest.layerNames=Object.fromEntries(layers.map(([kind,file])=>[kind,file.name]));
@@ -225,6 +226,8 @@ export async function importArchive(blob,progress=()=>{}){
   edits[key]=await readJson(path);
  }
  validateEdits(edits);
+ if((project.modules.geography===FITTED_GEOGRAPHY_VERSION)!==(edits.planet.placement!=null))
+  throw Error('World archive planetary fit does not match its geography module.');
  if(entries.has('assets/thumbnail.webp')){
   if(entries.get('assets/thumbnail.webp').original>MiB)throw Error('Project thumbnail is too large.');
   const thumbnail=await read('assets/thumbnail.webp');
