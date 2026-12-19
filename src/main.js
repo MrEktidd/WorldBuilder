@@ -3,8 +3,8 @@ import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {MapSettings} from './world/map-settings.js';
 import {TerritoryEditor} from './world/territory-editor.js';
-import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.87';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.87';
+import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.88';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.88';
 import {ProjectLauncher} from './projects/project-launcher.js?v=0.1.85';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
@@ -32,8 +32,8 @@ import {renderScale,adjustScale} from './render-quality.js';import {GlobeRendere
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('azgaar-overlay')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.1.87'){
-  current.searchParams.set('release','0.1.87');
+ if(current.searchParams.get('release')!=='0.1.88'){
+  current.searchParams.set('release','0.1.88');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload WorldBuilder after its update finishes.';
  await new Promise(()=>{});

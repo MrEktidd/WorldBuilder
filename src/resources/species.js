@@ -1,3 +1,5 @@
+import {SPECIES_MAP_COLORS} from './species-colors.js';
+
 // Temperature optimum (°C), moisture (0..1). Water species use temperature only.
 const groups=[
  ['Trees','land','% cover','♣',[
@@ -28,19 +30,12 @@ const wildlifeMass=[620,55,68,95,90,380,720,350,1.4,1.7,1.1,.00011];
 const seafoodMass=[5,1.4,4,.65,3,6,40,.23,.6,.09,.55,.8,.09,.05,.02];
 const timber=[175,145,105,165,155,150,88,75,52,220];
 const plantYield=[160,130,210,220,300,190,85,100,70,95,210,165,145,110,230];
-const palette={
- Trees:['#70c788','#83c279','#a4cf7b','#68b28f','#8ccc98'],
- Plants:['#e8c26e','#c4d374','#9bcf87','#eaa56b','#de8f82'],
- Wildlife:['#c8a987','#d8bf9d','#b5bb7b','#be9477','#d8aa7a'],
- Freshwater:['#76c1ed','#85d3db','#a5c7e9','#7db5d6','#a1d8bb'],
- Marine:['#8caef5','#94c8f0','#7abacc','#a4a9eb','#6ab4ed']
-};
 export const species=groups.flatMap(([group,medium,unit,icon,rows])=>
  rows.map(([id,temperature,moisture=.5,density],index)=>{
   const name=id[0].toUpperCase()+id.slice(1).replaceAll('-',' ');
   const [reference,first,second,temperatureRange]=traits[id]??[];
   const plant=unit==='% cover';
-  return {id,name,group,color:palette[group][index%palette[group].length],unit,icon,kind:'wild',province:medium==='land'?'land':'water',
+  return {id,name,group,color:SPECIES_MAP_COLORS[id],unit,icon,kind:'wild',province:medium==='land'?'land':'water',
    description:group==='Plants'?'Wild precursor of '+id:'Native '+name.toLowerCase(),
    tags:group==='Plants'?['cultivable']:group==='Trees'?['timber']:[],
    components:{habitat:{medium,temperature,moisture,temperatureRange,preferences:medium==='fresh'?{river:first,lake:second}:medium==='sea'?{coast:first,ocean:second}:undefined,forestAffinity:group==='Trees' ? .48 : 0},capacity:density??(plant?100:medium==='land'?20:800),

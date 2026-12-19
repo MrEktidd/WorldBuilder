@@ -595,3 +595,14 @@
  background:color-mix(in srgb,var(--accent) 10%,transparent);
 }
 #studio-resource-panel .resource-filter {font-size:12px}
+
+#studio-resource-panel #resource-display {
+ display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px;
+}
+#studio-mapbar #resource-display button {
+ padding:6px;white-space:normal;border:1px solid var(--line);color:var(--text);background:var(--panel);
+}
+#studio-mapbar #resource-display button[aria-pressed=true] {
+ color:var(--accent);border-color:color-mix(in srgb,var(--accent) 44%,var(--line));
+ background:color-mix(in srgb,var(--accent) 12%,var(--panel));
+}

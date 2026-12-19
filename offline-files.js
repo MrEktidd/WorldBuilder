@@ -55,6 +55,7 @@ export const OFFLINE_FILES = [
  "./src/studio/button-select.js",
  "./src/resource-worker.js",
  "./src/resources/species.js",
+ "./src/resources/species-colors.js",
  "./src/resources/noise.js",
  "./src/resources/ecology.js",
  "./src/resources/waterways.js",

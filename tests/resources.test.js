@@ -164,3 +164,30 @@ test('a continuous paint stroke has an even center and builds opacity on a secon
  painter.strokes.push(stroke);
  assert.ok(Math.abs(value(.4)-(1-.64**2))<1e-8);
 });
+
+test('resource map keys are unique and colors in each group are separated', () => {
+ assert.equal(RESOURCES.length,new Set(RESOURCES.map(r=>r.color)).size);
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ for(const [i,a] of RESOURCES.entries()){
+  assert.match(a.color,/^#[0-9a-f]{6}$/);
+  for(const b of RESOURCES.slice(i+1).filter(b=>a.group===b.group)){
+   const [r,g,x]=rgb(a.color),[u,v,w]=rgb(b.color);
+   assert.ok(Math.hypot(r-u,g-v,x-w)>45,a.name+' and '+b.name+' are too close');
+  }
+ }
+});
+
+test('strongest layer retains the winning hue, fades strength, and leaves empty pixels clear', async () => {
+ const {strongestFields}=await import('../src/resource-model.js');
+ const entries=[
+  {resource:{color:'#ff0000'},field:Uint8Array.of(200,80,10,0)},
+  {resource:{color:'#0000ff'},field:Uint8Array.of(80,200,0,0)}
+ ];
+ const rgba=strongestFields(entries,4,1);
+ assert.ok(rgba[0]>100&&rgba[2]===0,'the winner is red, not purple');
+ assert.ok(rgba[4]===0&&rgba[6]>100,'the winner is blue, not purple');
+ assert.equal(rgba[0],rgba[3],'red is premultiplied');
+ assert.ok(rgba[11]>0&&rgba[11]<rgba[3]);
+ assert.deepEqual([...rgba.slice(12)],[0,0,0,0]);
+ assert.ok(compositeFields(entries,4,1)[2]>0,'blending remains available');
+});
