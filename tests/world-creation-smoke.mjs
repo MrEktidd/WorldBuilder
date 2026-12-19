@@ -12,6 +12,7 @@ export async function checkWorldCreation(browser,baseUrl,fixture){
  const faults=[];page.on('pageerror',error=>faults.push(error.message));
  try{
   await page.goto(baseUrl);
+  await page.locator('#project-library[aria-busy=false]').waitFor();
   let releaseWorker;
   await page.route(pattern,route=>new Promise(resolve=>{releaseWorker=async()=>{await route.continue();resolve();};}));
   await importFreshWorld(page,payload,{ecology:true});
@@ -41,6 +42,7 @@ export async function checkWorldCreation(browser,baseUrl,fixture){
   assert.equal(await $('project-launcher').isVisible(),true);
   // The save completed before terrain failed, so the project can be reopened.
   const projects=$('project-library').locator('.project-card');
+  await page.locator('#project-library[aria-busy=false]').waitFor();
   assert.equal(await projects.count(),2);
   await projects.first().getByRole('button',{name:'Open',exact:true}).click();
   await ready();
