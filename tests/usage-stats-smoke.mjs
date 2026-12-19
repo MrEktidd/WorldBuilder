@@ -20,14 +20,13 @@ export async function checkUsageStats(browser,baseUrl,fixture){
  const ready=()=>page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready'&&
   !document.getElementById('projects-back').disabled&&!document.getElementById('world-creation').open);
  try{
+  const visitEvent=page.waitForResponse('https://gateway.umami.is/api/send');
   await page.goto(live+'?test-secret=not-transmitted');
   await page.locator('#project-library[aria-busy=false]').waitFor();
+  await visitEvent;
   const consent=$('share-usage-stats');
-  assert.equal(await consent.isChecked(),false);
-  assert.deepEqual(events,[]);
-  const event=page.waitForRequest('https://gateway.umami.is/api/send');
-  await consent.check();
-  await event;
+  assert.equal(await consent.isChecked(),true);
+  assert.deepEqual(events.map(e=>e.payload.name),[undefined]);
   const payload={name:'usage-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))};
   const worldEvent=page.waitForResponse('https://gateway.umami.is/api/send');
   await importFreshWorld(page,payload);
@@ -41,12 +40,17 @@ export async function checkUsageStats(browser,baseUrl,fixture){
   await ready();
   await $('projects-back').click();
   await consent.uncheck();
+  await page.reload();
+  await page.locator('#project-library[aria-busy=false]').waitFor();
+  assert.equal(await consent.isChecked(),false);
+  await importFreshWorld(page,{...payload,name:'usage-optout-fixture.json'});
+  await ready();
   assert.deepEqual(events.map(e=>e.payload.name),[undefined,'world-created']);
   for(const {payload} of events){
    assert.equal(payload.url,'/WorldBuilder/');
    assert.equal(payload.tag,'WorldBuilder');
    assert.ok(!JSON.stringify(payload).includes('test-secret'));
   }
-  console.log('PASS: opted-in WorldBuilder launcher and new-world counts; reopen does not count.');
+  console.log('PASS: default WorldBuilder counts; reopening and creating after opt-out do not count.');
  }finally{await page.close();}
 }

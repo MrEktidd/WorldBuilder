@@ -20,7 +20,7 @@ In an open world, choose **Import** beside Save to update its sources. Full JSON
 
 ### Optional usage stats
 
-On the official GitHub Pages launch page, **Share usage stats** is off by default. If enabled, WorldBuilder sends a launcher pageview and a count when a new Azgaar world finishes opening to [Umami Cloud](https://docs.umami.is/docs/api/sending-stats). It does not send project names, files, map content, project IDs, URL queries, or referrers. The provider receives normal connection information such as IP address and browser user agent. You can switch this off anytime on **Worlds**. Offline or blocked requests are not retried and do not affect world creation.
+On the official GitHub Pages launch page, **Share usage stats** is on by default. Unless you opt out, WorldBuilder sends a launcher pageview and a count when a new Azgaar world finishes opening to [Umami Cloud](https://docs.umami.is/docs/api/sending-stats). It does not send project names, files, map content, project IDs, URL queries, or referrers. The provider receives normal connection information such as IP address and browser user agent. You can switch this off anytime on **Worlds**. WorldBuilder also honors Global Privacy Control. Offline or blocked requests are not retried and do not affect world creation.
 
 ## Routes, markers and zones
 

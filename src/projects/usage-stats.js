@@ -18,7 +18,7 @@ export function createUsageStats({
   navigator?.globalPrivacyControl!==true;
  let enabled=false,ready=false,visitSent=false;
  if(available){
-  try{enabled=storage().getItem(preference)==='on';}catch{}
+  try{enabled=storage().getItem(preference)!=='off';}catch{}
  }
  function send(name){
   if(!available||!enabled||navigator?.onLine===false)return false;
