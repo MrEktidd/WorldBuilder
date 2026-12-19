@@ -3,7 +3,7 @@ const numbered=(page,id)=>page.locator('#map-settings-'+id);
 const wizard=page=>page.locator('dialog#map-settings[open]');
 const ready=page=>page.waitForFunction(()=>document.getElementById('status').textContent==='Atlas ready'&&!document.getElementById('projects-back').disabled,null,{timeout:60000});
 
-export async function importFreshWorld(page,files){
+export async function importFreshWorld(page,files,{ecology=false}={}){
  await page.locator('#create-world-files').setInputFiles(files);
  await wizard(page).waitFor({timeout:60000});
  assert.equal(await numbered(page,'step-title').textContent(),'Planet');
@@ -11,7 +11,7 @@ export async function importFreshWorld(page,files){
  assert.equal(await numbered(page,'step-title').textContent(),'Geology');
  await numbered(page,'next').click();
  assert.equal(await numbered(page,'step-title').textContent(),'Ecology');
- await numbered(page,'enable').uncheck();
+ if(!ecology)await numbered(page,'enable').uncheck();
  await numbered(page,'next').click();
  await wizard(page).waitFor({state:'hidden'});
 }

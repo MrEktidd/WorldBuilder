@@ -26,7 +26,7 @@ export async function checkResourceGroups(browser,baseUrl){
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await importFreshWorld(page,{name:'resource-groups.json',mimeType:'application/json',
-   buffer:Buffer.from(JSON.stringify(inspectorFixture))});
+   buffer:Buffer.from(JSON.stringify(inspectorFixture))},{ecology:true});
   await page.waitForFunction(()=>!document.getElementById('projects-back').disabled&&
    document.getElementById('status').textContent==='Atlas ready');
   await page.getByRole('button',{name:'Resources',exact:true}).click();
@@ -102,6 +102,21 @@ export async function checkResourceGroups(browser,baseUrl){
   await bulk('Gemstones').check();
   await bulk('Gemstones').uncheck();
   assert.equal(await paint.getAttribute('aria-pressed'),'false');
+  await $('resource-clear').click();
+  const trees=group('Trees');
+  await bulk('Trees').check();
+  assert.equal((await states('Trees')).filter(Boolean).length,10);
+  const colors=await trees.locator('.resource-dot').evaluateAll(dots=>dots.map(dot=>dot.style.backgroundColor));
+  assert.equal(new Set(colors).size,10,'the visible key has one unique color per tree');
+  const strongest=page.getByRole('button',{name:'Strongest layer',exact:true});
+  const blend=page.getByRole('button',{name:'Blend layers',exact:true});
+  assert.equal(await strongest.getAttribute('aria-pressed'),'true');
+  await blend.click();
+  assert.equal(await blend.getAttribute('aria-pressed'),'true');
+  await strongest.click();
+  assert.equal(await strongest.getAttribute('aria-pressed'),'true');
+  assert.equal((await states('Trees')).filter(Boolean).length,10,'changing display mode does not alter layer selections');
+  await idle();
   assert.deepEqual(errors,[]);
   console.log('PASS: resource group controls, layout, queue cancellation and brush scope.');
  }finally{await page.close();}

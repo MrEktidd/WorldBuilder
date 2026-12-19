@@ -8,29 +8,29 @@ import {biologicalField} from './resources/ecology.js';
 export const GOODS_VERSION = 1, W = 1024, H = 512;
 export const CLASSIC_RESOURCES = [
  ['copper', 'Copper', '#ed915b', 'Metals', 'belt', 54, 310],
- ['iron', 'Iron', '#db7464', 'Metals', 'shield', 76, 390],
+ ['iron', 'Iron', '#d64d5b', 'Metals', 'shield', 76, 390],
  ['gold', 'Gold', '#f5cb5e', 'Metals', 'belt', 38, 205],
- ['silver', 'Silver', '#cdddf5', 'Metals', 'belt', 44, 225],
- ['tin', 'Tin', '#9cbbd7', 'Metals', 'granite', 44, 250],
- ['platinum', 'Platinum', '#baabf4', 'Metals', 'shield', 26, 200],
+ ['silver', 'Silver', '#eeeff4', 'Metals', 'belt', 44, 225],
+ ['tin', 'Tin', '#a9cde8', 'Metals', 'granite', 44, 250],
+ ['platinum', 'Platinum', '#b082e9', 'Metals', 'shield', 26, 200],
  ['nickel', 'Nickel', '#a3cca3', 'Metals', 'shield', 52, 275],
- ['zinc', 'Zinc', '#a6c7df', 'Metals', 'belt', 52, 260],
- ['lead', 'Lead', '#aa9dc6', 'Metals', 'belt', 46, 255],
- ['bauxite', 'Bauxite', '#e89470', 'Metals', 'weathered', 48, 315],
+ ['zinc', 'Zinc', '#60c9dc', 'Metals', 'belt', 52, 260],
+ ['lead', 'Lead', '#817893', 'Metals', 'belt', 46, 255],
+ ['bauxite', 'Bauxite', '#aa672e', 'Metals', 'weathered', 48, 315],
  ['diamonds', 'Diamonds', '#9eeaff', 'Gemstones', 'shield', 25, 155],
  ['emeralds', 'Emeralds', '#4ddb9c', 'Gemstones', 'granite', 27, 175],
  ['rubies', 'Rubies', '#fa6484', 'Gemstones', 'belt', 27, 155],
  ['sapphires', 'Sapphires', '#7d99ff', 'Gemstones', 'volcanic', 29, 175],
  ['amethyst', 'Amethyst', '#ca93f3', 'Gemstones', 'volcanic', 35, 190],
- ['opal', 'Opal', '#a3e6dc', 'Gemstones', 'basin', 32, 180],
- ['coal', 'Coal', '#c1976d', 'Fuels', 'basin', 55, 350],
+ ['opal', 'Opal', '#5ed5c7', 'Gemstones', 'basin', 32, 180],
+ ['coal', 'Coal', '#838d9b', 'Fuels', 'basin', 55, 350],
  ['oil', 'Oil', '#c7a575', 'Fuels', 'basin', 43, 370],
  ['natural-gas', 'Natural gas', '#80d8e5', 'Fuels', 'basin', 46, 330],
  ['salt', 'Salt', '#efdebc', 'Stone and soil', 'salt', 58, 310],
- ['limestone', 'Limestone', '#c8c4a9', 'Stone and soil', 'basin', 80, 405],
+ ['limestone', 'Limestone', '#b6c2a0', 'Stone and soil', 'basin', 80, 405],
  ['clay', 'Clay', '#e2a078', 'Stone and soil', 'clay'],
- ['gypsum', 'Gypsum', '#ead2ab', 'Stone and soil', 'salt', 46, 250],
- ['phosphate', 'Phosphate', '#d7bc9c', 'Stone and soil', 'basin', 45, 270],
+ ['gypsum', 'Gypsum', '#d9bce5', 'Stone and soil', 'salt', 46, 250],
+ ['phosphate', 'Phosphate', '#a29063', 'Stone and soil', 'basin', 45, 270],
  ['obsidian', 'Obsidian', '#a399c6', 'Stone and soil', 'volcanic', 36, 205],
  ['timber', 'Timber', '#74d894', 'Living resources', 'forest'],
  ['fish', 'Fish', '#5bc8ed', 'Living resources', 'water']
@@ -316,6 +316,29 @@ export function compositeFields(entries, width = W, height = H) {
   out[o + 1] = Math.round(g * weight);
   out[o + 2] = Math.round(b * weight);
   out[o + 3] = Math.round(255 * alpha);
+ }
+ return out;
+}
+
+// One real resource hue per sample instead of a blended hue. Equal strengths
+// keep their stable definition order. Alpha still encodes the strength.
+export function strongestFields(entries,width=W,height=H){
+ const out=new Uint8Array(width*height*4);
+ if(!entries.length)return out;
+ const colors=entries.map(({resource})=>[1,3,5].map(i=>parseInt(resource.color.slice(i,i+2),16)));
+ const opacity=Float64Array.from({length:256},(_,value)=>.76*(value/255)**.88);
+ for(let pixel=0;pixel<width*height;pixel++){
+  let peak=0,winner=0;
+  for(let i=0;i<entries.length;i++){
+   const value=entries[i].field[pixel];
+   if(value>peak){peak=value;winner=i;}
+  }
+  if(!peak)continue;
+  const alpha=opacity[peak],rgb=colors[winner],offset=pixel*4;
+  out[offset]=Math.round(rgb[0]*alpha);
+  out[offset+1]=Math.round(rgb[1]*alpha);
+  out[offset+2]=Math.round(rgb[2]*alpha);
+  out[offset+3]=Math.round(255*alpha);
  }
  return out;
 }

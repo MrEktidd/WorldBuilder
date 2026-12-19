@@ -1,5 +1,5 @@
 import {ResourceFilterGroups} from './resource-filter-groups.js';
-import {CLASSIC_RESOURCES,RESOURCES,visibleResources,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
+import {CLASSIC_RESOURCES,RESOURCES,visibleResources,W,H,fieldAt,compositeFields,strongestFields} from './resource-model.js?v=0.1.77-r4';
 import {project,sample,wrap} from './geo.js';
 import {occurrenceSampler} from './resources/ecology.js';
 import {waterways} from './resources/waterways.js';
@@ -24,6 +24,17 @@ export class ResourceView {
   $('resource-rules-open').onclick=()=>{
    if(this.surface)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
+  };
+  this.compositeMode='strongest';
+  const modes=[...$('resource-display').querySelectorAll('button')];
+  for(const button of modes)button.onclick=()=>{
+   if(this.compositeMode===button.dataset.resourceDisplay)return;
+   this.compositeMode=button.dataset.resourceDisplay;
+   for(const mode of modes)mode.setAttribute('aria-pressed',String(mode===button));
+   $('resource-display-note').textContent=this.compositeMode==='blend'?
+    'Overlapping colors blend together. Inspect the globe for individual resources.':
+    'Each spot takes the color of its strongest selected resource. Inspect the globe for other layers underneath.';
+   this.refresh();
   };
   this.groups=new ResourceFilterGroups($('resource-filters'),this.selected);
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
@@ -261,15 +272,16 @@ export class ResourceView {
    status.textContent=loading?'Building resource fields…':failed?'A resource field could not load. Toggle its filter to retry.':'';
    status.hidden=!status.textContent;
    const legend=$('resource-legend');
-   legend.style.setProperty('--resource-key-color',chosen.length===1?chosen[0].color:chosen.length?'#92c9df':'#778897');
+   legend.style.setProperty('--resource-key-color',chosen.length===1?chosen[0].color:chosen.length?'#d6d6d6':'#778897');
    const gl=this.gl;
    gl.activeTexture(gl.TEXTURE0+16);
    gl.bindTexture(gl.TEXTURE_2D,this.texture);
    if(land.length||water.length){
+    const composite=this.compositeMode==='blend'?compositeFields:strongestFields;
     // Pack separate masks in one texture unit. Land and water are clipped by the globe's shoreline.
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H*2,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-    if(land.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(land));
-    if(water.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,H,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(water));
+    if(land.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,composite(land));
+    if(water.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,H,W,H,gl.RGBA,gl.UNSIGNED_BYTE,composite(water));
    }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,2,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(8));
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);
