@@ -1,5 +1,4 @@
 import {checkMapLayers} from './map-layers-smoke.mjs';
-import {chromium} from 'playwright';
 import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
 import {checkProjectLibrary} from './project-library-smoke.mjs';
 import {checkMapSettings} from './map-settings-smoke.mjs';
@@ -10,8 +9,7 @@ import {checkCivilization} from './civilization-smoke.mjs';
 import {checkSourceImport} from './source-import-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
-const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-try{
+async function checkRendering(browser){
  const page=await browser.newPage({viewport:{width:780,height:493}});
  page.on('console',msg=>console.log('[browser]',msg.type(),msg.text()));
  page.on('pageerror',err=>console.error('[pageerror]',err));
@@ -30,16 +28,49 @@ try{
  const preview=await page.evaluate(()=>window.forestPreview||null);
  if(preview){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir('test-results',{recursive:true});await writeFile('test-results/local-forest.jpg',Buffer.from(preview.split(',')[1],'base64'));console.log('Forest preview saved');}
  if(state!=='pass')throw Error(message);
- await checkMobilePinch(browser,baseUrl);
- await checkProjectLibrary(browser,baseUrl);
- await checkMapSettings(browser,baseUrl,inspectorFixture);
- await checkWorldInspector(browser,baseUrl);
- await checkStudio(browser,baseUrl);
- await checkAtlasZoom(browser,baseUrl);
- await checkWorldData(browser,baseUrl);
- await checkCellsGeoJSON(browser,baseUrl);
- await checkSourceImport(browser,baseUrl);
- await checkMapLayers(browser,baseUrl);
- await checkCivilization(browser,baseUrl);
- await checkOfflineWorldData(browser,process.env.WORLDBUILDER_OFFLINE_TEST_URL??baseUrl);
-}finally{await browser.close();}
+ await page.close();
+}
+
+const groups=new Map([
+ ['rendering',async browser=>{
+  await checkRendering(browser);
+  await checkMobilePinch(browser,baseUrl);
+ }],
+ ['projects',async browser=>{
+  await checkProjectLibrary(browser,baseUrl);
+  await checkMapSettings(browser,baseUrl,inspectorFixture);
+ }],
+ ['inspector',browser=>checkWorldInspector(browser,baseUrl)],
+ ['studio',browser=>checkStudio(browser,baseUrl)],
+ ['world-data',browser=>checkWorldData(browser,baseUrl)],
+ ['imports',async browser=>{
+  await checkAtlasZoom(browser,baseUrl);
+  await checkCellsGeoJSON(browser,baseUrl);
+  await checkSourceImport(browser,baseUrl);
+  await checkMapLayers(browser,baseUrl);
+ }],
+ ['civilization',async browser=>{
+  await checkCivilization(browser,baseUrl);
+  await checkOfflineWorldData(browser,process.env.WORLDBUILDER_OFFLINE_TEST_URL??baseUrl);
+ }]
+]);
+
+const requested=process.argv.slice(2);
+if(requested.length===1&&requested[0]==='--list'){
+ console.log([...groups.keys()].join('\n'));
+}else{
+ const names=requested.length?requested:[...groups.keys()];
+ const unknown=names.find(name=>!groups.has(name));
+ if(unknown)throw Error('Unknown browser group "'+unknown+'". Use --list to see available groups.');
+ const {chromium}=await import('playwright');
+ // Start a clean browser per group, the same way CI runs each group.
+ for(const name of names){
+  const start=performance.now();
+  console.log('[browser group] '+name+' started');
+  const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  try{
+   await groups.get(name)(browser);
+   console.log('[browser group] '+name+' passed in '+((performance.now()-start)/1000).toFixed(1)+'s');
+  }finally{await browser.close();}
+ }
+}
