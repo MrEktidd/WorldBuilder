@@ -44,7 +44,7 @@ export class ResourceRulesDialog {
    const clearPaint=this.mode.value==='replace';
    const currentLayout=this.start.rules?.layout??0;
    const layout=this.mode.value==='keep'?this.draft.layout:(currentLayout+1)>>>0;
-   const generation={resources:RESOURCE_GENERATION_VERSION,rules:{...this.draft,layout}};
+   const generation={resources:RESOURCE_GENERATION_VERSION,rules:{...this.draft,layout,...(this.start.rules?.ecosystem?{ecosystem:this.start.rules.ecosystem}:{})}};
    const target=$('resource-rules-advanced').open?this.resource.value:null;
    const commit=()=>{
     if(apply(generation,target,clearPaint))this.previous=this.start.rules??defaultResourceRules();
@@ -123,6 +123,7 @@ export class ResourceRulesDialog {
  open(generation,selected,hasPaint){
   this.start=generation;
   this.resource.value=selected??'copper';
+  if(!this.resource.value)this.resource.value='copper';
   this.mode.options.namedItem('resource-rules-replace').disabled=!hasPaint;
   $('resource-rules-advanced').open=false;
   this.previousButton.hidden=!this.previous;

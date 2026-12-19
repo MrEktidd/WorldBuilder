@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
@@ -27,7 +28,7 @@ export async function checkSourceImport(browser,baseUrl){
    properties:{id:24,type:'island',height:700,biome:6,population:400}}]});
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await $('create-world-files').setInputFiles([geography,upload('original-rivers.geojson',river)]);
+  await importFreshWorld(page, [geography,upload('original-rivers.geojson',river)]);
   await ready();
   await page.locator('[data-workspace=library]').click();
   await $('studio-new-article').click();

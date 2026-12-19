@@ -1,5 +1,6 @@
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
+import {MapSettings} from './world/map-settings.js';
 import {TerritoryEditor} from './world/territory-editor.js';
 import {ProjectManager,estimateArchive,importRiverGuides} from './projects/project-manager.js?v=0.1.85-r9';
 import {ProjectWorkspace} from './projects/project-workspace.js?v=0.1.85-r9';
@@ -176,7 +177,7 @@ const cells=new CellInspector($('cell-overlay'),{
   return painter.valuesAt(position,new Set(painter.strokes.map(stroke=>stroke.resource)));
  }
 });
-const planet=new PlanetSettings(profile=>{entityInspector.directory?.refreshGeography(planet.radius);if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshMeasurements();if(cells.selected>=0)cells.render();studio.database.render();thematic.switch(options.mode,entityInspector.directory,planet.radius);studio.editor.refreshCards();dirty=true;},message=>toast(message),settings=>projects.update({planet:settings}));
+const planet=new PlanetSettings(profile=>{entityInspector.directory?.refreshGeography(planet.radius);if(terrain){terrain.profile=profile;terrain.shadow.key=null;terrain.patch=null;}entityInspector.refreshMeasurements();if(surface)renderer?.resourceView.setEcologyGeography(surface,planet.radius);if(cells.selected>=0)cells.render();studio.database.render();thematic.switch(options.mode,entityInspector.directory,planet.radius);studio.editor.refreshCards();dirty=true;},message=>toast(message),settings=>projects.update({planet:settings}));
 const measure=new MeasurementTool({canvas,view,planet,surface:()=>surface,notify:toast,onToggle:active=>{
  if(!active){mapTools.release('measure');dirty=true;return true;}
  if(!surface||editor?.active){toast('Finish river editing first.');return false;}
@@ -368,6 +369,7 @@ async function setSurface(record){
   nationResources.setWorld(record.surface,fields.coast,record.edits);
   installPolitics(working.politics??null,record.edits.labels,fields.nationGeography);
   renderer.resourceView.setSurface(record.surface,fields.coast,record.edits);
+  renderer.resourceView.setEcologyGeography(surface,planet.radius);
   latestFields={width:fields.width,height:fields.height,relief:fields.relief,lakes:fields.lakes};
   if(terrain){terrain.setSurface(surface,latestFields);terrain.profile=planet.profile();}
   editor?.reset();
@@ -1234,6 +1236,7 @@ async function installRiverEdits(model){
  if(!record)throw Error('Open a world before editing rivers.');
  const {working,fields}=await prepareProjectSurface(record.surface,{...record.edits,rivers:model});
  installSurface(working,fields,true);
+ renderer.resourceView.setEcologyGeography(surface,planet.radius);
  projects.update({rivers:model});
  studio.reindex();studio.refresh();
 }
@@ -1298,7 +1301,19 @@ async function mountProject(record){
   $('projects-back').disabled=false;
  }
 }
-const workspace=new ProjectWorkspace(mountProject);
+const mapSettings=new MapSettings();
+const workspace=new ProjectWorkspace(mountProject,record=>mapSettings.open(record,{newWorld:true}));
+$('map-settings-open').onclick=async()=>{
+ const record=projects.active;
+ if(!record||openingAtlas)return;
+ try{
+  const settings=await mapSettings.open(record);
+  if(settings&&projects.active===record){
+   renderer.resourceView.regenerate(settings.generation,null,false);
+   toast('Map settings applied. Painted layers were kept.');
+  }
+ }catch(error){toast(error.message);}
+};
 const launcher=new ProjectLauncher({
  open:(id,progress)=>workspace.open(id,progress),
  create:(files,progress,previous,mask)=>workspace.create(files,progress,previous,mask),

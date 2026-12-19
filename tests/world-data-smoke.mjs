@@ -1,3 +1,4 @@
+import {importFreshWorld} from './map-settings-smoke.mjs';
 import assert from 'node:assert/strict';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -23,7 +24,7 @@ export async function checkAtlasZoom(browser,baseUrl){
   fixture.pack.states=[];
   await page.goto(baseUrl);
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await $('create-world-files').setInputFiles({name:'diagonal.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'diagonal.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready',null,{timeout:60000});
   await $('atlas-thematic-mode').selectOption('5');
@@ -85,7 +86,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   null,{timeout:60000});
  const importWorld=async fixture=>{
   await page.locator('#project-library[aria-busy=false]').waitFor();
-  await $('create-world-files').setInputFiles({name:'foundations.json',mimeType:'application/json',
+  await importFreshWorld(page, {name:'foundations.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await ready();
  };
@@ -346,7 +347,7 @@ export async function checkOfflineWorldData(browser,baseUrl){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   const markers={type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[-20,10]},
    properties:{id:0,name:'Offline refuge',type:'inn'}}]};
-  await page.locator('#create-world-files').setInputFiles([
+  await importFreshWorld(page, [
    {name:'offline.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(inspectorFixture))},
    {name:'markers.geojson',mimeType:'application/geo+json',buffer:Buffer.from(JSON.stringify(markers))}
   ]);
@@ -375,7 +376,7 @@ export async function checkCellsGeoJSON(browser,baseUrl){
    type:'Feature',geometry:{type:'Polygon',coordinates:[[[-75,-20],[0,-20],[0,50],[-75,50],[-75,-20]]]},
    properties:{id:24,type:'island',height:700,biome:6,population:400,state:0,culture:12,religion:0,neighbors:[]}
   };
-  await page.locator('#create-world-files').setInputFiles({name:'standalone-cells.geojson',mimeType:'application/json',
+  await importFreshWorld(page, {name:'standalone-cells.geojson',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify({type:'FeatureCollection',features:[feature]}))});
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Atlas ready'&&
    !document.querySelector('#projects-back').disabled,null,{timeout:60000});

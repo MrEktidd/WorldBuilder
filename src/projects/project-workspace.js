@@ -14,7 +14,7 @@ async function loadLayers(edits,progress){
 }
 
 export class ProjectWorkspace {
- constructor(mount){this.mount=mount;}
+ constructor(mount,configureNewWorld){this.mount=mount;this.configureNewWorld=configureNewWorld;}
  async open(id,progress){
   const record=await store.openProject(id);
   const {foundation}=record;
@@ -69,6 +69,12 @@ export class ProjectWorkspace {
   const mapLayers=previous?await loadLayers(edits,progress):layers;
   validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
   const record={project,foundation,edits,surface,mapLayers};
+  if(!previous&&this.configureNewWorld){
+   progress('Configure your map.');
+   const settings=await this.configureNewWorld(record);
+   if(!settings){progress('Create cancelled. No world was saved.');return;}
+   edits.generation=settings.generation;
+  }
   progress('Saving the new world…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
