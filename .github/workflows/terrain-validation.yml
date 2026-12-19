@@ -7,28 +7,72 @@ on:
 permissions:
   contents: read
 jobs:
-  validate:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm test
+      - name: Check all browser groups are scheduled
+        run: |
+          diff -u <(node tests/browser-smoke.mjs --list | sort) <(
+            sed -n 's/^        group: \[\(.*\)\]$/\1/p' .github/workflows/terrain-validation.yml | tr ', ' '\n' | sed '/^$/d' | sort
+          )
+
+  browser:
+    name: Browser / ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [rendering, projects, inspector, studio, world-data, imports, civilization]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install browser test driver
         run: npm install --no-save --package-lock=false playwright@1.56.1
-      - name: WebGL software-renderer smoke test
+      - name: Run browser coverage
+        env:
+          BROWSER_GROUP: ${{ matrix.group }}
         run: |
-          python3 -m http.server 8080 > /tmp/worldbuilder-server.log 2>&1 &
+          set -euo pipefail
+          python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/worldbuilder-server.log 2>&1 &
           server=$!
-          trap 'kill $server' EXIT
-          for i in {1..20}; do curl -fsS http://localhost:8080/tests/terrain-webgl.html >/dev/null && break; sleep 1; done
-          node tests/browser-smoke.mjs
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:8080/index.html >/dev/null; then
+              WORLDBUILDER_TEST_URL=http://127.0.0.1:8080 node tests/browser-smoke.mjs "$BROWSER_GROUP"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/worldbuilder-server.log
+          exit 1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.group == 'rendering'
         with:
           name: forest-visual-preview
           path: test-results/*.jpg
           if-no-files-found: ignore
           retention-days: 7
+
+  validate:
+    # Preserve the aggregate check name and require every job to pass.
+    runs-on: ubuntu-latest
+    needs: [unit, browser]
+    if: always()
+    timeout-minutes: 3
+    steps:
+      - name: Require logic and every browser group
+        env:
+          UNIT: ${{ needs.unit.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "Unit: $UNIT; browser groups: $BROWSER"
+          test "$UNIT" = success && test "$BROWSER" = success
