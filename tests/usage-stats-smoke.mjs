@@ -51,6 +51,24 @@ export async function checkUsageStats(browser,baseUrl,fixture){
    assert.equal(payload.tag,'WorldBuilder');
    assert.ok(!JSON.stringify(payload).includes('test-secret'));
   }
-  console.log('PASS: default WorldBuilder counts; reopening and creating after opt-out do not count.');
+  // A fresh page with opt-out persisted gives us a clean active-use clock.
+  await page.clock.install();
+  await page.reload();
+  await page.locator('#project-library[aria-busy=false]').waitFor();
+  await consent.check();
+  await page.waitForFunction(()=>document.hasFocus());
+  for(let i=0;i<13;i++){
+   await page.mouse.move(120+i,120);
+   await page.clock.fastForward(5000);
+  }
+  for(let i=0;i<20&&!events.some(e=>e.payload.name==='active-use-1m');i++)await new Promise(r=>setTimeout(r,100));
+  assert.deepEqual(events.map(e=>e.payload.name),[undefined,'world-created',undefined,'active-use-1m']);
+  await consent.uncheck();
+  for(let i=0;i<65;i++){
+   await page.mouse.move(120+i,120);
+   await page.clock.fastForward(5000);
+  }
+  assert.deepEqual(events.map(e=>e.payload.name),[undefined,'world-created',undefined,'active-use-1m']);
+  console.log('PASS: default counts and active-use milestone; reopen and opted-out use do not count.');
  }finally{await page.close();}
 }

@@ -2,9 +2,9 @@ import {identityPlacement,transformMapLayers,validPlacement} from '../world/worl
 import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import {CellData,cellRings} from '../world/cell-data.js';
 import * as store from './project-store.js?v=0.1.85';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.90';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.1.91';
 import {validCellCache} from '../world/cell-data.js';
-import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.90';
+import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.1.91';
 import {loadPreview} from '../preview.js';
 import {DAMIA_PLANET} from '../planet-model.js';
 
