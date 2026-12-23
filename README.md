@@ -1,4 +1,4 @@
-# WorldBuilder — Alpha 0.1.90
+# WorldBuilder — Alpha 0.1.91
 
 **[Open WorldBuilder in your browser](https://mrektidd.github.io/WorldBuilder/)**
 
@@ -20,7 +20,7 @@ In an open world, choose **Import** beside Save to update its sources. Full JSON
 
 ### Optional usage stats
 
-On the official GitHub Pages launch page, **Share usage stats** is on by default. Unless you opt out, WorldBuilder sends a launcher pageview and a count when a new Azgaar world finishes opening to [Umami Cloud](https://docs.umami.is/docs/api/sending-stats). It does not send project names, files, map content, project IDs, URL queries, or referrers. The provider receives normal connection information such as IP address and browser user agent. You can switch this off anytime on **Worlds**. WorldBuilder also honors Global Privacy Control. Offline or blocked requests are not retried and do not affect world creation.
+On the official GitHub Pages launch page, **Share usage stats** is on by default. Unless you opt out, WorldBuilder sends a launcher pageview, a count when a new Azgaar world finishes opening, and active-use milestones at 1, 5, 15 and 30 minutes to [Umami Cloud](https://docs.umami.is/docs/api/sending-stats). Active use counts focused, visible, online time within one minute of genuine input, once per milestone per page load. Hidden or idle tabs and offline time do not count. It does not send input details, project names, files, map content, project IDs, URL queries, or referrers. The provider receives normal connection information such as IP address and browser user agent. You can switch this off anytime on **Worlds**. WorldBuilder also honors Global Privacy Control. Offline or blocked requests are not retried and do not affect world creation.
 
 ## Routes, markers and zones
 
